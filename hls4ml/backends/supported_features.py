@@ -63,6 +63,16 @@ class Condition:
         equal = _same(value, other)
         return equal if self.operator == 'equal_to' else not equal
 
+    @property
+    def value_names(self):
+        """The names of the values the condition reads."""
+        if self.operator in _LIST_OPERATORS:
+            return [self.value_name]
+        return [self.value_name, self.operand]
+
+    def __str__(self):
+        return f'{self.value_name} {self.operator.replace("_", " ")} {self.operand}'
+
 
 class Limitation:
     """A case a backend does not support. It applies when all of its conditions hold.
@@ -136,6 +146,20 @@ class Limitation:
         """
 
         return all(condition.holds(lookup) for condition in self.conditions)
+
+    def explain(self, lookup):
+        """Describe the conditions of the limitation and the values they read.
+
+        Args:
+            lookup (callable): Returns the value of a name, or ``None`` if the value is not set.
+
+        Returns:
+            str: The conditions joined with "and", followed by the values.
+        """
+
+        names = list(dict.fromkeys(name for condition in self.conditions for name in condition.value_names))
+        values = ', '.join(f'{name}={lookup(name)!r}' for name in names)
+        return ' and '.join(str(condition) for condition in self.conditions) + f' (got {values})'
 
 
 class SupportedFeatures:

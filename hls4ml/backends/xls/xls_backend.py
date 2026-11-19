@@ -38,7 +38,7 @@ class XLSBackend(FPGABackend):
 
     def _register_flows(self) -> None:
         initializers: list = self._get_layer_initializers()
-        init_flow: str = register_flow('init_layers', initializers, requires=['optimize'], backend=self.name)
+        init_flow: str = register_flow('init_layers', initializers, requires=['check_support'], backend=self.name)
 
         quantization_passes = [
             # 'xls:merge_batch_norm_quantized_tanh',

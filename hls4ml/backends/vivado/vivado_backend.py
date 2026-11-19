@@ -157,7 +157,7 @@ class VivadoBackend(FPGABackend):
 
     def _register_flows(self):
         initializers = self._get_layer_initializers()
-        init_flow = register_flow('init_layers', initializers, requires=['optimize'], backend=self.name)
+        init_flow = register_flow('init_layers', initializers, requires=['check_support'], backend=self.name)
 
         validation_passes = [
             'vivado:validate_fused_strategy',

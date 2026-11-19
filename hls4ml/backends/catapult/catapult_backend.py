@@ -94,7 +94,7 @@ class CatapultBackend(FPGABackend):
 
     def _register_flows(self):
         initializers = self._get_layer_initializers()
-        init_flow = register_flow('init_layers', initializers, requires=['optimize'], backend=self.name)
+        init_flow = register_flow('init_layers', initializers, requires=['check_support'], backend=self.name)
 
         streaming_passes = [
             'catapult:inplace_stream_flatten',  # Inform downstream changed packsize in case of skipping flatten

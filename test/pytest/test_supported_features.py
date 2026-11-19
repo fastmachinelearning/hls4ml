@@ -1,10 +1,16 @@
 import re
+from pathlib import Path
 from textwrap import dedent
 
 import pytest
+import tensorflow as tf
+import yaml
 
+import hls4ml
 from hls4ml.backends.supported_features import SupportedFeatures
 from hls4ml.model.layers import Conv2D
+
+test_root_path = Path(__file__).parent
 
 features_text = dedent(
     """\
@@ -95,3 +101,83 @@ def test_format_mistakes_are_reported(tmp_path, text, message):
 
     with pytest.raises(ValueError, match=re.escape(message)):
         SupportedFeatures.from_file(path)
+
+
+def conv_dense_model(dilation):
+    inp = tf.keras.Input(shape=(16, 3))
+    x = tf.keras.layers.Conv1D(4, 3, dilation_rate=dilation, name='conv')(inp)
+    x = tf.keras.layers.Flatten(name='flatten')(x)
+    out = tf.keras.layers.Dense(5, name='dense')(x)
+    return tf.keras.Model(inp, out)
+
+
+def use_features(monkeypatch, text):
+    backend = hls4ml.backends.get_backend('Vivado')
+    monkeypatch.setattr(backend, 'supported_features', SupportedFeatures.from_dict(yaml.safe_load(dedent(text)), 'test'))
+
+
+def test_check_lists_every_problem(test_case_id, monkeypatch):
+    use_features(
+        monkeypatch,
+        """\
+        model:
+          io_type:
+            description: io types other than io_parallel
+            when:
+              io_type: {not_in: [io_parallel]}
+        layers:
+          Input:
+          Conv1D:
+            dilation:
+              description: dilated convolution
+              when:
+                dilation: {not_in: [1]}
+          Reshape:
+        """,
+    )
+    model = conv_dense_model(dilation=2)
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vivado')
+
+    with pytest.raises(NotImplementedError) as error:
+        hls4ml.converters.convert_from_keras_model(
+            model, hls_config=config, backend='Vivado', io_type='io_stream', output_dir=str(test_root_path / test_case_id)
+        )
+
+    message = str(error.value)
+    assert 'Vivado.model.io_type' in message
+    assert 'Vivado.Conv1D.dilation' in message
+    assert 'Vivado.Dense, the layer is not supported' in message
+
+
+@pytest.mark.parametrize('reuse_factor, supported', [(1, True), (4, False)])
+def test_check_reads_settings_from_config(test_case_id, monkeypatch, reuse_factor, supported):
+    use_features(
+        monkeypatch,
+        """\
+        layers:
+          Input:
+          Conv1D:
+          Reshape:
+          Dense:
+            resource_reuse:
+              description: Resource strategy with reuse factor other than 1
+              when:
+                strategy: {in: [resource]}
+                reuse_factor: {not_in: [1]}
+        """,
+    )
+    model = conv_dense_model(dilation=1)
+    config = hls4ml.utils.config_from_keras_model(model, granularity='model', backend='Vivado')
+    config['Model']['Strategy'] = 'Resource'
+    config['Model']['ReuseFactor'] = reuse_factor
+
+    def convert():
+        return hls4ml.converters.convert_from_keras_model(
+            model, hls_config=config, backend='Vivado', output_dir=str(test_root_path / test_case_id)
+        )
+
+    if supported:
+        convert()
+    else:
+        with pytest.raises(NotImplementedError, match='Vivado.Dense.resource_reuse'):
+            convert()
