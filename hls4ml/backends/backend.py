@@ -2,6 +2,7 @@ import inspect
 import os
 from pathlib import Path
 
+from hls4ml.backends.supported_features import SupportedFeatures
 from hls4ml.backends.template import Template
 from hls4ml.model.flow import get_backend_flows, update_flow
 from hls4ml.model.optimizer import (
@@ -18,7 +19,21 @@ class Backend:
     def __init__(self, name):
         self.name = name
         self.custom_source = {}
+        self.supported_features = self._load_supported_features()
         self._init_optimizers()
+
+    def _load_supported_features(self):
+        """Load the features the backend supports from ``supported_features.yaml`` in the directory of the backend's
+        own class. A backend does not use the file of the backend class it extends.
+
+        Returns:
+            SupportedFeatures: The supported features, or ``None`` if the backend has no such file.
+        """
+
+        path = os.path.join(os.path.dirname(inspect.getfile(type(self))), 'supported_features.yaml')
+        if not os.path.isfile(path):
+            return None
+        return SupportedFeatures.from_file(path)
 
     def _init_optimizers(self):
         optimizers = {}
