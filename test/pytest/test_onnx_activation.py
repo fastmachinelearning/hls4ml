@@ -51,3 +51,97 @@ def test_onnx_activation_alpha(test_case_id, op_type, attrs, reference, alpha):
     pred = hls_model.predict(data)
 
     np.testing.assert_allclose(pred.reshape(data.shape), reference(data, alpha), rtol=0, atol=0.02)
+
+
+# The lookup tables of the softmax implementation are off by up to about 0.13 for these inputs, while normalizing over
+# the wrong values is off by 0.3 and more.
+_SOFTMAX_ATOL = 0.15
+
+
+def _make_softmax_onnx(opset, shape, **attrs):
+    input_tensor = helper.make_tensor_value_info('global_in', TensorProto.FLOAT, shape)
+    output_tensor = helper.make_tensor_value_info('global_out', TensorProto.FLOAT, shape)
+    node = helper.make_node('Softmax', name='softmax', inputs=['global_in'], outputs=['global_out'], **attrs)
+    graph = helper.make_graph([node], 'SoftmaxGraph', [input_tensor], [output_tensor])
+    model = helper.make_model(graph, opset_imports=[helper.make_opsetid('', opset)])
+    model.ir_version = 7
+    return model
+
+
+def _softmax_reference(x, opset, axis=None):
+    """Softmax as defined by ONNX: up to opset 12 the input is coerced to 2D at the axis, then only the axis is used."""
+    if opset < 13:
+        axis = 1 if axis is None else axis
+        axis = axis if axis >= 0 else axis + x.ndim
+        flat = x.reshape(int(np.prod(x.shape[:axis])), -1)
+        flat = np.exp(flat - flat.max(axis=1, keepdims=True))
+        return (flat / flat.sum(axis=1, keepdims=True)).reshape(x.shape)
+    axis = -1 if axis is None else axis
+    e = np.exp(x - x.max(axis=axis, keepdims=True))
+    return e / e.sum(axis=axis, keepdims=True)
+
+
+def _softmax_input(shape):
+    # Multiples of 2**-10 are exact in the 16-bit fixed point input type
+    return (np.round(np.random.default_rng(0).uniform(-2, 2, size=shape) * 2**10) / 2**10).astype(np.float32)
+
+
+def _convert_softmax(model, output_dir, io_type):
+    config = config_from_onnx_model(model, granularity='name', default_precision='fixed<16,6>')
+    return convert_from_onnx_model(model, output_dir=output_dir, hls_config=config, io_type=io_type)
+
+
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+@pytest.mark.parametrize(
+    'opset,shape,axis',
+    [
+        (13, [1, 8], None),
+        (11, [1, 8], None),
+        (13, [1, 4, 8], None),
+        (13, [1, 4, 8], -1),
+        (11, [1, 4, 8], 2),
+        (11, [1, 4, 8], -1),
+        (9, [1, 3, 2, 8], 3),
+    ],
+)
+def test_onnx_softmax_last_axis(test_case_id, io_type, opset, shape, axis):
+    attrs = {} if axis is None else {'axis': axis}
+    model = _make_softmax_onnx(opset, shape, **attrs)
+    hls_model = _convert_softmax(model, str(test_root_path / test_case_id), io_type)
+    hls_model.compile()
+
+    data = _softmax_input(shape)
+    pred = hls_model.predict(data).reshape(shape)
+
+    np.testing.assert_allclose(pred, _softmax_reference(data, opset, axis), rtol=0, atol=_SOFTMAX_ATOL)
+
+
+@pytest.mark.parametrize(
+    'opset,shape,axis',
+    [
+        (13, [1, 4, 8], 1),  # only axis 1 is normalized, which leaves 8 values interleaved
+        (11, [1, 4, 8], None),  # the default axis is 1 and the whole 4x8 block is normalized
+        (11, [1, 4, 8], 1),
+    ],
+)
+def test_onnx_softmax_not_last_axis(test_case_id, opset, shape, axis):
+    attrs = {} if axis is None else {'axis': axis}
+    model = _make_softmax_onnx(opset, shape, **attrs)
+
+    # io_parallel can normalize any slice of the input
+    hls_model = _convert_softmax(model, str(test_root_path / test_case_id), 'io_parallel')
+    hls_model.compile()
+    data = _softmax_input(shape)
+    pred = hls_model.predict(data).reshape(shape)
+    np.testing.assert_allclose(pred, _softmax_reference(data, opset, axis), rtol=0, atol=_SOFTMAX_ATOL)
+
+    # io_stream can only normalize the last dimension, so it has to refuse the model instead of changing the function
+    with pytest.raises(RuntimeError, match='io_stream can only normalize along the last dimension'):
+        _convert_softmax(model, str(test_root_path / f'{test_case_id}_stream'), 'io_stream')
+
+
+@pytest.mark.parametrize('opset', [9, 13])
+def test_onnx_softmax_batch_axis_is_rejected(test_case_id, opset):
+    model = _make_softmax_onnx(opset, [1, 4, 8], axis=0)
+    with pytest.raises(RuntimeError, match='batch dimension'):
+        _convert_softmax(model, str(test_root_path / test_case_id), 'io_parallel')

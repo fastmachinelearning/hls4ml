@@ -51,8 +51,40 @@ activation_map = {
 # ---------
 
 
+def _softmax_slicing(node, shape, opset):
+    """Work out which values a Softmax node normalizes together.
+
+    The meaning of the ``axis`` attribute changed in opset 13. Before it, the default is 1 and the input is
+    coerced to 2D at ``axis``, so everything from ``axis`` onwards is normalized as one block. From opset 13 on,
+    the default is -1 and only ``axis`` is normalized.
+
+    Arguments:
+        node:  the onnx Softmax node
+        shape (list):  the input shape, including the batch dimension
+        opset (int):  the version of the default operator set, or None if unknown
+
+    Returns:
+        tuple: ``axis``, ``n_outer`` and ``n_inner`` of the layer. The normalized slice has
+        ``prod(shape[1:]) // n_outer // n_inner`` values.
+    """
+    rank = len(shape)
+    legacy = opset is not None and opset < 13
+
+    axis = get_onnx_attribute(node, 'axis', 1 if legacy else -1)
+    ax = axis + rank if axis < 0 else axis
+    if not 0 <= ax < rank:
+        raise RuntimeError(f'Softmax node {node.name}: axis {axis} is out of range for an input of rank {rank}')
+    if ax == 0 and rank > 1:
+        raise RuntimeError(f'Softmax node {node.name} normalizes over the batch dimension, which is not supported')
+
+    n_outer = int(np.prod(shape[1:ax]))
+    n_inner = 1 if legacy else int(np.prod(shape[ax + 1 :]))
+    # -1 is better supported than an explicit index, so use it when it is the same
+    return (-1 if ax == rank - 1 else ax), n_outer, n_inner
+
+
 @onnx_handler(*activation_layers)
-def parse_activation_layer(node, input_names, input_shapes, graph):
+def parse_activation_layer(node, input_names, input_shapes, graph, opset=None):
     layer = {}
 
     layer['name'] = node.name
@@ -64,10 +96,7 @@ def parse_activation_layer(node, input_names, input_shapes, graph):
     if layer['class_name'] != 'Activation':
         if layer['class_name'] == 'Softmax':
             layer['activation'] = 'softmax'
-            layer['axis'] = get_onnx_attribute(node, 'axis', -1)
-            # because -1 is better supported than an explicit index, check if it's the same
-            if layer['axis'] == len(input_shapes[0]) - 1:
-                layer['axis'] = -1
+            layer['axis'], layer['n_outer'], layer['n_inner'] = _softmax_slicing(node, input_shapes[0], opset)
 
         elif layer['class_name'] in ['ELU', 'LeakyReLU', 'ThresholdedReLU']:
             layer['activation'] = layer['class_name']
