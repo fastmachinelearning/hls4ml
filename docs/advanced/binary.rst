@@ -52,14 +52,16 @@ Binary data stores −1 as 0, so only layers that know this can read it:
   inputs, max pooling, global max pooling, and ``Maximum`` and ``Minimum`` of binary inputs.
 * **Layers that multiply it**, through the products above: ``Dense``, the convolutions (including depthwise, separable
   and transposed ones), batch normalization, ``Dot``, ``EinsumDense``, ``Einsum``, and the recurrent layers.
+* **ReLU**, also with a maximum value (such as ``ReLU6``): it gives 0 for both −1 and 0, so reading −1 as 0 does not
+  change its output.
 * **Padding**: padded zeros cannot be stored in the 1-bit type, so ``ZeroPadding`` of binary data outputs −1, 0 and +1
   in a 2-bit signed type. A convolution with ``'same'`` padding and a binary input gets a ``ZeroPadding`` layer in
-  front of it. The layers after the padding then read 2-bit data, which costs more logic than 1-bit data.
+  front of it. The layer after the padding then reads 2-bit data, which costs more logic than 1-bit data.
 
-Any other layer that reads binary data, such as ``Add``, ``Multiply``, average pooling, an activation like ``ReLU``, or
-``Concatenate`` of binary and non-binary data, would read −1 as 0. Conversion stops with an error that names the layer.
-To convert such a model, move the binary activation after that layer, or use ternary data, which these layers read
-correctly.
+Any other layer that reads binary data, such as ``Add``, ``Multiply``, average pooling, an activation like
+``LeakyReLU``, or ``Concatenate`` of binary and non-binary data, would read −1 as 0. Conversion stops with an error
+that names the layer. To convert such a model, move the binary activation after that layer, or use ternary data, which
+these layers read correctly.
 
 Known limitations
 =================
@@ -68,14 +70,15 @@ Known limitations
   fractional bits. Set the output precision of the pooling layer explicitly.
 * An activation quantizer without fractional bits, such as ``quantized_bits(2, 1)``, gets an integer type that neither
   rounds nor saturates, unlike QKeras. Set its precision explicitly, for example to ``fixed<2,2,RND_CONV,SAT>``.
-* On Catapult, ``Maximum`` and ``Minimum`` do not compile in ``io_stream``.
+* On Catapult, ``Maximum`` and ``Minimum`` do not compile in ``io_stream``, and ReLU does not compile with a binary
+  input, as with any other integer input.
 
 Backend support
 ===============
 
 * **Vivado and Vitis**: everything on this page, in both ``io_parallel`` and ``io_stream``.
-* **Altera**: everything on this page, except cropping and depthwise and separable convolutions, which are not
-  tested there.
+* **Altera**: everything on this page, except ReLU with a maximum value, which has no Altera implementation, and
+  cropping and depthwise and separable convolutions, which are not tested there.
 * **Catapult**: Dense and convolutions, including padding, with binary, fixed-point and power-of-two weights. Layers
   that move binary data are not tested.
 * **Libero**: the products are implemented as on Vivado, but not tested.

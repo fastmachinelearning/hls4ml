@@ -17,6 +17,7 @@ from keras.layers import (
     Maximum,
     MaxPooling2D,
     Permute,
+    ReLU,
     Reshape,
     UpSampling2D,
     ZeroPadding2D,
@@ -1182,6 +1183,21 @@ def test_binary_activation_after_data_movement(test_case_id, layer, backend, io_
     rng = np.random.default_rng(1)
     gamma, beta, mean, var = bn.get_weights()
     bn.set_weights([rng.uniform(-2, 2, gamma.shape), rng.uniform(-2, 2, beta.shape), rng.uniform(-1, 1, mean.shape), var])
+    _, y_hls4ml, y_keras = predict_exact(model, test_case_id, backend, io_type)
+    np.testing.assert_array_equal(y_hls4ml, y_keras)
+
+
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+@pytest.mark.parametrize('max_value', [None, 0.5], ids=['relu', 'clipped_relu'])
+def test_binary_relu(test_case_id, max_value, backend, io_type):
+    """
+    Test ReLU with a binary input. It gives 0 for both -1 and 0, so taking the 0 that stores -1 as 0 changes nothing.
+    """
+
+    if max_value is not None and backend != 'Vitis':
+        pytest.skip(f'Clipped ReLU is not supported on {backend}')
+    model = binary_input_model((6, 6, 4), ReLU(max_value=max_value))
     _, y_hls4ml, y_keras = predict_exact(model, test_case_id, backend, io_type)
     np.testing.assert_array_equal(y_hls4ml, y_keras)
 
