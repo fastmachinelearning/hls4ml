@@ -1183,7 +1183,11 @@ def test_binary_activation_after_data_movement(test_case_id, layer, backend, io_
     rng = np.random.default_rng(1)
     gamma, beta, mean, var = bn.get_weights()
     bn.set_weights([rng.uniform(-2, 2, gamma.shape), rng.uniform(-2, 2, beta.shape), rng.uniform(-1, 1, mean.shape), var])
-    _, y_hls4ml, y_keras = predict_exact(model, test_case_id, backend, io_type)
+    hls_model, y_hls4ml, y_keras = predict_exact(model, test_case_id, backend, io_type)
+    # The recorded input type still matches after the backend converts the types
+    for node in hls_model.graph.values():
+        if node.class_name == 'BatchNormalizationQuantizedTanh':
+            assert node.get_attr('thresholds_input') == node.thresholds_input()
     np.testing.assert_array_equal(y_hls4ml, y_keras)
 
 

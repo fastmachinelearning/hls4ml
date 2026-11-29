@@ -98,11 +98,11 @@ class BatchNormalizationQuantizedTanh(Layer):
         )
 
     def thresholds_input(self):
-        """The input type the thresholds are computed for. A binary type, which stores -1 as 0, is told apart from a 1-bit
-        unsigned one."""
+        """The input type the thresholds are computed for. A binary type, which stores -1 as 0, is marked, as it prints
+        the same as a 1-bit unsigned one."""
 
         precision = self.get_input_variable().type.precision
-        return f'{type(precision).__name__} {precision}'
+        return f'binary {precision}' if isinstance(precision, XnorPrecisionType) else str(precision)
 
     def binary_precision(self):
         """The output type of a binary activation: 1-bit binary, where 0 stands for -1, or 0 and 1 with use_01."""
