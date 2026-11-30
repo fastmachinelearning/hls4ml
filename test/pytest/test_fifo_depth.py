@@ -8,19 +8,63 @@ import numpy as np
 import pytest
 import qonnx.core.onnx_exec as oxe
 from qonnx.core.modelwrapper import ModelWrapper
-from tensorflow.keras.layers import Dense, SeparableConv2D
-from tensorflow.keras.models import Sequential
+from tensorflow.keras.layers import Concatenate, Dense, Input, SeparableConv2D
+from tensorflow.keras.models import Model, Sequential
 
 import hls4ml
 from hls4ml.backends.vitis.passes.fifo_depth_optimization import (
     FifoDepthOptimizationPost,
     get_vitis_optimized_fifo_depths,
+    initialize_large_fifos,
 )
 
 test_root_path = Path(__file__).parent
 example_model_path = (test_root_path / '../../../example-models').resolve()
 
 backend_options = ['Vitis']
+
+
+@pytest.mark.parametrize('occupancies', [(5, 11), (11, 5), (5, None)])
+def test_vivado_fifo_depths_are_independent(tmp_path, monkeypatch, occupancies):
+    """Each model must use its own profiling data, even when FIFO names are reused."""
+    optimizer = hls4ml.model.optimizer.get_optimizer('vivado:fifo_depth_optimization')
+    monkeypatch.setattr(optimizer, 'values', [])
+
+    for index, occupancy in enumerate(occupancies):
+        output_dir = tmp_path / str(index)
+        model = Sequential([Input((4,)), Dense(4), Dense(2)])
+        config = hls4ml.utils.config_from_keras_model(model, backend='Vivado')
+        config['Flows'] = ['vivado:fifo_depth_optimization']
+
+        def profile(hls_model, occupancy=occupancy):
+            hls_model.write()
+            if occupancy is None:
+                return {'children': []}
+            fifo = next(
+                v
+                for v in hls_model.output_vars.values()
+                if v not in hls_model.get_input_variables() + hls_model.get_output_variables()
+            )
+            signal = {
+                'name': fifo.name + '_U',
+                'children': [{'data': [(0, f'b{occupancy:b}')]}, {'data': [(0, f'b{100_000:b}')]}],
+            }
+            return {'children': [{'children': [{'children': [signal]}]}]}
+
+        monkeypatch.setattr('hls4ml.backends.vivado.passes.fifo_depth_optimization.get_vcd_data', profile)
+        hls_model = hls4ml.converters.convert_from_keras_model(
+            model, hls_config=config, backend='Vivado', io_type='io_stream', output_dir=str(output_dir)
+        )
+        if occupancy is None:
+            assert optimizer.values == []
+            assert not (output_dir / 'max_depth.json').exists()
+        else:
+            depths = json.loads((output_dir / 'max_depth.json').read_text())
+            assert len(depths) == 1
+            assert depths[0]['max'] == occupancy
+            fifo = next(v for v in hls_model.output_vars.values() if v.name + '_U' == depths[0]['name'])
+            assert fifo.pragma[1] == occupancy + 1
+            assert f'variable={fifo.name} depth={occupancy + 1}' in (output_dir / 'firmware/myproject.cpp').read_text()
 
 
 def parse_cosim_report(project_path, project_name):
@@ -297,3 +341,43 @@ def test_fifo_depth_optimization_post_missing_fifo(tmp_path):
 
     with pytest.raises(RuntimeError, match='could not find the profiled depths of layer3_out'):
         FifoDepthOptimizationPost().transform(hls_model)
+
+
+@pytest.mark.parametrize(
+    'backend_kwargs',
+    [
+        {'backend': 'Vitis'},
+        {'backend': 'VitisUnified', 'board': 'zcu102', 'part': 'xczu9eg-ffvb1156-2-e', 'axi_mode': 'axi_master'},
+    ],
+    ids=['Vitis', 'VitisUnified_axi_master'],
+)
+def test_initialize_large_fifos_multi_io(test_case_id, backend_kwargs):
+    """Model inputs and outputs are ports of the top function, not FIFOs, so none of them may be profiled.
+    Before the fix only the first input and the first output were left out."""
+    in_a = Input((16,), name='in_a')
+    in_b = Input((16,), name='in_b')
+    h = Concatenate(name='cat')([Dense(8, name='da')(in_a), Dense(8, name='db')(in_b)])
+    h = Dense(8, name='dh')(h)
+    model = Model([in_a, in_b], [Dense(4, name='oa')(h), Dense(2, name='ob')(h)])
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend=backend_kwargs['backend'])
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model,
+        hls_config=config,
+        io_type='io_stream',
+        output_dir=str(test_root_path / test_case_id),
+        **backend_kwargs,
+    )
+
+    io_vars = hls_model.get_input_variables() + hls_model.get_output_variables()
+    assert len(io_vars) == 4
+    io_pragmas = [v.pragma for v in io_vars]
+
+    profiling_fifo_depth = 100_000
+    initial_fifo_depths = initialize_large_fifos(hls_model, profiling_fifo_depth)
+
+    profiled = set(initial_fifo_depths)
+    assert profiled.isdisjoint(v.name for v in io_vars)
+    assert {hls_model.graph[layer].get_output_variable().name for layer in ('cat', 'dh')} <= profiled
+    assert [v.pragma for v in io_vars] == io_pragmas
+    assert all(v.pragma[1] == profiling_fifo_depth for v in hls_model.output_vars.values() if v.name in profiled)
