@@ -87,6 +87,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../advanced/da.html">Distributed Arithmetic</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../advanced/fused.html">Fused Strategy</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../advanced/precision.html">Model-wise Precision Inference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/binary.html">Binary, Ternary and Power-of-Two Quantization</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../advanced/fifo_depth.html">FIFO Buffer Depth Optimization</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../advanced/extension.html">Extension API</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../advanced/snn.html">Spiking Neural Networks (PyTorch/SNN)</a></li>
@@ -610,7 +611,9 @@
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hls4ml.backends.fpga.passes.xnor_pooling.</span></span><span class="sig-name descname"><span class="pre">XnorPooling</span></span><a class="headerlink" href="#hls4ml.backends.fpga.passes.xnor_pooling.XnorPooling" title="Link to this definition"></a></dt>
 <dd><p>Bases: <a class="reference internal" href="hls4ml.model.optimizer.html#hls4ml.model.optimizer.optimizer.OptimizerPass" title="hls4ml.model.optimizer.optimizer.OptimizerPass"><code class="xref py py-class docutils literal notranslate"><span class="pre">OptimizerPass</span></code></a></p>
 <p>For correct behavior, for MaxPooling and similar, for XnorPrecisionType, have to propagate
-the type to the output.</p>
+the type to the output. The same holds for the layers that only move data, or pick one of their inputs: they copy
+binary data as it is stored, with 0 for -1. When padding has turned binary data into a 2-bit type, the layers after
+it get that type back.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="hls4ml.backends.fpga.passes.xnor_pooling.XnorPooling.match">
 <span class="sig-name descname"><span class="pre">match</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">node</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.backends.fpga.passes.xnor_pooling.XnorPooling.match" title="Link to this definition"></a></dt>
@@ -621,6 +624,16 @@ the type to the output.</p>
 </dd>
 </dl>
 </dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.backends.fpga.passes.xnor_pooling.XnorPooling.moves_data">
+<span class="sig-name descname"><span class="pre">moves_data</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">node</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.backends.fpga.passes.xnor_pooling.XnorPooling.moves_data" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.backends.fpga.passes.xnor_pooling.XnorPooling.precisions">
+<span class="sig-name descname"><span class="pre">precisions</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">node</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.backends.fpga.passes.xnor_pooling.XnorPooling.precisions" title="Link to this definition"></a></dt>
+<dd></dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="hls4ml.backends.fpga.passes.xnor_pooling.XnorPooling.transform">

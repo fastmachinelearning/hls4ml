@@ -87,6 +87,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../advanced/da.html">Distributed Arithmetic</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../advanced/fused.html">Fused Strategy</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../advanced/precision.html">Model-wise Precision Inference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/binary.html">Binary, Ternary and Power-of-Two Quantization</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../advanced/fifo_depth.html">FIFO Buffer Depth Optimization</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../advanced/extension.html">Extension API</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../advanced/snn.html">Spiking Neural Networks (PyTorch/SNN)</a></li>
@@ -176,6 +177,31 @@
 <li class="toctree-l3"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.batchnorm_opt.RemoveNopBatchNormalization"><code class="docutils literal notranslate"><span class="pre">RemoveNopBatchNormalization</span></code></a><ul>
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.batchnorm_opt.RemoveNopBatchNormalization.match"><code class="docutils literal notranslate"><span class="pre">RemoveNopBatchNormalization.match()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.batchnorm_opt.RemoveNopBatchNormalization.transform"><code class="docutils literal notranslate"><span class="pre">RemoveNopBatchNormalization.transform()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#module-hls4ml.model.optimizer.passes.binary_input">hls4ml.model.optimizer.passes.binary_input module</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.binary_input.ValidateBinaryInput"><code class="docutils literal notranslate"><span class="pre">ValidateBinaryInput</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.binary_input.ValidateBinaryInput.is_binary"><code class="docutils literal notranslate"><span class="pre">ValidateBinaryInput.is_binary()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.binary_input.ValidateBinaryInput.match"><code class="docutils literal notranslate"><span class="pre">ValidateBinaryInput.match()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.binary_input.ValidateBinaryInput.reads_binary"><code class="docutils literal notranslate"><span class="pre">ValidateBinaryInput.reads_binary</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.binary_input.ValidateBinaryInput.same_for_minus_one_and_zero"><code class="docutils literal notranslate"><span class="pre">ValidateBinaryInput.same_for_minus_one_and_zero</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.binary_input.ValidateBinaryInput.transform"><code class="docutils literal notranslate"><span class="pre">ValidateBinaryInput.transform()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#module-hls4ml.model.optimizer.passes.binary_padding">hls4ml.model.optimizer.passes.binary_padding module</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.binary_padding.BinaryZeroPadding"><code class="docutils literal notranslate"><span class="pre">BinaryZeroPadding</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.binary_padding.BinaryZeroPadding.match"><code class="docutils literal notranslate"><span class="pre">BinaryZeroPadding.match()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.binary_padding.BinaryZeroPadding.transform"><code class="docutils literal notranslate"><span class="pre">BinaryZeroPadding.transform()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.binary_padding.InsertZeroPaddingBeforeBinaryConv"><code class="docutils literal notranslate"><span class="pre">InsertZeroPaddingBeforeBinaryConv</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.binary_padding.InsertZeroPaddingBeforeBinaryConv.dims"><code class="docutils literal notranslate"><span class="pre">InsertZeroPaddingBeforeBinaryConv.dims()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.binary_padding.InsertZeroPaddingBeforeBinaryConv.match"><code class="docutils literal notranslate"><span class="pre">InsertZeroPaddingBeforeBinaryConv.match()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.binary_padding.InsertZeroPaddingBeforeBinaryConv.transform"><code class="docutils literal notranslate"><span class="pre">InsertZeroPaddingBeforeBinaryConv.transform()</span></code></a></li>
 </ul>
 </li>
 </ul>
@@ -417,11 +443,11 @@
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.qkeras.ExtractTernaryThreshold.transform"><code class="docutils literal notranslate"><span class="pre">ExtractTernaryThreshold.transform()</span></code></a></li>
 </ul>
 </li>
-<li class="toctree-l3"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.qkeras.NarrowBinaryPo2Exponents"><code class="docutils literal notranslate"><span class="pre">NarrowBinaryPo2Exponents</span></code></a><ul>
-<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.qkeras.NarrowBinaryPo2Exponents.exponent_weights"><code class="docutils literal notranslate"><span class="pre">NarrowBinaryPo2Exponents.exponent_weights()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.qkeras.NarrowBinaryPo2Exponents.match"><code class="docutils literal notranslate"><span class="pre">NarrowBinaryPo2Exponents.match()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.qkeras.NarrowBinaryPo2Exponents.transform"><code class="docutils literal notranslate"><span class="pre">NarrowBinaryPo2Exponents.transform()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.qkeras.NarrowBinaryPo2Exponents.width"><code class="docutils literal notranslate"><span class="pre">NarrowBinaryPo2Exponents.width()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.qkeras.NarrowPo2Exponents"><code class="docutils literal notranslate"><span class="pre">NarrowPo2Exponents</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.qkeras.NarrowPo2Exponents.exponent_weights"><code class="docutils literal notranslate"><span class="pre">NarrowPo2Exponents.exponent_weights()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.qkeras.NarrowPo2Exponents.match"><code class="docutils literal notranslate"><span class="pre">NarrowPo2Exponents.match()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.qkeras.NarrowPo2Exponents.transform"><code class="docutils literal notranslate"><span class="pre">NarrowPo2Exponents.transform()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.qkeras.NarrowPo2Exponents.width"><code class="docutils literal notranslate"><span class="pre">NarrowPo2Exponents.width()</span></code></a></li>
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.qkeras.OutputRoundingSaturationMode"><code class="docutils literal notranslate"><span class="pre">OutputRoundingSaturationMode</span></code></a><ul>
@@ -463,6 +489,14 @@
 <li class="toctree-l3"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.quant_opt.QuantToAlphaActivationAlpha"><code class="docutils literal notranslate"><span class="pre">QuantToAlphaActivationAlpha</span></code></a><ul>
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.quant_opt.QuantToAlphaActivationAlpha.match"><code class="docutils literal notranslate"><span class="pre">QuantToAlphaActivationAlpha.match()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.quant_opt.QuantToAlphaActivationAlpha.transform"><code class="docutils literal notranslate"><span class="pre">QuantToAlphaActivationAlpha.transform()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#module-hls4ml.model.optimizer.passes.quantized_tanh_thresholds">hls4ml.model.optimizer.passes.quantized_tanh_thresholds module</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.quantized_tanh_thresholds.UpdateQuantizedTanhThresholds"><code class="docutils literal notranslate"><span class="pre">UpdateQuantizedTanhThresholds</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.quantized_tanh_thresholds.UpdateQuantizedTanhThresholds.match"><code class="docutils literal notranslate"><span class="pre">UpdateQuantizedTanhThresholds.match()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.quantized_tanh_thresholds.UpdateQuantizedTanhThresholds.transform"><code class="docutils literal notranslate"><span class="pre">UpdateQuantizedTanhThresholds.transform()</span></code></a></li>
 </ul>
 </li>
 </ul>

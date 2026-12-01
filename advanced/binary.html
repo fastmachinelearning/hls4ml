@@ -1,0 +1,264 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Binary, Ternary and Power-of-Two Quantization &mdash; hls4ml 1.3.1 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/sphinx_contributors.css?v=fe9086e2" />
+
+  
+    <link rel="shortcut icon" href="../_static/hls4ml_logo.svg"/>
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=bb516dca"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="FIFO Buffer Depth Optimization" href="fifo_depth.html" />
+    <link rel="prev" title="Model-wise Precision Inference" href="precision.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #2980B9" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/hls4ml_logo_navbar.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Introduction</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../intro/introduction.html">Introduction</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../intro/status.html">Status and Features</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../intro/setup.html">Setup and Quick Start</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../intro/faq.html">Frequently asked questions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../intro/contributing.html">How to Contribute</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../intro/release_notes.html">Release Notes</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../intro/reference.html">Citation, Acknowledgments, and Contributors</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">User Guide</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../api/concepts.html">Concepts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../api/configuration.html">Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../api/command.html">Command Line Interface (deprecated)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../api/serialization.html">Saving/Loading hls4ml models</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Frontends</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../frontend/keras.html">Keras and its quantized variants</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../frontend/pytorch.html">PyTorch and Brevitas</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../frontend/qonnx.html">ONNX and QONNX</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Backends</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../backend/vitis.html">Vivado/Vitis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../backend/accelerator.html">VivadoAccelerator</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../backend/accelerator.html#coyote">Coyote</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../backend/altera.html">Altera</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../backend/vitis_unified.html">VitisUnified</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../backend/catapult.html">Catapult</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../backend/sr.html">SymbolicExpression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../backend/xls.html">XLS</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Advanced Features</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="profiling.html">Profiling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="auto.html">Automatic precision inference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hgq.html">High Granularity Quantization (HGQ2)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="da.html">Distributed Arithmetic</a></li>
+<li class="toctree-l1"><a class="reference internal" href="fused.html">Fused Strategy</a></li>
+<li class="toctree-l1"><a class="reference internal" href="precision.html">Model-wise Precision Inference</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Binary, Ternary and Power-of-Two Quantization</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#types">Types</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#batch-normalization-before-a-binary-or-ternary-activation">Batch normalization before a binary or ternary activation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#products">Products</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#layers-that-accept-binary-data">Layers that accept binary data</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#known-limitations">Known limitations</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#backend-support">Backend support</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="fifo_depth.html">FIFO Buffer Depth Optimization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="extension.html">Extension API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="snn.html">Spiking Neural Networks (PyTorch/SNN)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="model_optimization.html">Hardware-aware Optimization API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="bramfactor.html">Loading weights from external BRAM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="plugins.html">External Backend and Writer Plugins</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Internals</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../ir/ir.html">Internal representation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../ir/modelgraph.html">ModelGraph Class</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../ir/multimodelgraph.html">MultiModelGraph Class</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../ir/flows.html">Optimizer Passes and Flows</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../ir/attributes.html">Layer attributes</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Autogenerated API Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../autodoc/hls4ml.backends.html">hls4ml.backends package</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../autodoc/hls4ml.converters.html">hls4ml.converters package</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../autodoc/hls4ml.model.html">hls4ml.model package</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../autodoc/hls4ml.optimization.html">hls4ml.optimization package</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../autodoc/hls4ml.report.html">hls4ml.report package</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../autodoc/hls4ml.utils.html">hls4ml.utils package</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../autodoc/hls4ml.writer.html">hls4ml.writer package</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #2980B9" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">hls4ml</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Binary, Ternary and Power-of-Two Quantization</li>
+      <li class="wy-breadcrumbs-aside">
+              <a href="https://github.com/fastmachinelearning/hls4ml/blob/main/docs/advanced/binary.rst" class="fa fa-github"> Edit on GitHub</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="binary-ternary-and-power-of-two-quantization">
+<h1>Binary, Ternary and Power-of-Two Quantization<a class="headerlink" href="#binary-ternary-and-power-of-two-quantization" title="Link to this heading"></a></h1>
+<p>hls4ml has dedicated types and arithmetic for binary (−1 or +1) and ternary (−1, 0 or +1) data and weights, and for
+power-of-two weights, as produced by QKeras quantizers and QONNX <code class="docutils literal notranslate"><span class="pre">BipolarQuant</span></code>. This page describes how they are
+implemented, which layers accept them, and what is not supported.</p>
+<section id="types">
+<h2>Types<a class="headerlink" href="#types" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p><strong>Binary</strong>: the <code class="docutils literal notranslate"><span class="pre">binary</span></code> quantizer of QKeras, <code class="docutils literal notranslate"><span class="pre">binary_tanh</span></code> and QONNX <code class="docutils literal notranslate"><span class="pre">BipolarQuant</span></code>. Binary data and
+weights are stored in one bit, with 0 standing for −1 and 1 for +1. A binary activation is stored this way when it
+follows a batch normalization (see below) or comes from QONNX. Without a batch normalization in front of it, a
+binary activation outputs −1 and +1 in a 2-bit signed type. With <code class="docutils literal notranslate"><span class="pre">binary(use_01=True)</span></code> the values are 0 and 1, an
+ordinary 1-bit unsigned type.</p></li>
+<li><p><strong>Ternary</strong>: the <code class="docutils literal notranslate"><span class="pre">ternary</span></code> quantizer and <code class="docutils literal notranslate"><span class="pre">ternary_tanh</span></code>. Ternary data and weights are stored as they are, in a
+2-bit signed type.</p></li>
+<li><p><strong>Power-of-two weights</strong>: the <code class="docutils literal notranslate"><span class="pre">quantized_po2</span></code> quantizer. Each weight is stored as a sign bit and an exponent, and
+multiplying by it is a shift.</p></li>
+</ul>
+</section>
+<section id="batch-normalization-before-a-binary-or-ternary-activation">
+<h2>Batch normalization before a binary or ternary activation<a class="headerlink" href="#batch-normalization-before-a-binary-or-ternary-activation" title="Link to this heading"></a></h2>
+<p>A batch normalization followed by a binary or ternary activation is merged into one layer that compares each input
+with a threshold per channel (two thresholds for ternary). The thresholds are computed for the type of the input:
+binary input gets thresholds for its stored 0 and 1. A Dense layer with binary or ternary weights that reads the
+output of such a merged layer gets a small integer output type; when it only feeds merged layers, its bias moves
+into their thresholds.</p>
+</section>
+<section id="products">
+<h2>Products<a class="headerlink" href="#products" title="Link to this heading"></a></h2>
+<p>Layers that multiply their input with weights choose a product implementation from the two types:</p>
+<ul class="simple">
+<li><p>binary data and binary weights: an XNOR of the two bits; the sum counts the matching bits,</p></li>
+<li><p>binary data or binary weights with another type: the other value or its negation,</p></li>
+<li><p>ternary weights: the data, its negation or 0,</p></li>
+<li><p>power-of-two weights: the data shifted by the exponent, negated for negative weights.</p></li>
+</ul>
+<p>The product of power-of-two weights holds the input shifted by any exponent the exponent field can store. To keep it
+small, hls4ml narrows the exponent field to the exponents the weights actually use. Weights spread over a wide range
+of exponents therefore give wider products.</p>
+</section>
+<section id="layers-that-accept-binary-data">
+<h2>Layers that accept binary data<a class="headerlink" href="#layers-that-accept-binary-data" title="Link to this heading"></a></h2>
+<p>Binary data stores −1 as 0, so only layers that know this can read it:</p>
+<ul class="simple">
+<li><p><strong>Layers that keep it binary</strong>: they copy or select values without changing them, so their output is binary too.
+These are <code class="docutils literal notranslate"><span class="pre">Reshape</span></code> and <code class="docutils literal notranslate"><span class="pre">Flatten</span></code>, <code class="docutils literal notranslate"><span class="pre">Permute</span></code>, cropping, nearest <code class="docutils literal notranslate"><span class="pre">UpSampling</span></code>, <code class="docutils literal notranslate"><span class="pre">Concatenate</span></code> of binary
+inputs, max pooling, global max pooling, and <code class="docutils literal notranslate"><span class="pre">Maximum</span></code> and <code class="docutils literal notranslate"><span class="pre">Minimum</span></code> of binary inputs.</p></li>
+<li><p><strong>Layers that multiply it</strong>, through the products above: <code class="docutils literal notranslate"><span class="pre">Dense</span></code>, the convolutions (including depthwise, separable
+and transposed ones), batch normalization, <code class="docutils literal notranslate"><span class="pre">Dot</span></code>, <code class="docutils literal notranslate"><span class="pre">EinsumDense</span></code>, <code class="docutils literal notranslate"><span class="pre">Einsum</span></code>, and the recurrent layers.</p></li>
+<li><p><strong>ReLU</strong>, also with a maximum value (such as <code class="docutils literal notranslate"><span class="pre">ReLU6</span></code>): it gives 0 for both −1 and 0, so reading −1 as 0 does not
+change its output.</p></li>
+<li><p><strong>Padding</strong>: padded zeros cannot be stored in the 1-bit type, so <code class="docutils literal notranslate"><span class="pre">ZeroPadding</span></code> of binary data outputs −1, 0 and +1
+in a 2-bit signed type. A convolution with <code class="docutils literal notranslate"><span class="pre">'same'</span></code> padding and a binary input gets a <code class="docutils literal notranslate"><span class="pre">ZeroPadding</span></code> layer in
+front of it. The layer after the padding then reads 2-bit data, which costs more logic than 1-bit data.</p></li>
+</ul>
+<p>Any other layer that reads binary data, such as <code class="docutils literal notranslate"><span class="pre">Add</span></code>, <code class="docutils literal notranslate"><span class="pre">Multiply</span></code>, average pooling, an activation like
+<code class="docutils literal notranslate"><span class="pre">LeakyReLU</span></code>, or <code class="docutils literal notranslate"><span class="pre">Concatenate</span></code> of binary and non-binary data, would read −1 as 0. Conversion stops with an error
+that names the layer. To convert such a model, move the binary activation after that layer, or use ternary data, which
+these layers read correctly.</p>
+</section>
+<section id="known-limitations">
+<h2>Known limitations<a class="headerlink" href="#known-limitations" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p>Average pooling with an inferred (<code class="docutils literal notranslate"><span class="pre">'auto'</span></code>) output type gets the type of its input, so the average loses its
+fractional bits. Set the output precision of the pooling layer explicitly.</p></li>
+<li><p>An activation quantizer without fractional bits, such as <code class="docutils literal notranslate"><span class="pre">quantized_bits(2,</span> <span class="pre">1)</span></code>, gets an integer type that neither
+rounds nor saturates, unlike QKeras. Set its precision explicitly, for example to <code class="docutils literal notranslate"><span class="pre">fixed&lt;2,2,RND_CONV,SAT&gt;</span></code>.</p></li>
+<li><p>On Catapult, <code class="docutils literal notranslate"><span class="pre">Maximum</span></code> and <code class="docutils literal notranslate"><span class="pre">Minimum</span></code> do not compile in <code class="docutils literal notranslate"><span class="pre">io_stream</span></code>, and ReLU does not compile with a binary
+input, as with any other integer input.</p></li>
+</ul>
+</section>
+<section id="backend-support">
+<h2>Backend support<a class="headerlink" href="#backend-support" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p><strong>Vivado and Vitis</strong>: everything on this page, in both <code class="docutils literal notranslate"><span class="pre">io_parallel</span></code> and <code class="docutils literal notranslate"><span class="pre">io_stream</span></code>.</p></li>
+<li><p><strong>Altera</strong>: everything on this page, except ReLU with a maximum value, which has no Altera implementation, and
+cropping and depthwise and separable convolutions, which are not tested there.</p></li>
+<li><p><strong>Catapult</strong>: Dense and convolutions, including padding, with binary, fixed-point and power-of-two weights. Layers
+that move binary data are not tested.</p></li>
+<li><p><strong>Libero</strong>: the products are implemented as on Vivado, but not tested.</p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="precision.html" class="btn btn-neutral float-left" title="Model-wise Precision Inference" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="fifo_depth.html" class="btn btn-neutral float-right" title="FIFO Buffer Depth Optimization" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2026, Fast Machine Learning Lab.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

@@ -87,6 +87,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../advanced/da.html">Distributed Arithmetic</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../advanced/fused.html">Fused Strategy</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../advanced/precision.html">Model-wise Precision Inference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/binary.html">Binary, Ternary and Power-of-Two Quantization</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../advanced/fifo_depth.html">FIFO Buffer Depth Optimization</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../advanced/extension.html">Extension API</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../advanced/snn.html">Spiking Neural Networks (PyTorch/SNN)</a></li>
@@ -271,6 +272,8 @@
 <li class="toctree-l2"><a class="reference internal" href="hls4ml.backends.fpga.passes.html#module-hls4ml.backends.fpga.passes.xnor_pooling">hls4ml.backends.fpga.passes.xnor_pooling module</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="hls4ml.backends.fpga.passes.html#hls4ml.backends.fpga.passes.xnor_pooling.XnorPooling"><code class="docutils literal notranslate"><span class="pre">XnorPooling</span></code></a><ul>
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.backends.fpga.passes.html#hls4ml.backends.fpga.passes.xnor_pooling.XnorPooling.match"><code class="docutils literal notranslate"><span class="pre">XnorPooling.match()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.backends.fpga.passes.html#hls4ml.backends.fpga.passes.xnor_pooling.XnorPooling.moves_data"><code class="docutils literal notranslate"><span class="pre">XnorPooling.moves_data()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.backends.fpga.passes.html#hls4ml.backends.fpga.passes.xnor_pooling.XnorPooling.precisions"><code class="docutils literal notranslate"><span class="pre">XnorPooling.precisions()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.backends.fpga.passes.html#hls4ml.backends.fpga.passes.xnor_pooling.XnorPooling.transform"><code class="docutils literal notranslate"><span class="pre">XnorPooling.transform()</span></code></a></li>
 </ul>
 </li>
@@ -572,6 +575,13 @@ sign of the input flips after the quantized (binary or ternary) Tanh activation.
 <span class="sig-name descname"><span class="pre">threshold_range</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">precision</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.backends.fpga.fpga_layers.BatchNormalizationQuantizedTanh.threshold_range" title="Link to this definition"></a></dt>
 <dd><p>The thresholds one step beyond the range of an input of the given precision, at which a comparison is always
 or never true, and a type that holds them. Thresholds outside that range are moved to these.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.backends.fpga.fpga_layers.BatchNormalizationQuantizedTanh.thresholds_input">
+<span class="sig-name descname"><span class="pre">thresholds_input</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.backends.fpga.fpga_layers.BatchNormalizationQuantizedTanh.thresholds_input" title="Link to this definition"></a></dt>
+<dd><p>The input type the thresholds are computed for. A binary type, which stores -1 as 0, is marked, as it prints
+the same as a 1-bit unsigned one.</p>
 </dd></dl>
 
 </dd></dl>

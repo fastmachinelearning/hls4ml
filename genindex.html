@@ -84,6 +84,7 @@
 <li class="toctree-l1"><a class="reference internal" href="advanced/da.html">Distributed Arithmetic</a></li>
 <li class="toctree-l1"><a class="reference internal" href="advanced/fused.html">Fused Strategy</a></li>
 <li class="toctree-l1"><a class="reference internal" href="advanced/precision.html">Model-wise Precision Inference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="advanced/binary.html">Binary, Ternary and Power-of-Two Quantization</a></li>
 <li class="toctree-l1"><a class="reference internal" href="advanced/fifo_depth.html">FIFO Buffer Depth Optimization</a></li>
 <li class="toctree-l1"><a class="reference internal" href="advanced/extension.html">Extension API</a></li>
 <li class="toctree-l1"><a class="reference internal" href="advanced/snn.html">Spiking Neural Networks (PyTorch/SNN)</a></li>
@@ -405,9 +406,11 @@
 </li>
       <li><a href="autodoc/hls4ml.backends.fpga.html#hls4ml.backends.fpga.fpga_layers.BatchNormalizationQuantizedTanh.binary_precision">binary_precision() (hls4ml.backends.fpga.fpga_layers.BatchNormalizationQuantizedTanh method)</a>
 </li>
+      <li><a href="autodoc/hls4ml.model.html#hls4ml.model.quantizers.BinaryQuantizer">BinaryQuantizer (class in hls4ml.model.quantizers)</a>
+</li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
-      <li><a href="autodoc/hls4ml.model.html#hls4ml.model.quantizers.BinaryQuantizer">BinaryQuantizer (class in hls4ml.model.quantizers)</a>
+      <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.binary_padding.BinaryZeroPadding">BinaryZeroPadding (class in hls4ml.model.optimizer.passes.binary_padding)</a>
 </li>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.layers.BipolarQuant">BipolarQuant (class in hls4ml.model.layers)</a>
 </li>
@@ -965,6 +968,8 @@
       </ul></li>
       <li><a href="autodoc/hls4ml.utils.html#hls4ml.utils.serialization.deserialize_model">deserialize_model() (in module hls4ml.utils.serialization)</a>
 </li>
+      <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.binary_padding.InsertZeroPaddingBeforeBinaryConv.dims">dims() (hls4ml.model.optimizer.passes.binary_padding.InsertZeroPaddingBeforeBinaryConv method)</a>
+</li>
       <li><a href="autodoc/hls4ml.utils.html#hls4ml.utils.einsum_utils.EinsumRecipe.direct_sum_axis">direct_sum_axis (hls4ml.utils.einsum_utils.EinsumRecipe attribute)</a>
 </li>
       <li><a href="autodoc/hls4ml.backends.vivado.passes.html#hls4ml.backends.vivado.passes.distributed_arithmetic.DistributedArithmeticCodegen">DistributedArithmeticCodegen (class in hls4ml.backends.vivado.passes.distributed_arithmetic)</a>
@@ -1057,7 +1062,7 @@
 </li>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.layers.Layer.expected_attributes">expected_attributes (hls4ml.model.layers.Layer attribute)</a>
 </li>
-      <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.qkeras.NarrowBinaryPo2Exponents.exponent_weights">exponent_weights() (hls4ml.model.optimizer.passes.qkeras.NarrowBinaryPo2Exponents method)</a>
+      <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.qkeras.NarrowPo2Exponents.exponent_weights">exponent_weights() (hls4ml.model.optimizer.passes.qkeras.NarrowPo2Exponents method)</a>
 </li>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.types.ExponentPrecisionType">ExponentPrecisionType (class in hls4ml.model.types)</a>
 </li>
@@ -2876,8 +2881,6 @@
         <li><a href="autodoc/hls4ml.backends.vivado.passes.html#module-hls4ml.backends.vivado.passes.sparsepixels">module</a>
 </li>
       </ul></li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li>
     hls4ml.backends.vivado.passes.transform_types
 
@@ -2885,6 +2888,8 @@
         <li><a href="autodoc/hls4ml.backends.vivado.passes.html#module-hls4ml.backends.vivado.passes.transform_types">module</a>
 </li>
       </ul></li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li>
     hls4ml.backends.vivado.passes.unrolled_codegen
 
@@ -3425,6 +3430,20 @@
 </li>
       </ul></li>
       <li>
+    hls4ml.model.optimizer.passes.binary_input
+
+      <ul>
+        <li><a href="autodoc/hls4ml.model.optimizer.passes.html#module-hls4ml.model.optimizer.passes.binary_input">module</a>
+</li>
+      </ul></li>
+      <li>
+    hls4ml.model.optimizer.passes.binary_padding
+
+      <ul>
+        <li><a href="autodoc/hls4ml.model.optimizer.passes.html#module-hls4ml.model.optimizer.passes.binary_padding">module</a>
+</li>
+      </ul></li>
+      <li>
     hls4ml.model.optimizer.passes.bipolar_quant_opt
 
       <ul>
@@ -3555,6 +3574,13 @@
 
       <ul>
         <li><a href="autodoc/hls4ml.model.optimizer.passes.html#module-hls4ml.model.optimizer.passes.quant_opt">module</a>
+</li>
+      </ul></li>
+      <li>
+    hls4ml.model.optimizer.passes.quantized_tanh_thresholds
+
+      <ul>
+        <li><a href="autodoc/hls4ml.model.optimizer.passes.html#module-hls4ml.model.optimizer.passes.quantized_tanh_thresholds">module</a>
 </li>
       </ul></li>
       <li>
@@ -4201,6 +4227,8 @@
 </li>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.graph.ModelGraph.insert_node">insert_node() (hls4ml.model.graph.ModelGraph method)</a>
 </li>
+      <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.binary_padding.InsertZeroPaddingBeforeBinaryConv">InsertZeroPaddingBeforeBinaryConv (class in hls4ml.model.optimizer.passes.binary_padding)</a>
+</li>
       <li><a href="autodoc/hls4ml.backends.catapult.passes.html#hls4ml.backends.catapult.passes.conv_same_pad.InsertZeroPaddingBeforeConv1D">InsertZeroPaddingBeforeConv1D (class in hls4ml.backends.catapult.passes.conv_same_pad)</a>
 
       <ul>
@@ -4218,6 +4246,8 @@
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.types.IntegerPrecisionType">IntegerPrecisionType (class in hls4ml.model.types)</a>
 </li>
       <li><a href="autodoc/hls4ml.utils.html#hls4ml.utils.fixed_point_utils.FixedPointEmulator.inv_float">inv_float() (hls4ml.utils.fixed_point_utils.FixedPointEmulator method)</a>
+</li>
+      <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.binary_input.ValidateBinaryInput.is_binary">is_binary() (hls4ml.model.optimizer.passes.binary_input.ValidateBinaryInput method)</a>
 </li>
       <li><a href="autodoc/hls4ml.converters.html#hls4ml.converters.utils.is_depthwise_conv">is_depthwise_conv() (in module hls4ml.converters.utils)</a>
 </li>
@@ -4498,6 +4528,12 @@
 </li>
         <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.batchnorm_opt.RemoveNopBatchNormalization.match">(hls4ml.model.optimizer.passes.batchnorm_opt.RemoveNopBatchNormalization method)</a>
 </li>
+        <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.binary_input.ValidateBinaryInput.match">(hls4ml.model.optimizer.passes.binary_input.ValidateBinaryInput method)</a>
+</li>
+        <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.binary_padding.BinaryZeroPadding.match">(hls4ml.model.optimizer.passes.binary_padding.BinaryZeroPadding method)</a>
+</li>
+        <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.binary_padding.InsertZeroPaddingBeforeBinaryConv.match">(hls4ml.model.optimizer.passes.binary_padding.InsertZeroPaddingBeforeBinaryConv method)</a>
+</li>
         <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.bipolar_quant_opt.BipolarQuantConstantParameters.match">(hls4ml.model.optimizer.passes.bipolar_quant_opt.BipolarQuantConstantParameters method)</a>
 </li>
         <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.bipolar_quant_opt.BipolarQuantToActivation.match">(hls4ml.model.optimizer.passes.bipolar_quant_opt.BipolarQuantToActivation method)</a>
@@ -4558,7 +4594,7 @@
 </li>
         <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.qkeras.ExtractTernaryThreshold.match">(hls4ml.model.optimizer.passes.qkeras.ExtractTernaryThreshold method)</a>
 </li>
-        <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.qkeras.NarrowBinaryPo2Exponents.match">(hls4ml.model.optimizer.passes.qkeras.NarrowBinaryPo2Exponents method)</a>
+        <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.qkeras.NarrowPo2Exponents.match">(hls4ml.model.optimizer.passes.qkeras.NarrowPo2Exponents method)</a>
 </li>
         <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.qkeras.OutputRoundingSaturationMode.match">(hls4ml.model.optimizer.passes.qkeras.OutputRoundingSaturationMode method)</a>
 </li>
@@ -4573,6 +4609,8 @@
         <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.quant_opt.QuantToActivation.match">(hls4ml.model.optimizer.passes.quant_opt.QuantToActivation method)</a>
 </li>
         <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.quant_opt.QuantToAlphaActivationAlpha.match">(hls4ml.model.optimizer.passes.quant_opt.QuantToAlphaActivationAlpha method)</a>
+</li>
+        <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.quantized_tanh_thresholds.UpdateQuantizedTanhThresholds.match">(hls4ml.model.optimizer.passes.quantized_tanh_thresholds.UpdateQuantizedTanhThresholds method)</a>
 </li>
         <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.reshape_const.ReshapeConstant.match">(hls4ml.model.optimizer.passes.reshape_const.ReshapeConstant method)</a>
 </li>
@@ -5037,6 +5075,10 @@
 </li>
         <li><a href="autodoc/hls4ml.model.optimizer.passes.html#module-hls4ml.model.optimizer.passes.batchnorm_opt">hls4ml.model.optimizer.passes.batchnorm_opt</a>
 </li>
+        <li><a href="autodoc/hls4ml.model.optimizer.passes.html#module-hls4ml.model.optimizer.passes.binary_input">hls4ml.model.optimizer.passes.binary_input</a>
+</li>
+        <li><a href="autodoc/hls4ml.model.optimizer.passes.html#module-hls4ml.model.optimizer.passes.binary_padding">hls4ml.model.optimizer.passes.binary_padding</a>
+</li>
         <li><a href="autodoc/hls4ml.model.optimizer.passes.html#module-hls4ml.model.optimizer.passes.bipolar_quant_opt">hls4ml.model.optimizer.passes.bipolar_quant_opt</a>
 </li>
         <li><a href="autodoc/hls4ml.model.optimizer.passes.html#module-hls4ml.model.optimizer.passes.bit_exact">hls4ml.model.optimizer.passes.bit_exact</a>
@@ -5074,6 +5116,8 @@
         <li><a href="autodoc/hls4ml.model.optimizer.passes.html#module-hls4ml.model.optimizer.passes.qkeras">hls4ml.model.optimizer.passes.qkeras</a>
 </li>
         <li><a href="autodoc/hls4ml.model.optimizer.passes.html#module-hls4ml.model.optimizer.passes.quant_opt">hls4ml.model.optimizer.passes.quant_opt</a>
+</li>
+        <li><a href="autodoc/hls4ml.model.optimizer.passes.html#module-hls4ml.model.optimizer.passes.quantized_tanh_thresholds">hls4ml.model.optimizer.passes.quantized_tanh_thresholds</a>
 </li>
         <li><a href="autodoc/hls4ml.model.optimizer.passes.html#module-hls4ml.model.optimizer.passes.reshape_const">hls4ml.model.optimizer.passes.reshape_const</a>
 </li>
@@ -5166,6 +5210,8 @@
       </ul></li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="autodoc/hls4ml.backends.fpga.passes.html#hls4ml.backends.fpga.passes.xnor_pooling.XnorPooling.moves_data">moves_data() (hls4ml.backends.fpga.passes.xnor_pooling.XnorPooling method)</a>
+</li>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.graph.MultiModelGraph">MultiModelGraph (class in hls4ml.model.graph)</a>
 </li>
   </ul></td>
@@ -5202,7 +5248,7 @@
 </li>
       <li><a href="autodoc/hls4ml.backends.xls.html#hls4ml.backends.xls.xls_types.XLSFunctionCallDefinition.namespace">namespace (hls4ml.backends.xls.xls_types.XLSFunctionCallDefinition property)</a>
 </li>
-      <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.qkeras.NarrowBinaryPo2Exponents">NarrowBinaryPo2Exponents (class in hls4ml.model.optimizer.passes.qkeras)</a>
+      <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.qkeras.NarrowPo2Exponents">NarrowPo2Exponents (class in hls4ml.model.optimizer.passes.qkeras)</a>
 </li>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.types.CompressedWeightVariable.next">next() (hls4ml.model.types.CompressedWeightVariable method)</a>
 
@@ -5466,10 +5512,10 @@
 </li>
       <li><a href="autodoc/hls4ml.converters.pytorch.html#hls4ml.converters.pytorch.pquant.parse_quant_activation_layer">parse_quant_activation_layer() (in module hls4ml.converters.pytorch.pquant)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autodoc/hls4ml.converters.onnx.html#hls4ml.converters.onnx.core.parse_quant_layer">parse_quant_layer() (in module hls4ml.converters.onnx.core)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autodoc/hls4ml.converters.pytorch.html#hls4ml.converters.pytorch.pquant.parse_quantizer_layer">parse_quantizer_layer() (in module hls4ml.converters.pytorch.pquant)</a>
 </li>
       <li><a href="autodoc/hls4ml.converters.keras.html#hls4ml.converters.keras.reshape.parse_reshape_layer">parse_reshape_layer() (in module hls4ml.converters.keras.reshape)</a>
@@ -5605,6 +5651,8 @@
       <li><a href="autodoc/hls4ml.backends.fpga.html#hls4ml.backends.fpga.fpga_types.PrecisionConverter">PrecisionConverter (class in hls4ml.backends.fpga.fpga_types)</a>
 </li>
       <li><a href="autodoc/hls4ml.backends.fpga.html#hls4ml.backends.fpga.fpga_types.PrecisionDefinition">PrecisionDefinition (class in hls4ml.backends.fpga.fpga_types)</a>
+</li>
+      <li><a href="autodoc/hls4ml.backends.fpga.passes.html#hls4ml.backends.fpga.passes.xnor_pooling.XnorPooling.precisions">precisions() (hls4ml.backends.fpga.passes.xnor_pooling.XnorPooling method)</a>
 </li>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.types.PrecisionType">PrecisionType (class in hls4ml.model.types)</a>
 </li>
@@ -5751,6 +5799,8 @@
       <li><a href="autodoc/hls4ml.utils.html#hls4ml.utils.simulation_utils.read_testbench_log">read_testbench_log() (in module hls4ml.utils.simulation_utils)</a>
 </li>
       <li><a href="autodoc/hls4ml.report.html#hls4ml.report.vivado_report.read_vivado_report">read_vivado_report() (in module hls4ml.report.vivado_report)</a>
+</li>
+      <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.binary_input.ValidateBinaryInput.reads_binary">reads_binary (hls4ml.model.optimizer.passes.binary_input.ValidateBinaryInput attribute)</a>
 </li>
       <li><a href="autodoc/hls4ml.converters.keras_v3.html#hls4ml.converters.keras_v3.recurrent.RecurentHandler">RecurentHandler (class in hls4ml.converters.keras_v3.recurrent)</a>
 </li>
@@ -5952,6 +6002,8 @@
 <h2 id="S">S</h2>
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.binary_input.ValidateBinaryInput.same_for_minus_one_and_zero">same_for_minus_one_and_zero (hls4ml.model.optimizer.passes.binary_input.ValidateBinaryInput attribute)</a>
+</li>
       <li><a href="autodoc/hls4ml.utils.html#hls4ml.utils.qinterval.QIntervalArray.sample">sample() (hls4ml.utils.qinterval.QIntervalArray method)</a>
 </li>
       <li><a href="autodoc/hls4ml.converters.html#hls4ml.converters.onnx_to_hls.sanitize_layer_name">sanitize_layer_name() (in module hls4ml.converters.onnx_to_hls)</a>
@@ -6252,6 +6304,8 @@
 </li>
       <li><a href="autodoc/hls4ml.backends.fpga.html#hls4ml.backends.fpga.fpga_layers.BatchNormalizationQuantizedTanh.threshold_range">threshold_range() (hls4ml.backends.fpga.fpga_layers.BatchNormalizationQuantizedTanh method)</a>
 </li>
+      <li><a href="autodoc/hls4ml.backends.fpga.html#hls4ml.backends.fpga.fpga_layers.BatchNormalizationQuantizedTanh.thresholds_input">thresholds_input() (hls4ml.backends.fpga.fpga_layers.BatchNormalizationQuantizedTanh method)</a>
+</li>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.layers.TimeDistributed">TimeDistributed (class in hls4ml.model.layers)</a>
 </li>
       <li><a href="autodoc/hls4ml.backends.vivado.passes.html#hls4ml.backends.vivado.passes.recurrent_templates.TimeDistributedConfigTemplate">TimeDistributedConfigTemplate (class in hls4ml.backends.vivado.passes.recurrent_templates)</a>
@@ -6441,6 +6495,12 @@
 </li>
         <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.batchnorm_opt.RemoveNopBatchNormalization.transform">(hls4ml.model.optimizer.passes.batchnorm_opt.RemoveNopBatchNormalization method)</a>
 </li>
+        <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.binary_input.ValidateBinaryInput.transform">(hls4ml.model.optimizer.passes.binary_input.ValidateBinaryInput method)</a>
+</li>
+        <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.binary_padding.BinaryZeroPadding.transform">(hls4ml.model.optimizer.passes.binary_padding.BinaryZeroPadding method)</a>
+</li>
+        <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.binary_padding.InsertZeroPaddingBeforeBinaryConv.transform">(hls4ml.model.optimizer.passes.binary_padding.InsertZeroPaddingBeforeBinaryConv method)</a>
+</li>
         <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.bipolar_quant_opt.BipolarQuantConstantParameters.transform">(hls4ml.model.optimizer.passes.bipolar_quant_opt.BipolarQuantConstantParameters method)</a>
 </li>
         <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.bipolar_quant_opt.BipolarQuantToActivation.transform">(hls4ml.model.optimizer.passes.bipolar_quant_opt.BipolarQuantToActivation method)</a>
@@ -6503,7 +6563,7 @@
 </li>
         <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.qkeras.ExtractTernaryThreshold.transform">(hls4ml.model.optimizer.passes.qkeras.ExtractTernaryThreshold method)</a>
 </li>
-        <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.qkeras.NarrowBinaryPo2Exponents.transform">(hls4ml.model.optimizer.passes.qkeras.NarrowBinaryPo2Exponents method)</a>
+        <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.qkeras.NarrowPo2Exponents.transform">(hls4ml.model.optimizer.passes.qkeras.NarrowPo2Exponents method)</a>
 </li>
         <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.qkeras.OutputRoundingSaturationMode.transform">(hls4ml.model.optimizer.passes.qkeras.OutputRoundingSaturationMode method)</a>
 </li>
@@ -6518,6 +6578,8 @@
         <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.quant_opt.QuantToActivation.transform">(hls4ml.model.optimizer.passes.quant_opt.QuantToActivation method)</a>
 </li>
         <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.quant_opt.QuantToAlphaActivationAlpha.transform">(hls4ml.model.optimizer.passes.quant_opt.QuantToAlphaActivationAlpha method)</a>
+</li>
+        <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.quantized_tanh_thresholds.UpdateQuantizedTanhThresholds.transform">(hls4ml.model.optimizer.passes.quantized_tanh_thresholds.UpdateQuantizedTanhThresholds method)</a>
 </li>
         <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.reshape_const.ReshapeConstant.transform">(hls4ml.model.optimizer.passes.reshape_const.ReshapeConstant method)</a>
 </li>
@@ -6608,6 +6670,8 @@
 </li>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.types.WeightVariable.update_precision">update_precision() (hls4ml.model.types.WeightVariable method)</a>
 </li>
+      <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.quantized_tanh_thresholds.UpdateQuantizedTanhThresholds">UpdateQuantizedTanhThresholds (class in hls4ml.model.optimizer.passes.quantized_tanh_thresholds)</a>
+</li>
       <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.hgq_proxy_model.userconf_ifdef">userconf_ifdef() (in module hls4ml.model.optimizer.passes.hgq_proxy_model)</a>
 </li>
   </ul></td>
@@ -6627,6 +6691,8 @@
 </li>
       </ul></li>
       <li><a href="autodoc/hls4ml.backends.altera.passes.html#hls4ml.backends.altera.passes.feature_check.ValidateAcTypes">ValidateAcTypes (class in hls4ml.backends.altera.passes.feature_check)</a>
+</li>
+      <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.binary_input.ValidateBinaryInput">ValidateBinaryInput (class in hls4ml.model.optimizer.passes.binary_input)</a>
 </li>
       <li><a href="autodoc/hls4ml.backends.vitis.passes.html#hls4ml.backends.vitis.passes.feature_check.ValidateConvImplementation">ValidateConvImplementation (class in hls4ml.backends.vitis.passes.feature_check)</a>
 </li>
@@ -6708,7 +6774,7 @@
 </li>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.types.WeightVariable">WeightVariable (class in hls4ml.model.types)</a>
 </li>
-      <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.qkeras.NarrowBinaryPo2Exponents.width">width() (hls4ml.model.optimizer.passes.qkeras.NarrowBinaryPo2Exponents method)</a>
+      <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.qkeras.NarrowPo2Exponents.width">width() (hls4ml.model.optimizer.passes.qkeras.NarrowPo2Exponents method)</a>
 </li>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.types.SaturationMode.WRAP">WRAP (hls4ml.model.types.SaturationMode attribute)</a>
 </li>

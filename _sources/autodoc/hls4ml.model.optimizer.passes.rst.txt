@@ -12,6 +12,22 @@ hls4ml.model.optimizer.passes.batchnorm\_opt module
    :show-inheritance:
    :undoc-members:
 
+hls4ml.model.optimizer.passes.binary\_input module
+--------------------------------------------------
+
+.. automodule:: hls4ml.model.optimizer.passes.binary_input
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+hls4ml.model.optimizer.passes.binary\_padding module
+----------------------------------------------------
+
+.. automodule:: hls4ml.model.optimizer.passes.binary_padding
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 hls4ml.model.optimizer.passes.bipolar\_quant\_opt module
 --------------------------------------------------------
 
@@ -160,6 +176,14 @@ hls4ml.model.optimizer.passes.quant\_opt module
 -----------------------------------------------
 
 .. automodule:: hls4ml.model.optimizer.passes.quant_opt
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+hls4ml.model.optimizer.passes.quantized\_tanh\_thresholds module
+----------------------------------------------------------------
+
+.. automodule:: hls4ml.model.optimizer.passes.quantized_tanh_thresholds
    :members:
    :show-inheritance:
    :undoc-members:

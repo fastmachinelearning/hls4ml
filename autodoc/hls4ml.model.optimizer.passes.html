@@ -87,6 +87,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../advanced/da.html">Distributed Arithmetic</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../advanced/fused.html">Fused Strategy</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../advanced/precision.html">Model-wise Precision Inference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/binary.html">Binary, Ternary and Power-of-Two Quantization</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../advanced/fifo_depth.html">FIFO Buffer Depth Optimization</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../advanced/extension.html">Extension API</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../advanced/snn.html">Spiking Neural Networks (PyTorch/SNN)</a></li>
@@ -264,6 +265,134 @@ values or if a bias can go from zeros to other values.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.batchnorm_opt.RemoveNopBatchNormalization.transform">
 <span class="sig-name descname"><span class="pre">transform</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">node</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.optimizer.passes.batchnorm_opt.RemoveNopBatchNormalization.transform" title="Link to this definition"></a></dt>
+<dd><p>Transformation to apply if matching was successful.</p>
+<p>Transform should return a boolean value indicating if the model graph was altered (by adding/removing nodes).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>model</strong> (<a class="reference internal" href="hls4ml.model.html#hls4ml.model.graph.ModelGraph" title="hls4ml.model.graph.ModelGraph"><em>ModelGraph</em></a>) – Model to optimize</p></li>
+<li><p><strong>node</strong> (<a class="reference internal" href="hls4ml.model.html#hls4ml.model.layers.Layer" title="hls4ml.model.layers.Layer"><em>Layer</em></a>) – The matched node in the model graph.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+</section>
+<section id="module-hls4ml.model.optimizer.passes.binary_input">
+<span id="hls4ml-model-optimizer-passes-binary-input-module"></span><h2>hls4ml.model.optimizer.passes.binary_input module<a class="headerlink" href="#module-hls4ml.model.optimizer.passes.binary_input" title="Link to this heading"></a></h2>
+<dl class="py class">
+<dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.binary_input.ValidateBinaryInput">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hls4ml.model.optimizer.passes.binary_input.</span></span><span class="sig-name descname"><span class="pre">ValidateBinaryInput</span></span><a class="headerlink" href="#hls4ml.model.optimizer.passes.binary_input.ValidateBinaryInput" title="Link to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="hls4ml.model.optimizer.html#hls4ml.model.optimizer.optimizer.OptimizerPass" title="hls4ml.model.optimizer.optimizer.OptimizerPass"><code class="xref py py-class docutils literal notranslate"><span class="pre">OptimizerPass</span></code></a></p>
+<p>Binary data stores -1 as 0. It can go into the layers that keep it binary, which copy or pick it as it is stored,
+into the layers that multiply it through the product classes, which take 0 as -1, and into activations that give
+the same output for -1 and 0. Any other layer would take the 0 as 0, so conversion stops with an error.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.binary_input.ValidateBinaryInput.is_binary">
+<span class="sig-name descname"><span class="pre">is_binary</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">var</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.optimizer.passes.binary_input.ValidateBinaryInput.is_binary" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.binary_input.ValidateBinaryInput.match">
+<span class="sig-name descname"><span class="pre">match</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">node</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.optimizer.passes.binary_input.ValidateBinaryInput.match" title="Link to this definition"></a></dt>
+<dd><p>Predicate to match on a given node.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>node</strong> (<a class="reference internal" href="hls4ml.model.html#hls4ml.model.layers.Layer" title="hls4ml.model.layers.Layer"><em>Layer</em></a>) – Node in the model graph to try matching the optimizer on.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.binary_input.ValidateBinaryInput.reads_binary">
+<span class="sig-name descname"><span class="pre">reads_binary</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">(&lt;class</span> <span class="pre">'hls4ml.model.layers.Dense'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'hls4ml.model.layers.Conv1D'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'hls4ml.model.layers.Conv2D'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'hls4ml.model.layers.SeparableConv1D'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'hls4ml.model.layers.SeparableConv2D'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'hls4ml.model.layers.Conv1DTranspose'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'hls4ml.model.layers.Conv2DTranspose'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'hls4ml.model.layers.BatchNormalization'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'hls4ml.model.layers.Dot'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'hls4ml.model.layers.EinsumDense'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'hls4ml.model.layers.Einsum'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'hls4ml.model.layers.SimpleRNN'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'hls4ml.model.layers.LSTM'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'hls4ml.model.layers.GRU'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'hls4ml.model.layers.Bidirectional'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'hls4ml.model.layers.ZeroPadding1D'&gt;,</span> <span class="pre">&lt;class</span> <span class="pre">'hls4ml.model.layers.ZeroPadding2D'&gt;)</span></span><a class="headerlink" href="#hls4ml.model.optimizer.passes.binary_input.ValidateBinaryInput.reads_binary" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.binary_input.ValidateBinaryInput.same_for_minus_one_and_zero">
+<span class="sig-name descname"><span class="pre">same_for_minus_one_and_zero</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">('relu',</span> <span class="pre">'clippedrelu')</span></span><a class="headerlink" href="#hls4ml.model.optimizer.passes.binary_input.ValidateBinaryInput.same_for_minus_one_and_zero" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.binary_input.ValidateBinaryInput.transform">
+<span class="sig-name descname"><span class="pre">transform</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">node</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.optimizer.passes.binary_input.ValidateBinaryInput.transform" title="Link to this definition"></a></dt>
+<dd><p>Transformation to apply if matching was successful.</p>
+<p>Transform should return a boolean value indicating if the model graph was altered (by adding/removing nodes).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>model</strong> (<a class="reference internal" href="hls4ml.model.html#hls4ml.model.graph.ModelGraph" title="hls4ml.model.graph.ModelGraph"><em>ModelGraph</em></a>) – Model to optimize</p></li>
+<li><p><strong>node</strong> (<a class="reference internal" href="hls4ml.model.html#hls4ml.model.layers.Layer" title="hls4ml.model.layers.Layer"><em>Layer</em></a>) – The matched node in the model graph.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+</section>
+<section id="module-hls4ml.model.optimizer.passes.binary_padding">
+<span id="hls4ml-model-optimizer-passes-binary-padding-module"></span><h2>hls4ml.model.optimizer.passes.binary_padding module<a class="headerlink" href="#module-hls4ml.model.optimizer.passes.binary_padding" title="Link to this heading"></a></h2>
+<dl class="py class">
+<dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.binary_padding.BinaryZeroPadding">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hls4ml.model.optimizer.passes.binary_padding.</span></span><span class="sig-name descname"><span class="pre">BinaryZeroPadding</span></span><a class="headerlink" href="#hls4ml.model.optimizer.passes.binary_padding.BinaryZeroPadding" title="Link to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="hls4ml.model.optimizer.html#hls4ml.model.optimizer.optimizer.OptimizerPass" title="hls4ml.model.optimizer.optimizer.OptimizerPass"><code class="xref py py-class docutils literal notranslate"><span class="pre">OptimizerPass</span></code></a></p>
+<p>Padding of binary data outputs -1, 0 and +1 in a 2-bit type. The padding kernel copies the data as -1 and +1.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.binary_padding.BinaryZeroPadding.match">
+<span class="sig-name descname"><span class="pre">match</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">node</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.optimizer.passes.binary_padding.BinaryZeroPadding.match" title="Link to this definition"></a></dt>
+<dd><p>Predicate to match on a given node.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>node</strong> (<a class="reference internal" href="hls4ml.model.html#hls4ml.model.layers.Layer" title="hls4ml.model.layers.Layer"><em>Layer</em></a>) – Node in the model graph to try matching the optimizer on.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.binary_padding.BinaryZeroPadding.transform">
+<span class="sig-name descname"><span class="pre">transform</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">node</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.optimizer.passes.binary_padding.BinaryZeroPadding.transform" title="Link to this definition"></a></dt>
+<dd><p>Transformation to apply if matching was successful.</p>
+<p>Transform should return a boolean value indicating if the model graph was altered (by adding/removing nodes).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>model</strong> (<a class="reference internal" href="hls4ml.model.html#hls4ml.model.graph.ModelGraph" title="hls4ml.model.graph.ModelGraph"><em>ModelGraph</em></a>) – Model to optimize</p></li>
+<li><p><strong>node</strong> (<a class="reference internal" href="hls4ml.model.html#hls4ml.model.layers.Layer" title="hls4ml.model.layers.Layer"><em>Layer</em></a>) – The matched node in the model graph.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.binary_padding.InsertZeroPaddingBeforeBinaryConv">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hls4ml.model.optimizer.passes.binary_padding.</span></span><span class="sig-name descname"><span class="pre">InsertZeroPaddingBeforeBinaryConv</span></span><a class="headerlink" href="#hls4ml.model.optimizer.passes.binary_padding.InsertZeroPaddingBeforeBinaryConv" title="Link to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="hls4ml.model.optimizer.html#hls4ml.model.optimizer.optimizer.OptimizerPass" title="hls4ml.model.optimizer.optimizer.OptimizerPass"><code class="xref py py-class docutils literal notranslate"><span class="pre">OptimizerPass</span></code></a></p>
+<p>A convolution with a binary input would pad it with 0, which stands for -1 in binary data. Its padding moves to
+a ZeroPadding layer in front of it.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.binary_padding.InsertZeroPaddingBeforeBinaryConv.dims">
+<span class="sig-name descname"><span class="pre">dims</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">node</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.optimizer.passes.binary_padding.InsertZeroPaddingBeforeBinaryConv.dims" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.binary_padding.InsertZeroPaddingBeforeBinaryConv.match">
+<span class="sig-name descname"><span class="pre">match</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">node</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.optimizer.passes.binary_padding.InsertZeroPaddingBeforeBinaryConv.match" title="Link to this definition"></a></dt>
+<dd><p>Predicate to match on a given node.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>node</strong> (<a class="reference internal" href="hls4ml.model.html#hls4ml.model.layers.Layer" title="hls4ml.model.layers.Layer"><em>Layer</em></a>) – Node in the model graph to try matching the optimizer on.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.binary_padding.InsertZeroPaddingBeforeBinaryConv.transform">
+<span class="sig-name descname"><span class="pre">transform</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">node</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.optimizer.passes.binary_padding.InsertZeroPaddingBeforeBinaryConv.transform" title="Link to this definition"></a></dt>
 <dd><p>Transformation to apply if matching was successful.</p>
 <p>Transform should return a boolean value indicating if the model graph was altered (by adding/removing nodes).</p>
 <dl class="field-list simple">
@@ -1446,21 +1575,20 @@ layer configured with the correct threshold.</p>
 </dd></dl>
 
 <dl class="py class">
-<dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.qkeras.NarrowBinaryPo2Exponents">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hls4ml.model.optimizer.passes.qkeras.</span></span><span class="sig-name descname"><span class="pre">NarrowBinaryPo2Exponents</span></span><a class="headerlink" href="#hls4ml.model.optimizer.passes.qkeras.NarrowBinaryPo2Exponents" title="Link to this definition"></a></dt>
+<dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.qkeras.NarrowPo2Exponents">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hls4ml.model.optimizer.passes.qkeras.</span></span><span class="sig-name descname"><span class="pre">NarrowPo2Exponents</span></span><a class="headerlink" href="#hls4ml.model.optimizer.passes.qkeras.NarrowPo2Exponents" title="Link to this definition"></a></dt>
 <dd><p>Bases: <a class="reference internal" href="hls4ml.model.optimizer.html#hls4ml.model.optimizer.optimizer.OptimizerPass" title="hls4ml.model.optimizer.optimizer.OptimizerPass"><code class="xref py py-class docutils literal notranslate"><span class="pre">OptimizerPass</span></code></a></p>
 <p>Power-of-two weights are stored as exponents, in a field as wide as the quantizer allows. The product of such a
-weight and binary data is +-2^e, in a type that holds 2^e for every exponent of the field, which costs logic when
-the weights are read from memory. In layers with a binary input, this pass narrows the field to the exponents the
-weights use.</p>
+weight and the data is held in a type that holds 2^e for every exponent e of the field, so its width grows as 2 to
+the power of the field width. This pass narrows the field to the exponents the weights use.</p>
 <dl class="py method">
-<dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.qkeras.NarrowBinaryPo2Exponents.exponent_weights">
-<span class="sig-name descname"><span class="pre">exponent_weights</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">node</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.optimizer.passes.qkeras.NarrowBinaryPo2Exponents.exponent_weights" title="Link to this definition"></a></dt>
+<dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.qkeras.NarrowPo2Exponents.exponent_weights">
+<span class="sig-name descname"><span class="pre">exponent_weights</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">node</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.optimizer.passes.qkeras.NarrowPo2Exponents.exponent_weights" title="Link to this definition"></a></dt>
 <dd></dd></dl>
 
 <dl class="py method">
-<dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.qkeras.NarrowBinaryPo2Exponents.match">
-<span class="sig-name descname"><span class="pre">match</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">node</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.optimizer.passes.qkeras.NarrowBinaryPo2Exponents.match" title="Link to this definition"></a></dt>
+<dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.qkeras.NarrowPo2Exponents.match">
+<span class="sig-name descname"><span class="pre">match</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">node</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.optimizer.passes.qkeras.NarrowPo2Exponents.match" title="Link to this definition"></a></dt>
 <dd><p>Predicate to match on a given node.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -1470,8 +1598,8 @@ weights use.</p>
 </dd></dl>
 
 <dl class="py method">
-<dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.qkeras.NarrowBinaryPo2Exponents.transform">
-<span class="sig-name descname"><span class="pre">transform</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">node</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.optimizer.passes.qkeras.NarrowBinaryPo2Exponents.transform" title="Link to this definition"></a></dt>
+<dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.qkeras.NarrowPo2Exponents.transform">
+<span class="sig-name descname"><span class="pre">transform</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">node</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.optimizer.passes.qkeras.NarrowPo2Exponents.transform" title="Link to this definition"></a></dt>
 <dd><p>Transformation to apply if matching was successful.</p>
 <p>Transform should return a boolean value indicating if the model graph was altered (by adding/removing nodes).</p>
 <dl class="field-list simple">
@@ -1485,8 +1613,8 @@ weights use.</p>
 </dd></dl>
 
 <dl class="py method">
-<dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.qkeras.NarrowBinaryPo2Exponents.width">
-<span class="sig-name descname"><span class="pre">width</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">var</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.optimizer.passes.qkeras.NarrowBinaryPo2Exponents.width" title="Link to this definition"></a></dt>
+<dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.qkeras.NarrowPo2Exponents.width">
+<span class="sig-name descname"><span class="pre">width</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">var</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.optimizer.passes.qkeras.NarrowPo2Exponents.width" title="Link to this definition"></a></dt>
 <dd></dd></dl>
 
 </dd></dl>
@@ -1719,6 +1847,45 @@ a Quant to an ApplyAlpha (to scale), Activation, ApplyAlpho (to rescale).</p>
 <dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.quant_opt.QuantToAlphaActivationAlpha.transform">
 <span class="sig-name descname"><span class="pre">transform</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">node</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.optimizer.passes.quant_opt.QuantToAlphaActivationAlpha.transform" title="Link to this definition"></a></dt>
 <dd><p>Change quant node to ApplyAlhpa, Activation, ApplyAlpha</p>
+</dd></dl>
+
+</dd></dl>
+
+</section>
+<section id="module-hls4ml.model.optimizer.passes.quantized_tanh_thresholds">
+<span id="hls4ml-model-optimizer-passes-quantized-tanh-thresholds-module"></span><h2>hls4ml.model.optimizer.passes.quantized_tanh_thresholds module<a class="headerlink" href="#module-hls4ml.model.optimizer.passes.quantized_tanh_thresholds" title="Link to this heading"></a></h2>
+<dl class="py class">
+<dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.quantized_tanh_thresholds.UpdateQuantizedTanhThresholds">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hls4ml.model.optimizer.passes.quantized_tanh_thresholds.</span></span><span class="sig-name descname"><span class="pre">UpdateQuantizedTanhThresholds</span></span><a class="headerlink" href="#hls4ml.model.optimizer.passes.quantized_tanh_thresholds.UpdateQuantizedTanhThresholds" title="Link to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="hls4ml.model.optimizer.html#hls4ml.model.optimizer.optimizer.OptimizerPass" title="hls4ml.model.optimizer.optimizer.OptimizerPass"><code class="xref py py-class docutils literal notranslate"><span class="pre">OptimizerPass</span></code></a></p>
+<p>The thresholds of a batch normalization merged with a binary or ternary activation depend on the type of its
+input: binary data, which stores -1 as 0, gets thresholds for the stored values. Passes that run after the merge can
+change that type, such as xnor_pooling and binary_zero_padding, so the thresholds are computed again for the new
+type.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.quantized_tanh_thresholds.UpdateQuantizedTanhThresholds.match">
+<span class="sig-name descname"><span class="pre">match</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">node</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.optimizer.passes.quantized_tanh_thresholds.UpdateQuantizedTanhThresholds.match" title="Link to this definition"></a></dt>
+<dd><p>Predicate to match on a given node.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>node</strong> (<a class="reference internal" href="hls4ml.model.html#hls4ml.model.layers.Layer" title="hls4ml.model.layers.Layer"><em>Layer</em></a>) – Node in the model graph to try matching the optimizer on.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.quantized_tanh_thresholds.UpdateQuantizedTanhThresholds.transform">
+<span class="sig-name descname"><span class="pre">transform</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">node</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.optimizer.passes.quantized_tanh_thresholds.UpdateQuantizedTanhThresholds.transform" title="Link to this definition"></a></dt>
+<dd><p>Transformation to apply if matching was successful.</p>
+<p>Transform should return a boolean value indicating if the model graph was altered (by adding/removing nodes).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>model</strong> (<a class="reference internal" href="hls4ml.model.html#hls4ml.model.graph.ModelGraph" title="hls4ml.model.graph.ModelGraph"><em>ModelGraph</em></a>) – Model to optimize</p></li>
+<li><p><strong>node</strong> (<a class="reference internal" href="hls4ml.model.html#hls4ml.model.layers.Layer" title="hls4ml.model.layers.Layer"><em>Layer</em></a>) – The matched node in the model graph.</p></li>
+</ul>
+</dd>
+</dl>
 </dd></dl>
 
 </dd></dl>
