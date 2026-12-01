@@ -67,13 +67,15 @@ class FifoDepthOptimization(ConfigurableOptimizerPass, ModelOptimizerPass):
         if not (model.config.get_config_value('IOType') == 'io_stream'):
             raise RuntimeError('To use this optimization you have to set `IOType` field to `io_stream` in the HLS config')
 
+        self.values.clear()
+
         # initialize all the fifos to `profiling_fifo_depth` so that they will be automatically implemented in BRAMs
         # and so they will be profiled
         if profiling_fifo_depth:
             vars_to_profile = {
                 k: v
                 for k, v in model.output_vars.items()
-                if v != model.get_output_variables()[0] and v != model.get_input_variables()[0]
+                if v not in model.get_output_variables() and v not in model.get_input_variables()
             }
 
             set_big_fifos(vars_to_profile, profiling_fifo_depth)

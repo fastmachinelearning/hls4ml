@@ -15,12 +15,30 @@ from hls4ml.converters.keras_v2_to_hls import (
 rnn_layers = ['SimpleRNN', 'LSTM', 'GRU']
 
 
+def has_extra_inputs(keras_layer, input_names):
+    """Initial states arrive as extra inputs, while an explicit mask is kept with the options of the call."""
+
+    if input_names is not None and len(input_names) > 1:
+        return True
+    nodes = keras_layer.get('inbound_nodes') or [[]]
+    return any(len(node) > 3 and isinstance(node[3], dict) and node[3].get('mask') is not None for node in nodes[0])
+
+
 @keras_handler(*rnn_layers)
 def parse_rnn_layer(keras_layer, input_names, input_shapes, data_reader):
     assert keras_layer['class_name'] in rnn_layers or keras_layer['class_name'][1:] in rnn_layers
 
     layer = parse_default_keras_layer(keras_layer, input_names)
     layer['direction'] = 'forward'
+
+    if keras_layer['config'].get('go_backwards', False):
+        raise NotImplementedError(f'Layer {layer["name"]}: go_backwards=True is not supported.')
+    if has_extra_inputs(keras_layer, input_names):
+        raise NotImplementedError(f'Layer {layer["name"]}: extra inputs (initial_state or mask) are not supported.')
+    if keras_layer['config'].get('stateful', False):
+        print(
+            f'WARNING: "stateful" of layer {layer["name"]} is ignored; hls4ml inference does not carry state between inputs.'
+        )
 
     layer['return_sequences'] = keras_layer['config']['return_sequences']
     layer['return_state'] = keras_layer['config']['return_state']
@@ -44,8 +62,8 @@ def parse_rnn_layer(keras_layer, input_names, input_shapes, data_reader):
     )
 
     if layer['bias_data'] is None:
-        d_out = layer['bias_data'].shape[-1]
-        if 'GRU' in layer['class_name']:
+        d_out = layer['weight_data'].shape[-1]
+        if 'GRU' in layer['class_name'] and keras_layer['config']['reset_after']:
             layer['bias_data'] = np.zeros((2, d_out), dtype=np.float32)
         else:
             layer['bias_data'] = np.zeros((d_out,), dtype=np.float32)
@@ -53,11 +71,15 @@ def parse_rnn_layer(keras_layer, input_names, input_shapes, data_reader):
     if 'GRU' in layer['class_name']:
         layer['apply_reset_gate'] = 'after' if keras_layer['config']['reset_after'] else 'before'
 
-        # biases array is actually a 2-dim array of arrays (bias + recurrent bias)
-        # both arrays have shape: n_units * 3 (z, r, h_cand)
-        biases = layer['bias_data']
-        layer['bias_data'] = biases[0]
-        layer['recurrent_bias_data'] = biases[1]
+        if keras_layer['config']['reset_after']:
+            # biases array is actually a 2-dim array of arrays (bias + recurrent bias)
+            # both arrays have shape: n_units * 3 (z, r, h_cand)
+            biases = layer['bias_data']
+            layer['bias_data'] = biases[0]
+            layer['recurrent_bias_data'] = biases[1]
+        else:
+            # reset_after=False has a single flat bias and no recurrent bias
+            layer['recurrent_bias_data'] = np.zeros_like(layer['bias_data'])
 
     if layer['return_sequences']:
         output_shape = [input_shapes[0][0], layer['n_timesteps'], layer['n_out']]
@@ -65,7 +87,7 @@ def parse_rnn_layer(keras_layer, input_names, input_shapes, data_reader):
         output_shape = [input_shapes[0][0], layer['n_out']]
 
     if layer['return_state']:
-        raise Exception('"return_state" of {} layer is not yet supported.')
+        raise NotImplementedError(f'Layer {layer["name"]}: return_state=True is not supported.')
 
     return layer, output_shape
 
@@ -127,24 +149,29 @@ def parse_bidirectional_layer(keras_layer, input_names, input_shapes, data_reade
     assert keras_layer['class_name'] == 'Bidirectional'
 
     rnn_forward_layer = keras_layer['config']['layer']
-    swapped_order = False
     if keras_layer['config'].get('backward_layer'):
         rnn_backward_layer = keras_layer['config']['backward_layer']
         if rnn_forward_layer['config']['go_backwards']:
-            temp_layer = rnn_forward_layer.copy()
-            rnn_forward_layer = rnn_backward_layer.copy()
-            rnn_backward_layer = temp_layer
-            swapped_order = True
-            print(
-                f'WARNING: The selected order for forward and backward layers in "{keras_layer["config"]["name"]}" '
-                f'({keras_layer["class_name"]}) is not supported. Switching to forward layer first, backward layer last.'
+            # Keras then puts the outputs of the layer that reads backwards first
+            raise NotImplementedError(
+                f'Layer {keras_layer["config"]["name"]}: a forward layer with go_backwards=True is not supported. Pass the '
+                'layer that reads forwards as the layer and the one with go_backwards=True as the backward_layer.'
             )
     else:
         rnn_backward_layer = rnn_forward_layer
+    if has_extra_inputs(keras_layer, input_names):
+        raise NotImplementedError(
+            f'Layer {keras_layer["config"]["name"]}: extra inputs (initial_state or mask) are not supported.'
+        )
 
     assert (rnn_forward_layer['class_name'] in rnn_layers or rnn_forward_layer['class_name'][1:] in rnn_layers) and (
         rnn_backward_layer['class_name'] in rnn_layers or rnn_backward_layer['class_name'][1:] in rnn_layers
     )
+
+    if 'SimpleRNN' in rnn_forward_layer['class_name'] or 'SimpleRNN' in rnn_backward_layer['class_name']:
+        raise NotImplementedError(
+            f'Layer {keras_layer["config"]["name"]}: Bidirectional is only supported with LSTM or GRU sub-layers.'
+        )
 
     layer = parse_default_keras_layer(keras_layer, input_names)
 
@@ -158,6 +185,9 @@ def parse_bidirectional_layer(keras_layer, input_names, input_shapes, data_reade
     layer['n_timesteps'] = input_shapes[0][1]
     layer['n_in'] = input_shapes[0][2]
     layer['merge_mode'] = keras_layer['config']['merge_mode']
+    if layer['merge_mode'] is None:
+        # merge_mode=None returns two separate output tensors, which the Bidirectional layer cannot represent
+        raise NotImplementedError(f'Layer {layer["name"]}: merge_mode=None is not supported.')
 
     for direction, rnn_layer in [('forward', rnn_forward_layer), ('backward', rnn_backward_layer)]:
         layer[f'{direction}_name'] = rnn_layer['config']['name']
@@ -174,33 +204,38 @@ def parse_bidirectional_layer(keras_layer, input_names, input_shapes, data_reade
             layer[f'{direction}_use_bias'] = rnn_layer['config']['use_bias']
 
         rnn_layer_name = rnn_layer['config']['name']
-        if 'SimpleRNN' in layer['class_name']:
-            cell_name = 'simple_rnn'
-        else:
-            cell_name = rnn_layer['class_name'].lower()
-        temp_dir = direction
-        if swapped_order:
-            temp_dir = 'backward' if direction == 'forward' else 'forward'
+        cell_name = rnn_layer['class_name'].lower()
         layer[f'{direction}_weight_data'], layer[f'{direction}_recurrent_weight_data'], layer[f'{direction}_bias_data'] = (
             get_weights_data(
                 data_reader,
                 layer['name'],
                 [
-                    f'{temp_dir}_{rnn_layer_name}/{cell_name}_cell/kernel',
-                    f'{temp_dir}_{rnn_layer_name}/{cell_name}_cell/recurrent_kernel',
-                    f'{temp_dir}_{rnn_layer_name}/{cell_name}_cell/bias',
+                    f'{direction}_{rnn_layer_name}/{cell_name}_cell/kernel',
+                    f'{direction}_{rnn_layer_name}/{cell_name}_cell/recurrent_kernel',
+                    f'{direction}_{rnn_layer_name}/{cell_name}_cell/bias',
                 ],
             )
         )
 
+        if layer[f'{direction}_bias_data'] is None:
+            # use_bias=False; the cell has no bias weights, substitute zeros of the gate width
+            d_out = layer[f'{direction}_weight_data'].shape[-1]
+            layer[f'{direction}_bias_data'] = np.zeros(d_out)
+            if 'GRU' in rnn_layer['class_name']:
+                layer[f'{direction}_recurrent_bias_data'] = np.zeros(d_out)
+        elif 'GRU' in rnn_layer['class_name']:
+            if rnn_layer['config']['reset_after']:
+                # biases array is actually a 2-dim array of arrays (bias + recurrent bias)
+                # both arrays have shape: n_units * 3 (z, r, h_cand)
+                biases = layer[f'{direction}_bias_data']
+                layer[f'{direction}_bias_data'] = biases[0]
+                layer[f'{direction}_recurrent_bias_data'] = biases[1]
+            else:
+                # reset_after=False has a single flat bias and no recurrent bias
+                layer[f'{direction}_recurrent_bias_data'] = np.zeros_like(layer[f'{direction}_bias_data'])
+
         if 'GRU' in rnn_layer['class_name']:
             layer[f'{direction}_apply_reset_gate'] = 'after' if rnn_layer['config']['reset_after'] else 'before'
-
-            # biases array is actually a 2-dim array of arrays (bias + recurrent bias)
-            # both arrays have shape: n_units * 3 (z, r, h_cand)
-            biases = layer[f'{direction}_bias_data']
-            layer[f'{direction}_bias_data'] = biases[0]
-            layer[f'{direction}_recurrent_bias_data'] = biases[1]
 
         layer[f'{direction}_n_states'] = rnn_layer['config']['units']
 
@@ -215,6 +250,6 @@ def parse_bidirectional_layer(keras_layer, input_names, input_shapes, data_reade
         output_shape = [input_shapes[0][0], layer['n_out']]
 
     if layer['return_state']:
-        raise Exception('"return_state" of {} layer is not yet supported.')
+        raise NotImplementedError(f'Layer {layer["name"]}: return_state=True is not supported.')
 
     return layer, output_shape

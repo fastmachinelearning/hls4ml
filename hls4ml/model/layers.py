@@ -110,8 +110,9 @@ class Layer(Serializable):
             self._set_accum_t()
 
             layer_config = self.model.config.get_layer_config(self)
-            for config_key, config_value in layer_config.items():
-                config_key = convert_to_snake_case(config_key)
+            for key, value in layer_config.items():
+                config_key = convert_to_snake_case(key)
+                config_value = value
                 if config_key.endswith('_t') and isinstance(
                     config_value, str
                 ):  # TODO maybe move this to __setitem__ of AttributeDict?
@@ -156,7 +157,8 @@ class Layer(Serializable):
             all_attributes[attr.name] = attr
 
         # Validate existing attributes
-        for attr_name, attr_value in self.attributes.items():
+        for attr_name, value in self.attributes.items():
+            attr_value = value
             if isinstance(attr_value, PrecisionType):
                 attr_value = self._wrap_precision_to_type(f'{self.name}_{attr_name}', attr_value)
                 self.set_attr(attr_name, attr_value)
@@ -330,7 +332,9 @@ class Layer(Serializable):
             precision = quantizer.hls_type
             type_name = name + '{index}_t'
             data = quantizer(data)
-            if isinstance(quantizer.hls_type, ExponentPrecisionType):
+            if isinstance(quantizer.hls_type, ExponentPrecisionType) and name == 'bias':
+                precision = quantizer.hls_type.value_precision(data)
+            elif isinstance(quantizer.hls_type, ExponentPrecisionType):
                 exponent_type = True
 
         if compression:
@@ -473,7 +477,7 @@ class Reshape(Layer):
         # take care of -1 shapes
         shape = self._infer_output_shape(input_shape, target_shape)
 
-        # update the target shape with chnges from above
+        # update the target shape with changes from above
         self.set_attr('target_shape', shape)
 
         self.add_output_variable(shape)
@@ -689,21 +693,27 @@ class Conv2DBatchnorm(Conv2D):
     def initialize(self):
         super().initialize()
         folded_weights, folded_bias = self._get_folded_weights()
+        weight_q = self.get_attr('weight_quantizer')
         if self.model.config.is_resource_strategy(self) and self.model.config.backend.name in [
             'Vivado',
             'VivadoAccelerator',
             'Catapult',
         ]:
             self.weights['weight'].data_unquantized = np.transpose(folded_weights, axes=[3, 0, 1, 2])
-            self.weights['weight'].data = self.get_attr('weight_quantizer')(self.weights['weight'].data_unquantized)
-
         else:
             self.weights['weight'].data_unquantized = folded_weights
-            self.weights['weight'].data = self.get_attr('weight_quantizer')(folded_weights)
+        if weight_q is not None:
+            self.weights['weight'].data = weight_q(self.weights['weight'].data_unquantized)
+        else:
+            self.weights['weight'].data = self.weights['weight'].data_unquantized
         self.weights['bias'].data_unquantized = folded_bias
         bias_q = self.get_attr('bias_quantizer')
         if bias_q is not None:
             self.weights['bias'].data = bias_q(folded_bias)
+            if isinstance(bias_q.hls_type, ExponentPrecisionType):
+                self.weights['bias'].update_precision(bias_q.hls_type.value_precision(self.weights['bias'].data))
+        else:
+            self.weights['bias'].data = folded_bias
 
 
 class SeparableConv2D(Layer):
@@ -797,6 +807,64 @@ class DepthwiseConv2D(Conv2D):
         self.add_bias(quantizer=self.get_attr('bias_quantizer'))
 
 
+class Conv1DTranspose(Layer):
+    _expected_attributes = [
+        Attribute('in_width'),
+        Attribute('out_width'),
+        Attribute('n_chan'),
+        Attribute('n_filt'),
+        Attribute('filt_width'),
+        Attribute('stride_width'),
+        Attribute('dilation_width', default=1),
+        Attribute('crop_left'),
+        WeightAttribute('weight'),
+        WeightAttribute('bias'),
+        TypeAttribute('weight'),
+        TypeAttribute('bias'),
+    ]
+
+    def initialize(self):
+        if self.get_attr('data_format') == 'channels_last':
+            shape = [self.attributes['out_width'], self.attributes['n_filt']]
+        else:
+            shape = [self.attributes['n_filt'], self.attributes['out_width']]
+        self.add_output_variable(shape)
+        self.add_weights(quantizer=self.get_attr('weight_quantizer'))
+        self.add_bias(quantizer=self.get_attr('bias_quantizer'))
+
+
+class Conv2DTranspose(Layer):
+    _expected_attributes = [
+        Attribute('in_height'),
+        Attribute('in_width'),
+        Attribute('out_height'),
+        Attribute('out_width'),
+        Attribute('n_chan'),
+        Attribute('n_filt'),
+        Attribute('filt_height'),
+        Attribute('filt_width'),
+        Attribute('stride_height'),
+        Attribute('stride_width'),
+        Attribute('dilation_height', default=1),
+        Attribute('dilation_width', default=1),
+        Attribute('crop_top'),
+        Attribute('crop_left'),
+        WeightAttribute('weight'),
+        WeightAttribute('bias'),
+        TypeAttribute('weight'),
+        TypeAttribute('bias'),
+    ]
+
+    def initialize(self):
+        if self.get_attr('data_format') == 'channels_last':
+            shape = [self.attributes['out_height'], self.attributes['out_width'], self.attributes['n_filt']]
+        else:
+            shape = [self.attributes['n_filt'], self.attributes['out_height'], self.attributes['out_width']]
+        self.add_output_variable(shape)
+        self.add_weights(quantizer=self.get_attr('weight_quantizer'))
+        self.add_bias(quantizer=self.get_attr('bias_quantizer'))
+
+
 class Pooling1D(Layer):
     _expected_attributes = [
         Attribute('n_in'),
@@ -851,11 +919,17 @@ class GlobalPooling1D(Layer):
     _expected_attributes = [
         Attribute('n_in'),
         Attribute('n_filt'),
+        Attribute('keepdims', value_type=bool, default=False),
         ChoiceAttribute('pool_op', ['Max', 'Average'], configurable=False),
     ]
 
     def initialize(self):
-        shape = [self.attributes['n_filt']]
+        # get_attr with a default: initialize() runs before defaults of expected attributes are
+        # applied, and not every frontend sets 'keepdims'
+        if self.get_attr('keepdims', False):
+            shape = [1, self.attributes['n_filt']]
+        else:
+            shape = [self.attributes['n_filt']]
         self.add_output_variable(shape)
         self.set_attr('pool_op', self.get_attr('class_name').split('Pooling')[0].replace('Global', ''))
 
@@ -865,11 +939,15 @@ class GlobalPooling2D(Layer):
         Attribute('in_height'),
         Attribute('in_width'),
         Attribute('n_filt'),
+        Attribute('keepdims', value_type=bool, default=False),
         ChoiceAttribute('pool_op', ['Max', 'Average'], configurable=False),
     ]
 
     def initialize(self):
-        shape = [self.attributes['n_filt']]
+        if self.get_attr('keepdims', False):
+            shape = [1, 1, self.attributes['n_filt']]
+        else:
+            shape = [self.attributes['n_filt']]
         self.add_output_variable(shape)
         self.set_attr('pool_op', self.get_attr('class_name').split('Pooling')[0].replace('Global', ''))
 
@@ -1146,6 +1224,30 @@ class SNNReadout(Layer):
         self._set_type_t('membrane')
 
 
+class StreamingSNN(Layer):
+    _expected_attributes = [
+        Attribute('n_steps'),
+        ChoiceAttribute('family', choices=['dense', 'conv'], configurable=False),
+        Attribute('stages', value_type=list),
+        TypeAttribute('weight'),
+        TypeAttribute('bias'),
+        TypeAttribute('accum', default=FixedPrecisionType(24, 12), description=descriptions.accum_type),
+        TypeAttribute('membrane', default=FixedPrecisionType(24, 12)),
+    ]
+
+    def initialize(self):
+        self.add_output_variable([1])
+        self._set_type_t('weight')
+        self._set_type_t('bias')
+        self._set_type_t('membrane')
+
+    def serialize_state(self):
+        # The serializer replaces the arrays in the stage dicts with file references, so it gets copies of the dicts
+        state = super().serialize_state()
+        state['attributes']['stages'] = [dict(stage) for stage in self.get_attr('stages')]
+        return state
+
+
 class BatchNormOnnx(Layer):
     """
     A transient layer formed from ONNX BatchNormalization that gets converted to
@@ -1158,7 +1260,6 @@ class BatchNormOnnx(Layer):
         self.add_output_variable(shape)
 
 
-# TODO:  We currently seem to ignore the quantizers to mean, variance, etc.
 class BatchNormalization(Layer):
     _expected_attributes = [
         Attribute('n_in'),
@@ -1177,23 +1278,30 @@ class BatchNormalization(Layer):
         self.add_output_variable(shape)
 
         if self.get_attr('scale_data') is None:
-            gamma = self.get_attr('gamma_data')
-            var = self.get_attr('variance_data')
+            gamma = self.quantized_data('gamma') if self.get_attr('use_gamma') else self.get_attr('gamma_data')
+            var = self.quantized_data('variance')
             scale = gamma / np.sqrt(var + self.get_attr('epsilon'))
+            if self.get_attr('inverse_quantizer') is not None:
+                scale = self.get_attr('inverse_quantizer')(scale)
             self.add_weights_variable(name='scale', var_name='s{index}', data=scale)
         else:
             self.add_weights_variable(name='scale', var_name='s{index}')
 
         if self.get_attr('bias_data') is None:
-            beta = self.get_attr('beta_data')
-            mean = self.get_attr('mean_data')
+            beta = self.quantized_data('beta') if self.get_attr('use_beta') else self.get_attr('beta_data')
+            mean = self.quantized_data('mean')
             bias = beta - scale * mean
             self.add_weights_variable(name='bias', var_name='b{index}', data=bias)
         else:
             self.add_weights_variable(name='bias', var_name='b{index}')
 
+    def quantized_data(self, name):
+        quantizer = self.get_attr(f'{name}_quantizer')
+        data = self.get_attr(f'{name}_data')
+        return data if quantizer is None else quantizer(data)
 
-# TODO:  discuss whether this should be renamed to soemthing more descriptive, and whether the class hierarchy makes sense
+
+# TODO:  discuss whether this should be renamed to something more descriptive, and whether the class hierarchy makes sense
 class ApplyAlpha(BatchNormalization):
     """A custom layer to scale the output of a QDense layer which used 'alpha != 1'
     Inference computation uses BatchNormalization methods"""
@@ -1456,12 +1564,11 @@ class SimpleRNN(Layer):
 
         if self.attributes['return_state']:
             state_shape = [self.attributes['n_out']]
-            state_dims = [f'N_OUT_{self.index}']
             self.add_output_variable(
-                state_shape, state_dims, out_name=self.outputs[1], var_name='layer{index}_h', type_name='layer{index}_h_t'
+                state_shape, out_name=self.outputs[1], var_name='layer{index}_h', type_name='layer{index}_h_t'
             )
             self.add_output_variable(
-                state_shape, state_dims, out_name=self.outputs[2], var_name='layer{index}_c', type_name='layer{index}_c_t'
+                state_shape, out_name=self.outputs[2], var_name='layer{index}_c', type_name='layer{index}_c_t'
             )
 
         # weights
@@ -1506,12 +1613,11 @@ class LSTM(Layer):
 
         if self.attributes['return_state']:
             state_shape = [self.attributes['n_out']]
-            state_dims = [f'N_OUT_{self.index}']
             self.add_output_variable(
-                state_shape, state_dims, out_name=self.outputs[1], var_name='layer{index}_h', type_name='layer{index}_h_t'
+                state_shape, out_name=self.outputs[1], var_name='layer{index}_h', type_name='layer{index}_h_t'
             )
             self.add_output_variable(
-                state_shape, state_dims, out_name=self.outputs[2], var_name='layer{index}_c', type_name='layer{index}_c_t'
+                state_shape, out_name=self.outputs[2], var_name='layer{index}_c', type_name='layer{index}_c_t'
             )
 
         # weights
@@ -1562,12 +1668,11 @@ class GRU(Layer):
 
         if self.attributes['return_state']:
             state_shape = [self.attributes['n_out']]
-            state_dims = [f'N_OUT_{self.index}']
             self.add_output_variable(
-                state_shape, state_dims, out_name=self.outputs[1], var_name='layer{index}_h', type_name='layer{index}_h_t'
+                state_shape, out_name=self.outputs[1], var_name='layer{index}_h', type_name='layer{index}_h_t'
             )
             self.add_output_variable(
-                state_shape, state_dims, out_name=self.outputs[2], var_name='layer{index}_c', type_name='layer{index}_c_t'
+                state_shape, out_name=self.outputs[2], var_name='layer{index}_c', type_name='layer{index}_c_t'
             )
 
         # weights
@@ -1955,7 +2060,10 @@ class SparsePooling2D(Layer):
     _expected_attributes = [
         Attribute('n_sparse'),
         Attribute('n_chan'),
-        Attribute('pool_size'),
+        Attribute('in_height'),
+        Attribute('in_width'),
+        Attribute('pool_height'),
+        Attribute('pool_width'),
         Attribute('pool_op', value_type=str, default='avg'),  # 'avg' or 'max'
         TypeAttribute('accum'),
     ]
@@ -1986,12 +2094,14 @@ layer_map = {
     'QActivation': Activation,
     'LeakyReLU': ParametrizedActivation,
     'ThresholdedReLU': ParametrizedActivation,
+    'ClippedReLU': ParametrizedActivation,
     'ELU': ParametrizedActivation,
     'PReLU': PReLU,
     'Softmax': Softmax,
     'IFNeuron': IFNeuron,
     'LIFNeuron': LIFNeuron,
     'SNNReadout': SNNReadout,
+    'StreamingSNN': StreamingSNN,
     'TernaryTanh': TernaryTanh,
     'HardActivation': HardActivation,
     'Reshape': Reshape,
@@ -2013,6 +2123,10 @@ layer_map = {
     'QSeparableConv2D': SeparableConv2D,
     'DepthwiseConv2D': DepthwiseConv2D,
     'QDepthwiseConv2D': DepthwiseConv2D,
+    'Conv1DTranspose': Conv1DTranspose,
+    'Conv2DTranspose': Conv2DTranspose,
+    'QConv1DTranspose': Conv1DTranspose,
+    'QConv2DTranspose': Conv2DTranspose,
     'BatchNormalization': BatchNormalization,
     'QBatchNormalization': BatchNormalization,
     'MaxPooling1D': Pooling1D,

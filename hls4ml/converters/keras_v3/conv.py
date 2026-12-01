@@ -3,6 +3,8 @@ from collections.abc import Sequence
 from math import ceil
 from typing import Any
 
+from hls4ml.converters.utils import compute_conv_transpose_output
+
 from ._base import KerasV3LayerHandler
 
 if typing.TYPE_CHECKING:
@@ -98,6 +100,12 @@ class ConvHandler(KerasV3LayerHandler):
         assert len(in_tensors) == 1, f'Layer {layer.name} has more than one input'
         assert len(out_tensors) == 1, f'Layer {layer.name} has more than one output'
 
+        dilation_rate = tuple(getattr(layer, 'dilation_rate', (1,)))
+        if len(set(dilation_rate)) > 1:
+            # The conv config structs carry a single dilation value
+            raise NotImplementedError(f'Layer {layer.name}: asymmetric dilation_rate {dilation_rate} is not supported.')
+        dilation = dilation_rate[0]
+
         in_shape: tuple[int, ...] = in_tensors[0].shape[1:]  # type: ignore
         out_shape: tuple[int, ...] = out_tensors[0].shape[1:]  # type: ignore
         assert all(isinstance(x, int) for x in in_shape), f'Layer {layer.name} has non-fixed size input: {in_shape}'
@@ -112,21 +120,30 @@ class ConvHandler(KerasV3LayerHandler):
         ker_px_shape: tuple[int, ...] = layer.kernel_size
         data_format = layer.data_format
 
+        # Padding is derived from the dilated (effective) kernel extent; filt_* keep the
+        # actual kernel size, which is what the weight tensors are indexed by
+        eff_ker_px_shape = tuple((k - 1) * dilation + 1 for k in ker_px_shape)
+
         config = gen_conv_config(
             in_shape=in_shape,
             out_shape=out_shape,
-            ker_px_shape=ker_px_shape,
+            ker_px_shape=eff_ker_px_shape,
             strides=layer.strides,
             data_format=data_format,
             padding=layer.padding,
             name=layer.name,
         )
+        if len(ker_px_shape) == 1:
+            config['filt_width'] = ker_px_shape[0]
+        else:
+            config['filt_height'], config['filt_width'] = ker_px_shape
 
         config.update(
             {
                 'bias_data': bias,
                 'data_format': data_format,
                 'weight_data': kernel,
+                'dilation': dilation,
             }
         )
 
@@ -137,7 +154,91 @@ class ConvHandler(KerasV3LayerHandler):
             config['depthwise_data'] = kernel
             config['pointwise_data'] = self.load_weight(layer, 'pointwise_kernel')
             config['depth_multiplier'] = layer.depth_multiplier
+        elif isinstance(layer, BaseConv) and getattr(layer, 'groups', 1) > 1:
+            # groups == in_channels == filters is a depthwise conv; reshape the kernel from
+            # (*kernel_size, 1, n_chan) to the (*kernel_size, n_chan, 1) depthwise layout.
+            # Other grouped shapes have no hls4ml kernel and are rejected.
+            n_chan, n_filt = config['n_chan'], config['n_filt']
+            if layer.groups != n_chan or n_filt != n_chan:
+                raise NotImplementedError(
+                    'Grouped convolution is only supported as depthwise (groups == in_channels == filters); '
+                    f'layer {layer.name} has groups={layer.groups}, in_channels={n_chan}, filters={n_filt}.'
+                )
+            config['class_name'] = f'DepthwiseConv{len(ker_px_shape)}D'
+            config['depthwise_data'] = kernel.reshape(*kernel.shape[:-2], n_chan, 1)
+            config['depth_multiplier'] = 1
         elif isinstance(layer, BaseConv):
             config['weight_data'] = kernel
+
+        return config
+
+
+class ConvTransposeHandler(KerasV3LayerHandler):
+    handles = (
+        'keras.src.layers.convolutional.conv1d_transpose.Conv1DTranspose',
+        'keras.src.layers.convolutional.conv2d_transpose.Conv2DTranspose',
+    )
+
+    def handle(
+        self,
+        layer: 'keras.layers.Conv1DTranspose|keras.layers.Conv2DTranspose',
+        in_tensors: Sequence['KerasTensor'],
+        out_tensors: Sequence['KerasTensor'],
+    ):
+        assert len(in_tensors) == 1, f'Layer {layer.name} has more than one input'
+        assert len(out_tensors) == 1, f'Layer {layer.name} has more than one output'
+
+        if layer.data_format != 'channels_last':
+            raise NotImplementedError(f'Layer {layer.name}: only data_format="channels_last" is supported.')
+
+        in_shape: tuple[int, ...] = in_tensors[0].shape[1:]  # type: ignore
+        out_shape: tuple[int, ...] = out_tensors[0].shape[1:]  # type: ignore
+        assert all(isinstance(x, int) for x in in_shape), f'Layer {layer.name} has non-fixed size input: {in_shape}'
+        assert all(isinstance(x, int) for x in out_shape), f'Layer {layer.name} has non-fixed size output: {out_shape}'
+
+        *px_in_shape, n_chan = in_shape
+        *px_out_shape, n_filt = out_shape
+
+        output_padding = layer.output_padding or [None] * len(px_in_shape)
+        crop = [
+            compute_conv_transpose_output(layer.padding, n_in, s, k, d, op)[1]
+            for n_in, s, k, d, op in zip(px_in_shape, layer.strides, layer.kernel_size, layer.dilation_rate, output_padding)
+        ]
+
+        config = {
+            'n_chan': n_chan,
+            'n_filt': n_filt,
+            'weight_data': self.load_weight(layer, 'kernel'),
+            'bias_data': self.load_weight(layer, 'bias') if layer.use_bias else None,
+            'data_format': 'channels_last',
+        }
+        if len(px_in_shape) == 1:
+            config.update(
+                {
+                    'in_width': px_in_shape[0],
+                    'out_width': px_out_shape[0],
+                    'filt_width': layer.kernel_size[0],
+                    'stride_width': layer.strides[0],
+                    'dilation_width': layer.dilation_rate[0],
+                    'crop_left': crop[0],
+                }
+            )
+        else:
+            config.update(
+                {
+                    'in_height': px_in_shape[0],
+                    'in_width': px_in_shape[1],
+                    'out_height': px_out_shape[0],
+                    'out_width': px_out_shape[1],
+                    'filt_height': layer.kernel_size[0],
+                    'filt_width': layer.kernel_size[1],
+                    'stride_height': layer.strides[0],
+                    'stride_width': layer.strides[1],
+                    'dilation_height': layer.dilation_rate[0],
+                    'dilation_width': layer.dilation_rate[1],
+                    'crop_top': crop[0],
+                    'crop_left': crop[1],
+                }
+            )
 
         return config

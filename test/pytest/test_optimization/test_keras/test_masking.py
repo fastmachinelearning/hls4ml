@@ -1,28 +1,34 @@
 import numpy as np
 import pytest
-from qkeras import QConv2D, QDense
 from tensorflow.keras.layers import Conv2D, Dense, Flatten
 from tensorflow.keras.models import Sequential
 
 from hls4ml.optimization.dsp_aware_pruning.attributes import get_attributes_from_keras_model
 from hls4ml.optimization.dsp_aware_pruning.config import SUPPORTED_STRUCTURES
+from hls4ml.optimization.dsp_aware_pruning.keras.config import QKERAS_AVAILABLE
 from hls4ml.optimization.dsp_aware_pruning.keras.masking import get_model_masks
 from hls4ml.optimization.dsp_aware_pruning.objectives import ParameterEstimator
 
+if QKERAS_AVAILABLE:
+    from qkeras import QConv2D, QDense
+else:
+    QConv2D = QDense = None
+
 """
-In all the tests, an artifical network with one Dense/Conv2D layer and pre-determined weights is created
+In all the tests, an artificial network with one Dense/Conv2D layer and pre-determined weights is created
 Then, the tests assert zeros occur in the correct places, based on the masking structure (unstructured, block etc.)
 Furthermore, tests assert the masks are binary, so only zeros and ones occur
 Masking is such that:
         * non_zero_params <= (1 - sparsity) * total_params OR
         * zero_params > sparsity * total_params
-Since the targetted objective is ParameterEstimator, weight sharing is not suitable [does not decrease the number of weights]
+Since the targeted objective is ParameterEstimator, weight sharing is not suitable [does not decrease the number of weights]
 Therefore, all the test verify offsets are zero
 """
 sparsity = 0.33
 local_masking = [True, False]
-dense_layers = [Dense, QDense]
-conv2d_layers = [Conv2D, QConv2D]
+requires_qkeras = pytest.mark.skipif(not QKERAS_AVAILABLE, reason='QKeras is not available')
+dense_layers = [Dense, pytest.param(QDense, marks=requires_qkeras, id='QDense')]
+conv2d_layers = [Conv2D, pytest.param(QConv2D, marks=requires_qkeras, id='QConv2D')]
 
 
 # Create a Dense layer with artificial weights, so that (1, 1) and (2, 3) (matrix indexing) are pruned
@@ -426,7 +432,7 @@ def test_consecutive_pattern_masking(local_masking, dense):
 
     # Set 4th pattern lower than second
     # This pattern should still remain unmasked [even if it has a lower value than the 2nd pattern],
-    # As its neigbouring block has a larger value than the 2nd pattern
+    # As its neighbouring block has a larger value than the 2nd pattern
     weights[0][0, 3] = 1e-6
     weights[0][1, 3] = 1e-6
     weights[0][2, 3] = 1e-6

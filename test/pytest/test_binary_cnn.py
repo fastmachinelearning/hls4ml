@@ -15,8 +15,6 @@ test_root_path = Path(__file__).parent
 @pytest.mark.parametrize(
     'backend,io_type,strategy',
     [
-        ('Quartus', 'io_parallel', 'resource'),
-        ('Quartus', 'io_stream', 'resource'),
         ('Vivado', 'io_parallel', 'resource'),
         ('Vivado', 'io_parallel', 'latency'),
         ('Vivado', 'io_stream', 'latency'),
@@ -25,10 +23,17 @@ test_root_path = Path(__file__).parent
         ('Vitis', 'io_parallel', 'latency'),
         ('Vitis', 'io_stream', 'latency'),
         ('Vitis', 'io_stream', 'resource'),
+        ('XLS', 'io_parallel', 'latency'),
     ],
 )
 def test_binary_cnn(test_case_id, backend, io_type, strategy):
-    x_in = Input(shape=(28, 28, 1))
+    if backend == 'XLS':
+        # XLS test is slow due to big IR size, we reduce dimensions to make it faster.
+        input_shape = (12, 12, 1)
+    else:
+        input_shape = (28, 28, 1)
+
+    x_in = Input(shape=input_shape)
 
     x = QConv2D(
         4,
@@ -79,12 +84,6 @@ def test_binary_cnn(test_case_id, backend, io_type, strategy):
     hls_config['LayerName']['q_dense_6']['ReuseFactor'] = 2000
     hls_config['LayerName']['q_dense_7']['ReuseFactor'] = 100
 
-    if backend == 'Quartus' and io_type == 'io_parallel':
-        # Winegrad imp[lementation does not support binary
-        hls_config['LayerName']['conv2d_1']['Implementation'] = 'im2col'
-        hls_config['LayerName']['conv2d_2']['Implementation'] = 'im2col'
-        hls_config['LayerName']['conv2d_3']['Implementation'] = 'im2col'
-
     output_dir = str(test_root_path / test_case_id)
     hls_model = hls4ml.converters.convert_from_keras_model(
         model2,
@@ -94,7 +93,7 @@ def test_binary_cnn(test_case_id, backend, io_type, strategy):
         io_type=io_type,
     )
 
-    X = np.random.rand(100, 28, 28, 1)
+    X = np.random.rand(100, *input_shape)
     X = np.round(X * 2**10) * 2**-10
 
     hls_model.compile()

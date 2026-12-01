@@ -21,10 +21,8 @@ strides2d_options = [(1, 1), (2, 2)]
 @pytest.mark.parametrize(
     'backend, io_type, strategy, rf',
     [
-        ('Quartus', 'io_parallel', 'resource', 1),
-        ('Quartus', 'io_stream', 'resource', 1),
-        ('oneAPI', 'io_parallel', 'resource', 1),
-        ('oneAPI', 'io_stream', 'resource', 1),
+        ('Altera', 'io_parallel', 'resource', 1),
+        ('Altera', 'io_stream', 'resource', 1),
         ('Vivado', 'io_parallel', 'resource', 1),
         ('Vitis', 'io_parallel', 'resource', 1),
         ('Vivado', 'io_parallel', 'latency', 1),
@@ -37,14 +35,21 @@ strides2d_options = [(1, 1), (2, 2)]
         ('Vitis', 'io_stream', 'resource', 1),
         ('Catapult', 'io_stream', 'latency', 1),
         ('Catapult', 'io_stream', 'resource', 1),
+        ('XLS', 'io_parallel', 'latency', 1),
     ],
 )
 def test_pointwiseconv1d(test_case_id, chans, padds, strides, backend, io_type, strategy, rf):
     model = tf.keras.models.Sequential()
     input_shape = (28, 3)
+    filters = 32
+    # XLS test is slow due to big IR size, we reduce dimensions to make it faster.
+    if backend == 'XLS':
+        input_shape = (14, 3)
+        filters = 8
+
     model.add(
         Conv1D(
-            filters=32,
+            filters=filters,
             kernel_size=(1,),
             strides=strides,
             padding=padds,
@@ -72,8 +77,7 @@ def test_pointwiseconv1d(test_case_id, chans, padds, strides, backend, io_type, 
     hls_model.compile()
     hls_prediction = hls_model.predict(X_input).reshape(keras_prediction.shape)
 
-    if not (backend in ['Quartus', 'oneAPI'] and io_type == 'io_stream'):
-        # Quartus io_stream does not currently have a special pointwise implementation
+    if backend != 'XLS' and not (backend == 'Altera' and io_type == 'io_stream'):
         assert 'Pointwise' in list(hls_model.graph.values())[1].class_name
     np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0, atol=0.001)
 
@@ -84,24 +88,30 @@ def test_pointwiseconv1d(test_case_id, chans, padds, strides, backend, io_type, 
 @pytest.mark.parametrize(
     'backend, io_type, strategy',
     [
-        ('Quartus', 'io_parallel', 'resource'),
-        ('Quartus', 'io_stream', 'resource'),
-        ('oneAPI', 'io_parallel', 'resource'),
-        ('oneAPI', 'io_stream', 'resource'),
+        ('Altera', 'io_parallel', 'resource'),
+        ('Altera', 'io_stream', 'resource'),
         ('Vivado', 'io_parallel', 'resource'),
         ('Vivado', 'io_parallel', 'latency'),
         ('Vivado', 'io_stream', 'latency'),
         ('Vivado', 'io_stream', 'resource'),
         ('Catapult', 'io_stream', 'latency'),
         ('Catapult', 'io_stream', 'resource'),
+        ('XLS', 'io_parallel', 'latency'),
     ],
 )
 def test_pointwiseconv2d(test_case_id, chans, padds, strides, backend, io_type, strategy):
     model = tf.keras.models.Sequential()
     input_shape = (28, 28, 3)
+    filters = 32
+
+    # XLS test is slow due to big IR size, we reduce dimensions to make it faster.
+    if backend == 'XLS':
+        input_shape = (14, 14, 3)
+        filters = 8
+
     model.add(
         Conv2D(
-            filters=32,
+            filters=filters,
             kernel_size=(1, 1),
             strides=strides,
             padding=padds,
@@ -129,8 +139,7 @@ def test_pointwiseconv2d(test_case_id, chans, padds, strides, backend, io_type, 
     hls_model.compile()
     hls_prediction = hls_model.predict(X_input).reshape(keras_prediction.shape)
 
-    if not (backend in ['Quartus', 'oneAPI'] and io_type == 'io_stream'):
-        # Quartus io_stream does not currently have a special pointwise implementation
+    if backend != 'XLS' and not (backend == 'Altera' and io_type == 'io_stream'):
         assert 'Pointwise' in list(hls_model.graph.values())[1].class_name
     np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0, atol=0.001)
 

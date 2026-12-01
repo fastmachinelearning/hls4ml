@@ -9,31 +9,47 @@ import hls4ml
 
 test_root_path = Path(__file__).parent
 
-in_shape = 124
-in_filt = 5
 atol = 5e-3
 
 
-@pytest.fixture(scope='module')
-def data_1d():
-    return np.random.rand(100, in_shape, in_filt)
+# XLS tests are slow due to big IR size, we reduce dimensions to make it faster.
+def in_shape(backend):
+    if backend == 'XLS':
+        return 17
+    return 124
 
 
-@pytest.fixture(scope='module')
-def keras_model_1d(request):
+def in_filt(backend):
+    if backend == 'XLS':
+        return 3
+    return 5
+
+
+def input_shape_1d(backend):
+    return (in_shape(backend), in_filt(backend))
+
+
+@pytest.fixture()
+def data_1d(backend):
+    return np.random.rand(100, *input_shape_1d(backend))
+
+
+@pytest.fixture()
+def keras_model_1d(request, backend):
     model_type = request.param['model_type']
     pads = request.param['padding']
     strides = request.param.get('strides', None)
+    input_shape = input_shape_1d(backend)
     model = Sequential()
     if model_type == 'avg':
-        model.add(AveragePooling1D(pool_size=3, input_shape=(in_shape, in_filt), padding=pads, strides=strides))
+        model.add(AveragePooling1D(pool_size=3, input_shape=input_shape, padding=pads, strides=strides))
     elif model_type == 'max':
-        model.add(MaxPooling1D(pool_size=3, input_shape=(in_shape, in_filt), padding=pads))
+        model.add(MaxPooling1D(pool_size=3, input_shape=input_shape, padding=pads))
     model.compile()
     return model, model_type, pads, strides
 
 
-@pytest.mark.parametrize('backend', ['Quartus', 'Vitis', 'Vivado', 'Catapult', 'oneAPI'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Vivado', 'Catapult', 'Altera', 'XLS'])
 @pytest.mark.parametrize(
     'keras_model_1d',
     [
@@ -76,7 +92,7 @@ def test_pool1d(test_case_id, backend, keras_model_1d, data_1d, io_type):
     np.testing.assert_allclose(y_keras, y_hls, rtol=0, atol=atol, verbose=True)
 
 
-@pytest.mark.parametrize('backend', ['Quartus', 'Vitis', 'Vivado', 'oneAPI'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Vivado', 'Altera'])
 @pytest.mark.parametrize(
     'keras_model_1d',
     [
@@ -109,26 +125,31 @@ def test_pool1d_stream(test_case_id, backend, keras_model_1d, data_1d, io_type):
     np.testing.assert_allclose(y_keras, y_hls, rtol=0, atol=atol, verbose=True)
 
 
-@pytest.fixture(scope='module')
-def data_2d():
-    return np.random.rand(100, in_shape, in_shape, in_filt)
+def input_shape_2d(backend):
+    return (in_shape(backend), in_shape(backend), in_filt(backend))
 
 
-@pytest.fixture(scope='module')
-def keras_model_2d(request):
+@pytest.fixture()
+def data_2d(backend):
+    return np.random.rand(100, *input_shape_2d(backend))
+
+
+@pytest.fixture()
+def keras_model_2d(request, backend):
     model_type = request.param['model_type']
     pads = request.param['padding']
     strides = request.param.get('strides', None)
+    input_shape = input_shape_2d(backend)
     model = Sequential()
     if model_type == 'avg':
-        model.add(AveragePooling2D(input_shape=(in_shape, in_shape, in_filt), padding=pads, strides=strides))
+        model.add(AveragePooling2D(input_shape=input_shape, padding=pads, strides=strides))
     elif model_type == 'max':
-        model.add(MaxPooling2D(input_shape=(in_shape, in_shape, in_filt), padding=pads, strides=strides))
+        model.add(MaxPooling2D(input_shape=input_shape, padding=pads, strides=strides))
     model.compile()
     return model, model_type, pads, strides
 
 
-@pytest.mark.parametrize('backend', ['Quartus', 'Vitis', 'Vivado', 'Catapult', 'oneAPI'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Vivado', 'Catapult', 'Altera', 'XLS'])
 @pytest.mark.parametrize(
     'keras_model_2d',
     [
@@ -171,7 +192,7 @@ def test_pool2d(test_case_id, backend, keras_model_2d, data_2d, io_type):
     np.testing.assert_allclose(y_keras, y_hls, rtol=0, atol=atol, verbose=True)
 
 
-@pytest.mark.parametrize('backend', ['Quartus', 'Vitis', 'Vivado', 'oneAPI'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Vivado', 'Altera'])
 @pytest.mark.parametrize(
     'keras_model_2d',
     [
@@ -202,3 +223,23 @@ def test_pool2d_stream(test_case_id, backend, keras_model_2d, data_2d, io_type):
     y_keras = model.predict(data_2d)
     y_hls = hls_model.predict(data_2d).reshape(y_keras.shape)
     np.testing.assert_allclose(y_keras, y_hls, rtol=0, atol=atol, verbose=True)
+
+
+def test_vitis_pooling2d_stream_line_buffer_depth(tmp_path):
+    """Regression for the Vitis 2025.1 2x2 pooling line-buffer synthesis workaround."""
+    model = Sequential([MaxPooling2D(pool_size=2, input_shape=(8, 8, 1))])
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vitis')
+    output_dir = tmp_path / 'pooling2d_vitis'
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model,
+        hls_config=config,
+        io_type='io_stream',
+        backend='Vitis',
+        output_dir=str(output_dir),
+    )
+    hls_model.write()
+
+    header = (output_dir / 'firmware' / 'nnet_utils' / 'nnet_pooling_stream.h').read_text()
+    # The function argument and the actual static buffer must use the same bound.
+    # A single-row declaration is the synthesis trigger reported in issue #1592.
+    assert header.count('line_buffer[MAX(CONFIG_T::pool_height - 1, 2)]') == 2
