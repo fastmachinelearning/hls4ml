@@ -708,10 +708,6 @@ class UnsqueezeModel(nn.Module):
 @pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_unsqueeze(test_case_id, backend, io_type):
-    # Regression test: torch.unsqueeze(x, dim=-1) must insert the size-1 axis as the *last*
-    # dimension. The previous parser located the new axis with list.index() on the dimension
-    # value, which placed it at the wrong position for negative dims (or whenever the indexed
-    # dimension shared its size with an earlier one).
     model = UnsqueezeModel()
     model.eval()
 
@@ -731,7 +727,6 @@ def test_unsqueeze(test_case_id, backend, io_type):
 
     np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=1e-2, atol=0.01)
 
-    # The reshape (or its io_stream Repack counterpart) must report (4, 1), not (1, 4).
     reshape_layer = next(layer for layer in hls_model.get_layers() if 'unsqueeze' in layer.name)
     assert reshape_layer.attributes['target_shape'] == [4, 1]
 
