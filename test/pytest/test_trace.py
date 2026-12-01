@@ -16,7 +16,6 @@ test_root_path = Path(__file__).parent
     [
         ('Vivado', 'io_parallel'),
         ('Vitis', 'io_parallel'),
-        ('Quartus', 'io_parallel'),
         ('Altera', 'io_parallel'),
         ('Altera', 'io_stream'),
     ],

@@ -31,6 +31,9 @@ activation_layers = [
     'Softplus',
 ]
 
+# ONNX default of the `alpha` attribute for each activation that has one
+_onnx_alpha_defaults = {'LeakyReLU': 0.01, 'ELU': 1.0, 'ThresholdedReLU': 1.0}
+
 activation_map = {
     'Relu': 'ReLU',
     'Tanh': 'Activation',
@@ -62,13 +65,16 @@ def parse_activation_layer(node, input_names, input_shapes, graph):
         if layer['class_name'] == 'Softmax':
             layer['activation'] = 'softmax'
             layer['axis'] = get_onnx_attribute(node, 'axis', -1)
+            ax = layer['axis'] if layer['axis'] >= 0 else len(input_shapes[0]) + layer['axis']
+            layer['n_outer'] = int(np.prod(input_shapes[0][1:ax]))
+            layer['n_inner'] = int(np.prod(input_shapes[0][ax + 1 :]))
             # because -1 is better supported than an explicit index, check if it's the same
             if layer['axis'] == len(input_shapes[0]) - 1:
                 layer['axis'] = -1
 
         elif layer['class_name'] in ['ELU', 'LeakyReLU', 'ThresholdedReLU']:
             layer['activation'] = layer['class_name']
-            layer['activ_param'] = get_onnx_attribute(node, 'alpha', 0.01)
+            layer['activ_param'] = get_onnx_attribute(node, 'alpha', _onnx_alpha_defaults[layer['class_name']])
 
         else:
             layer['activation'] = layer['class_name']

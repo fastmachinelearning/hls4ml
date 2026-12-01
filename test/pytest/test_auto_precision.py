@@ -1,3 +1,4 @@
+import math
 from pathlib import Path
 
 import numpy as np
@@ -13,11 +14,14 @@ from tensorflow.keras.layers import (
     ReLU,
     SeparableConv1D,
     SeparableConv2D,
+    Softmax,
 )
 from tensorflow.keras.models import Sequential
 
 import hls4ml
+import hls4ml.model.layers
 from hls4ml.model.optimizer.passes.infer_precision import _get_precision_from_constant
+from hls4ml.model.types import RoundingMode, SaturationMode
 
 test_root_path = Path(__file__).parent
 
@@ -56,12 +60,14 @@ def input_shape_3d(backend):
 @pytest.fixture()
 def data_1d(backend):
     X = np.random.rand(100, *input_shape_1d(backend))
+    X = np.round(X * 2**10) * 2**-10  # make it an exact ap_fixed<16,6>
     return X
 
 
 @pytest.fixture()
 def data_2d(backend):
     X = np.random.rand(100, *input_shape_2d(backend))
+    X = np.round(X * 2**10) * 2**-10  # make it an exact ap_fixed<16,6>
     return X
 
 
@@ -144,7 +150,7 @@ def keras_model_sepconv2d(backend):
 
 
 @pytest.mark.parametrize('io_type', ['io_stream', 'io_parallel'])
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Quartus', 'XLS'])
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'XLS'])
 @pytest.mark.parametrize('model_type', ['conv1d', 'conv2d'])
 def test_auto_precision_conv(
     test_case_id, keras_model_conv1d, keras_model_conv2d, data_2d, data_3d, model_type, io_type, backend
@@ -197,7 +203,7 @@ def test_auto_precision_conv(
 
 
 @pytest.mark.parametrize('io_type', ['io_stream'])  # Until we implement SeparableConv1D/2D for io_parallel
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])  # No SeparableConv1D/2D in Quartus
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
 @pytest.mark.parametrize('model_type', ['sepconv1d', 'sepconv2d'])
 def test_auto_precision_sepconv(
     test_case_id, keras_model_sepconv1d, keras_model_sepconv2d, data_2d, data_3d, model_type, io_type, backend
@@ -246,7 +252,7 @@ def test_auto_precision_sepconv(
 
 
 @pytest.mark.parametrize('io_type', ['io_stream', 'io_parallel'])
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Quartus', 'XLS'])
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'XLS'])
 def test_auto_precision_dense(test_case_id, keras_model_dense, data_1d, io_type, backend):
     if backend == 'XLS' and io_type != 'io_parallel':
         pytest.skip(f'XLS backend only supports IOType: io_parallel, but got: {io_type}')
@@ -290,6 +296,32 @@ def test_auto_precision_dense(test_case_id, keras_model_dense, data_1d, io_type,
     np.testing.assert_allclose(y_keras, y_hls, rtol=2e-2, atol=5e-2, verbose=True)
 
 
+def test_auto_precision_weight_rounding(test_case_id):
+    """Weights that fall back to the default precision should round and saturate."""
+    model = Sequential()
+    model.add(Dense(2, input_shape=(1,), name='first_layer'))
+    model.compile()
+    lsb = 2**-10
+    model.get_layer('first_layer').set_weights([np.array([[0.75 * lsb, 40.0]]), np.zeros(2)])
+
+    config = hls4ml.utils.config_from_keras_model(model, default_precision='ap_fixed<16,6>', granularity='model')
+    config['LayerName'] = {'first_layer': {'Precision': {'weight': 'auto', 'bias': 'auto'}}}
+    odir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(model, hls_config=config, output_dir=odir, backend='Vivado')
+
+    layer = hls_model.graph['first_layer']
+    for type_name in ('weight_t', 'bias_t'):
+        precision = layer.types[type_name].precision
+        assert (precision.width, precision.integer, precision.signed) == (16, 6, True)
+        assert precision.rounding_mode == RoundingMode.RND_CONV
+        assert precision.saturation_mode == SaturationMode.SAT
+    assert layer.get_output_variable().type.precision.rounding_mode == RoundingMode.TRN
+
+    hls_model.compile()
+    y_hls = hls_model.predict(np.ones((1, 1))).flatten()
+    np.testing.assert_array_equal(y_hls, [lsb, 32 - lsb])
+
+
 @pytest.mark.parametrize(
     'val, expected_width',
     [
@@ -316,3 +348,37 @@ def test_precision_from_constant_unit(val, expected_width):
     quantum = 2.0**-fp.fractional
     if expected_width < max_width:
         assert val % quantum == 0
+
+
+@pytest.mark.parametrize('n_in', [4, 8, 16])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
+def test_auto_precision_softmax(test_case_id, n_in, backend):
+    """Test that auto accumulator precision is correctly inferred for softmax layers."""
+    model = Sequential()
+    model.add(Softmax(input_shape=(n_in,)))
+    model.compile()
+
+    config = hls4ml.utils.config_from_keras_model(model, backend=backend, granularity='name')
+
+    odir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(model, hls_config=config, output_dir=odir, backend=backend)
+
+    # Find the Softmax layer and verify accum_t precision
+    softmax_layer = next((layer for layer in hls_model.get_layers() if isinstance(layer, hls4ml.model.layers.Softmax)), None)
+    assert softmax_layer is not None, 'No Softmax layer found in converted model'
+
+    accum_t = softmax_layer.types['accum_t'].precision
+    exp_table_t = softmax_layer.types['exp_table_t'].precision
+
+    ceillog = math.ceil(math.log2(n_in))
+    expected_width = exp_table_t.width + ceillog
+    expected_integer = exp_table_t.integer + ceillog
+    expected_signed = exp_table_t.signed
+
+    assert accum_t.width == expected_width, f'Expected accum_t width {expected_width}, got {accum_t.width} (n_in={n_in})'
+    assert accum_t.integer == expected_integer, (
+        f'Expected accum_t integer {expected_integer}, got {accum_t.integer} (n_in={n_in})'
+    )
+    assert accum_t.signed == expected_signed, (
+        f'Expected accum_t signed={expected_signed}, got {accum_t.signed} (n_in={n_in})'
+    )
