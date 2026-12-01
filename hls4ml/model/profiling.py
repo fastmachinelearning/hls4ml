@@ -418,7 +418,7 @@ def activations_keras(model, X, fmt='longform', plot='boxplot'):
         # or histogram bin edges and heights
         data = []
     outputs = _get_outputs(
-        [layer for layer in model.layers if not isinstance(layer, keras.layers.InputLayer)], X, model.input
+        [layer for layer in model.layers if not isinstance(layer, keras.layers.InputLayer)], X, model.inputs
     )
     outputs = dict(zip([layer.name for layer in model.layers if not isinstance(layer, keras.layers.InputLayer)], outputs))
     for layer_name, output in outputs.items():
@@ -636,12 +636,12 @@ def get_ymodel_keras(keras_model, X):
         ):
             tmp_activation = layer.activation
             layer.activation = None
-            ymodel.update({layer.name: _get_outputs([layer], X, keras_model.input)[0]})
+            ymodel.update({layer.name: _get_outputs([layer], X, keras_model.inputs)[0]})
             layer.activation = tmp_activation
             name = layer.name + f'_{tmp_activation.__name__}'
         traced_layers.append(layer)
         layer_names.append(name)
-    outputs = _get_outputs(traced_layers, X, keras_model.input)
+    outputs = _get_outputs(traced_layers, X, keras_model.inputs)
     for name, output in zip(layer_names, outputs):
         ymodel[name] = output
     print('Done taking outputs for Keras model.')
