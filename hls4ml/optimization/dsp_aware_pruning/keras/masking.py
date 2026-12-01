@@ -3,11 +3,14 @@ import sys
 
 import numpy as np
 import tensorflow as tf
-from qkeras import QConv2D, QDense
-from tensorflow.keras.layers import Conv2D, Dense
 
 from hls4ml.optimization.dsp_aware_pruning.config import SUPPORTED_STRUCTURES
-from hls4ml.optimization.dsp_aware_pruning.keras.config import SUPPORTED_LAYERS, SUPPORTED_METRICS
+from hls4ml.optimization.dsp_aware_pruning.keras.config import (
+    CONV2D_LAYERS,
+    DENSE_LAYERS,
+    SUPPORTED_LAYERS,
+    SUPPORTED_METRICS,
+)
 from hls4ml.optimization.dsp_aware_pruning.knapsack import solve_knapsack
 
 
@@ -38,7 +41,7 @@ def get_model_masks(
 
     If a layer supports both weight sharing and pruning, both the norm and variance of the group are calculated
     And the smaller one is considered; so if the norm is smaller, the group will be considered for pruning
-    Otherise, the group will be considered for weight sharing.
+    Otherwise, the group will be considered for weight sharing.
     Both the norm and variance are normalized, to avoid magnitude biases.
 
     Args:
@@ -129,7 +132,7 @@ def __get_masks_local(keras_model, model_attributes, sparsity, objective, metric
                     # Since no norm is taken, calculate absolute value [avoids removing large negative weights]
                     value = np.abs(value)
 
-                    # Get all posible indices in the weight tensor
+                    # Get all possible indices in the weight tensor
                     indices = np.indices(value.shape).reshape(value.ndim, -1).T
 
                     # Find weights with the lowest loss
@@ -154,14 +157,14 @@ def __get_masks_local(keras_model, model_attributes, sparsity, objective, metric
 
             if structure_type == SUPPORTED_STRUCTURES.STRUCTURED:
                 # Dense -> Masking neurons (columns)
-                if isinstance(layer, (Dense, QDense)):
+                if isinstance(layer, DENSE_LAYERS):
                     # If pruning enabled, find cost associated with pruning each neuron
                     if model_attributes[layer.name].optimization_attributes.pruning:
                         vals_norm = np.linalg.norm(value, axis=0, ord=norm)
                     else:
                         vals_norm = np.full((value.shape[1]), sys.float_info.max, dtype=value.dtype)
 
-                    # If weight sharing enabled, find cost asociated with quantizing nerons to their mean
+                    # If weight sharing enabled, find cost associated with quantizing neurons to their mean
                     if model_attributes[layer.name].optimization_attributes.weight_sharing:
                         vals_var = np.var(value, axis=0)
                     else:
@@ -199,7 +202,7 @@ def __get_masks_local(keras_model, model_attributes, sparsity, objective, metric
                     offsets[layer.name] = offset
 
                 # Conv2D -> Masking filters (W x H x C)
-                elif isinstance(layer, (Conv2D, QConv2D)):
+                elif isinstance(layer, CONV2D_LAYERS):
                     if model_attributes[layer.name].optimization_attributes.pruning:
                         vals_norm = np.linalg.norm(np.linalg.norm(value, axis=(0, 1), ord='fro'), axis=0, ord=norm)
                     else:
@@ -248,10 +251,10 @@ def __get_masks_local(keras_model, model_attributes, sparsity, objective, metric
                     raise Exception('Consecutive patterns need to be a factor of matrix size')
 
                 # Transpose, as done in hls4ml Resource strategy
-                if isinstance(layer, (Dense, QDense)):
+                if isinstance(layer, DENSE_LAYERS):
                     value = value.T
                     transposed_shape = value.shape
-                elif isinstance(layer, (Conv2D, QConv2D)):
+                elif isinstance(layer, CONV2D_LAYERS):
                     value = np.transpose(value, axes=[3, 0, 1, 2])
                     transposed_shape = value.shape
 
@@ -282,7 +285,7 @@ def __get_masks_local(keras_model, model_attributes, sparsity, objective, metric
                 else:
                     vals_norm = np.full((blocks.shape[0],), sys.float_info.max, dtype=value.dtype)
 
-                # If weight sharing enabled, find cost asociated with quantizing nerons to their mean
+                # If weight sharing enabled, find cost associated with quantizing neurons to their mean
                 if model_attributes[layer.name].optimization_attributes.weight_sharing:
                     vals_var = np.var(blocks, axis=1)
                 else:
@@ -322,10 +325,10 @@ def __get_masks_local(keras_model, model_attributes, sparsity, objective, metric
                             offset[range(j, j + number_of_patterns)] = mean
 
                             # Reshape into original shape and store result
-                if isinstance(layer, (Dense, QDense)):
+                if isinstance(layer, DENSE_LAYERS):
                     mask = np.reshape(mask, transposed_shape).T
                     offset = np.reshape(offset, transposed_shape).T
-                elif isinstance(layer, (Conv2D, QConv2D)):
+                elif isinstance(layer, CONV2D_LAYERS):
                     mask = np.transpose(np.reshape(mask, transposed_shape), (1, 2, 3, 0))
                     offset = np.transpose(np.reshape(offset, transposed_shape), (1, 2, 3, 0))
                 masks[layer.name] = mask
@@ -339,7 +342,7 @@ def __get_masks_local(keras_model, model_attributes, sparsity, objective, metric
                 if (value.shape[0] % block_shape[0]) != 0 or (value.shape[1] % block_shape[1] != 0):
                     raise Exception('Block sizes need to be fators of weight matrix dimensions')
 
-                # TensorFlow has a built-in method for exctracting sub-tensors of given shape and stride
+                # TensorFlow has a built-in method for extracting sub-tensors of given shape and stride
                 # This method is commonly used to perform im2col,
                 # Docs: https://www.tensorflow.org/api_docs/python/tf/image/extract_patches
                 total_blocks = (value.shape[0] * value.shape[1]) // (block_shape[0] * block_shape[1])
@@ -361,7 +364,7 @@ def __get_masks_local(keras_model, model_attributes, sparsity, objective, metric
                 else:
                     vals_norm = np.full((blocks.shape[0],), sys.float_info.max, dtype=value.dtype)
 
-                # If weight sharing enabled, find cost asociated with quantizing nerons to their mean
+                # If weight sharing enabled, find cost associated with quantizing neurons to their mean
                 if model_attributes[layer.name].optimization_attributes.weight_sharing:
                     vals_var = np.var(blocks, axis=1)
                 else:
@@ -431,7 +434,7 @@ def __get_masks_global(keras_model, model_attributes, sparsity, objective, metri
     for layer in keras_model.layers:
         # Optimizable should be always enabled if either pruning or weight sharing are enabled
         # However, if the objectives are implemented incorrectly,
-        # It is possible to have optimizatons enabled without any types of optimization (pruning, weight sharing) enabled
+        # It is possible to have optimizations enabled without any types of optimization (pruning, weight sharing) enabled
         layer_optimizable = model_attributes[layer.name].optimizable and (
             model_attributes[layer.name].optimization_attributes.weight_sharing
             or model_attributes[layer.name].optimization_attributes.pruning
@@ -468,7 +471,7 @@ def __get_masks_global(keras_model, model_attributes, sparsity, objective, metri
                         groups.append(group)
 
             if structure_type == SUPPORTED_STRUCTURES.STRUCTURED:
-                if isinstance(layer, (Dense, QDense)):
+                if isinstance(layer, DENSE_LAYERS):
                     if model_attributes[layer.name].optimization_attributes.pruning:
                         vals_norm = np.linalg.norm(value, axis=0, ord=norm)
                         vals_norm = vals_norm / np.max(vals_norm)
@@ -494,7 +497,7 @@ def __get_masks_global(keras_model, model_attributes, sparsity, objective, metri
                                 )
                             )
 
-                elif isinstance(layer, (Conv2D, QConv2D)):
+                elif isinstance(layer, CONV2D_LAYERS):
                     if model_attributes[layer.name].optimization_attributes.pruning:
                         vals_norm = np.linalg.norm(np.linalg.norm(value, axis=(0, 1), ord='fro'), axis=0, ord=norm)
                         vals_norm = vals_norm / np.max(vals_norm)
@@ -530,10 +533,10 @@ def __get_masks_global(keras_model, model_attributes, sparsity, objective, metri
                     raise Exception('Consecutive patterns need to be a factor of matrix size')
 
                 # Transpose, as done in hls4ml Resource strategy
-                if isinstance(layer, (Dense, QDense)):
+                if isinstance(layer, DENSE_LAYERS):
                     value = value.T
                     transposed_shape = value.shape
-                elif isinstance(layer, (Conv2D, QConv2D)):
+                elif isinstance(layer, CONV2D_LAYERS):
                     value = np.transpose(value, axes=[3, 0, 1, 2])
                     transposed_shape = value.shape
 
@@ -564,7 +567,7 @@ def __get_masks_global(keras_model, model_attributes, sparsity, objective, metri
                 else:
                     vals_norm = np.full((blocks.shape[0],), sys.float_info.max, dtype=value.dtype)
 
-                # If weight sharing enabled, find cost asociated with quantizing nerons to their mean
+                # If weight sharing enabled, find cost associated with quantizing neurons to their mean
                 if model_attributes[layer.name].optimization_attributes.weight_sharing:
                     vals_var = np.var(blocks, axis=1)
                 else:
@@ -630,7 +633,7 @@ def __get_masks_global(keras_model, model_attributes, sparsity, objective, metri
                             )
                         )
 
-    # The goal is to maximize network accuracy (values) subject to resorces (objective) staying under some threshold
+    # The goal is to maximize network accuracy (values) subject to resources (objective) staying under some threshold
     # This is a Knapsack problem; several implementations are provided in the helper functions
     # The selected values correspond to weight / groups being kept in the network; the rest are pruned / weight shared
     total_resources = np.sum(np.array(total_resources), axis=0)
@@ -663,13 +666,13 @@ def __get_masks_global(keras_model, model_attributes, sparsity, objective, metri
             if structure_type == SUPPORTED_STRUCTURES.STRUCTURED:
                 mask = np.zeros(model_attributes[layer.name].weight_shape, layer.get_weights()[0].dtype)
                 offset = np.zeros(model_attributes[layer.name].weight_shape, layer.get_weights()[0].dtype)
-                if isinstance(layer, (Dense, QDense)):
+                if isinstance(layer, DENSE_LAYERS):
                     for i in selected_layer:
                         mask[:, groups[i].layer_position] = 1
                     for i in not_selected_layer:
                         if groups[i].optimization_type == 'sharing':
                             offset[:, groups[i].layer_position] = np.mean(layer.get_weights()[0][:, i])
-                if isinstance(layer, (Conv2D, QConv2D)):
+                if isinstance(layer, CONV2D_LAYERS):
                     for i in selected_layer:
                         mask[:, :, :, groups[i].layer_position] = 1
                     for i in not_selected_layer:
@@ -691,10 +694,10 @@ def __get_masks_global(keras_model, model_attributes, sparsity, objective, metri
                 # Transpose shape, as done in hls4ml Resource strategy
                 # We need the weights to recalculate the block means
                 weight_shape = model_attributes[layer.name].weight_shape
-                if isinstance(layer, (Dense, QDense)):
+                if isinstance(layer, DENSE_LAYERS):
                     value = layer.get_weights()[0].T
                     transposed_shape = (weight_shape[1], weight_shape[0])
-                elif isinstance(layer, (Conv2D, QConv2D)):
+                elif isinstance(layer, CONV2D_LAYERS):
                     value = np.transpose(layer.get_weights()[0], (3, 0, 1, 2))
                     transposed_shape = (weight_shape[3], weight_shape[0], weight_shape[1], weight_shape[2])
 
@@ -732,10 +735,10 @@ def __get_masks_global(keras_model, model_attributes, sparsity, objective, metri
                             offset[range(j, j + number_of_patterns)] = mean
 
                             # Reshape into original shape and store result
-                if isinstance(layer, (Dense, QDense)):
+                if isinstance(layer, DENSE_LAYERS):
                     mask = np.reshape(mask, transposed_shape).T
                     offset = np.reshape(offset, transposed_shape).T
-                elif isinstance(layer, (Conv2D, QConv2D)):
+                elif isinstance(layer, CONV2D_LAYERS):
                     mask = np.transpose(np.reshape(mask, transposed_shape), (1, 2, 3, 0))
                     offset = np.transpose(np.reshape(offset, transposed_shape), (1, 2, 3, 0))
                 masks[layer.name] = mask

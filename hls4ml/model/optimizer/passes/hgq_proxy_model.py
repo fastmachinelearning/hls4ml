@@ -58,7 +58,7 @@ def userconf_ifdef(key: str, layer_name: str, model):
     # return key in layer_conf # Ideal case. Not for now.
     if key.endswith('_t') and key != 'table_t':
         # table_t cannot be defined in Precision, for some reason.
-        # On the other hand, result_t, weight_t, bias_t, accum_t cannot be decleared explicitly outside Precision, for now.
+        # On the other hand, result_t, weight_t, bias_t, accum_t cannot be declared explicitly outside Precision, for now.
         # However, still assume that they can be defined explicitly outside Precision.
         precision_conf = layer_conf.get('Precision', None)
         if not precision_conf:
@@ -81,7 +81,17 @@ class FuseFixedPointQuantizer(OptimizerPass):
             return False
 
         if isinstance(node, FixedPointQuantizer):
-            return all(np.unique(x).size == 1 for x in node.mask_kbi)
+            if not all(np.unique(x).size == 1 for x in node.mask_kbi):
+                return False
+            config = node.model.config.config
+            if (
+                config['Backend'].lower() == 'altera'
+                and config['IOType'] == 'io_parallel'
+                and int(node.mask_kbi[1].ravel()[0]) == 1
+            ):
+                # ac_fixed has no 1-bit type, so keep the quantizer to reproduce 1-bit rounding and saturation exactly
+                return False
+            return True
 
         if isinstance(node, Activation):
             return node.get_attr('activation') == 'linear' and node.get_attr('trusted', False)

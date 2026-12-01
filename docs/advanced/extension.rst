@@ -5,7 +5,7 @@ Extension API
 ``hls4ml`` natively supports a large number of neural network layers.
 But what if a desired layer is not supported?
 If it is standard enough and its implementation would benefit the community as a whole, we would welcome a contribution to add it to the standard set of supported layers.
-However, if it is a somewhat niche custom layer, there is another approach we can take to extend hls4ml through the *extension API*. This feature is support for both keras and pytorch layers.
+However, if it is a somewhat niche custom layer, there is another approach we can take to extend hls4ml through the *extension API*. This feature is supported for both Keras and PyTorch layers.
 
 Complete end-to-end examples are available for both `keras <https://github.com/fastmachinelearning/hls4ml/blob/main/test/pytest/test_extensions.py>`_ and `pytorch <https://github.com/fastmachinelearning/hls4ml/blob/main/test/pytest/test_extensions_pytorch.py>`_, which are part of our testing suite. The description here uses the keras example.
 To implement a custom layer in ``hls4ml`` with the extension API, the required components are:
@@ -56,7 +56,7 @@ We can define the equivalent layer in hls4ml ``HReverse``, which inherits from `
 A parser for the Keras to HLS converter is also required.
 This parser reads the attributes of the Keras layer instance and populates a dictionary of attributes for the hls4ml layer.
 It also returns a list of output shapes (one shape for each output).
-In this case, there a single output with the same shape as the input.
+In this case, there is a single output with the same shape as the input.
 
 .. tabs::
     .. tab:: Keras v2
@@ -97,7 +97,7 @@ In this case, there a single output with the same shape as the input.
                     assert len(in_tensors[0].shape) == 2, 'KReverse is only supported for 2D tensors'
                     return {'n_in': in_tensors[0].shape[-1]}
 
-Next, we need the actual HLS implementaton of the function, which can be written in a header file ``nnet_reverse.h``.
+Next, we need the actual HLS implementation of the function, which can be written in a header file ``nnet_reverse.h``.
 
 .. code-block:: C++
 
@@ -159,8 +159,9 @@ These two templates determine how to populate the config template based on the l
             return self.template.format(**params)
 
 Now, we need to tell hls4ml about the existence of this new layer by registering it.
-We also need to register the parser (a.k.a. the layer handler), the template passes, and HLS implementation source code with the particular backend.
-In this case, the HLS code is valid for both the Vivado and Quartus backends.
+We also need to register the parser (a.k.a. the layer handler), the
+template passes, and the HLS implementation source code with the particular backend.
+In this case, the HLS code is valid for the Vivado backend.
 
 .. code-block:: Python
 
@@ -171,16 +172,14 @@ In this case, the HLS code is valid for both the Vivado and Quartus backends.
     # Register the hls4ml's IR layer
     hls4ml.model.layers.register_layer('KReverse', HReverse)
 
-    for backend_id in ['Vivado', 'Quartus']:
-        # Register the optimization passes (if any)
-        backend = hls4ml.backends.get_backend(backend_id)
+    backend = hls4ml.backends.get_backend('Vivado')
 
-        # Register template passes for the given backend
-        backend.register_template(HReverseConfigTemplate)
-        backend.register_template(HReverseFunctionTemplate)
+    # Register template passes for the backend
+    backend.register_template(HReverseConfigTemplate)
+    backend.register_template(HReverseFunctionTemplate)
 
-        # Register HLS implementation
-        backend.register_source('/path/to/your/nnet_reverse.h')
+    # Register HLS implementation
+    backend.register_source('/path/to/your/nnet_reverse.h')
 
 Finally, we can actually test the ``hls4ml`` custom layer compared to the Keras one.
 
@@ -198,17 +197,15 @@ Finally, we can actually test the ``hls4ml`` custom layer compared to the Keras 
     x = np.random.randint(-5, 5, (8,), dtype='int32')
     kres = kmodel(x)
 
-    for backend_id in ['Vivado', 'Quartus']:
+    hmodel = hls4ml.converters.convert_from_keras_model(
+        kmodel,
+        output_dir='hls4mlprj_extensions_Vivado',
+        backend='Vivado',
+        io_type='io_parallel',
+        hls_config={'Model': {'Precision': 'ap_int<6>', 'ReuseFactor': 1}},
+    )
 
-        hmodel = hls4ml.converters.convert_from_keras_model(
-            kmodel,
-            output_dir=str(f'hls4mlprj_extensions_{backend_id}'),
-            backend=backend_id,
-            io_type='io_parallel',
-            hls_config={'Model': {'Precision': 'ap_int<6>', 'ReuseFactor': 1}},
-        )
+    hmodel.compile()
+    hres = hmodel.predict(x.astype('float32'))
 
-        hmodel.compile()
-        hres = hmodel.predict(x.astype('float32'))
-
-        np.testing.assert_array_equal(kres, hres)
+    np.testing.assert_array_equal(kres, hres)

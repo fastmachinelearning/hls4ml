@@ -1,0 +1,490 @@
+#ifndef NNET_ACTIVATION_H_
+#define NNET_ACTIVATION_H_
+
+#include "nnet_common.h"
+
+namespace nnet {
+
+struct activ_config {
+    // IO size
+    static constexpr unsigned n_in = 10;
+
+    // Internal info
+    static constexpr unsigned table_size = 512;
+
+    // Resource reuse info
+    static constexpr unsigned io_type = io_parallel;
+    static constexpr unsigned reuse_factor = 1;
+
+    // Internal data type definitions
+    typedef ac_fixed<16, 8> table_t;
+};
+
+// *************************************************
+//       LINEAR Activation -- See Issue 53
+// *************************************************
+template <class data_T, class res_T, typename CONFIG_T> void linear(const data_T &data, res_T &res) {
+    #pragma unroll
+    for (int ii = 0; ii < CONFIG_T::n_in; ii++) {
+        auto datareg = data[ii];
+        res[ii] = datareg;
+    }
+}
+
+// *************************************************
+//       RELU Activation
+// *************************************************
+template <class data_T, class res_T, typename CONFIG_T> void relu(const data_T &data, res_T &res) {
+    #pragma unroll
+    for (int ii = 0; ii < CONFIG_T::n_in; ii++) {
+        auto datareg = data[ii];
+        if (datareg > 0)
+            res[ii] = datareg;
+        else
+            res[ii] = 0;
+    }
+}
+
+template <class data_T, class res_T, int MAX_INT, typename CONFIG_T> void relu_max(const data_T &data, res_T &res) {
+    #pragma unroll
+    for (int ii = 0; ii < CONFIG_T::n_in; ii++) {
+        auto datareg = data[ii];
+        if (datareg < 0)
+            res[ii] = 0;
+        else if (datareg > MAX_INT)
+            res[ii] = MAX_INT;
+        else
+            res[ii] = datareg;
+    }
+}
+
+template <class data_T, class res_T, typename CONFIG_T> void relu6(const data_T &data, res_T &res) {
+    relu_max<data_T, res_T, 6, CONFIG_T>(data, res);
+}
+
+template <class data_T, class res_T, typename CONFIG_T> void relu1(const data_T &data, res_T &res) {
+    relu_max<data_T, res_T, 1, CONFIG_T>(data, res);
+}
+
+// *************************************************
+//       Sigmoid Activation
+// *************************************************
+template <class data_T, class res_T, typename CONFIG_T> void sigmoid(const data_T &data, res_T &res) {
+    static constexpr int MAX_VALUE = 8;
+#include "activation_tables/sigmoid_table.tb"
+    #pragma unroll
+    for (int ii = 0; ii < CONFIG_T::n_in; ii++) {
+        [[intel::fpga_register]] typename data_T::value_type absoluteValue;
+        [[intel::fpga_register]] typename res_T::value_type temp2;
+        if (data[ii] < 0) {
+            absoluteValue = -data[ii];
+        } else {
+            absoluteValue = data[ii];
+        }
+        int index = (absoluteValue * (CONFIG_T::table_size / MAX_VALUE)).to_int();
+        if (absoluteValue > MAX_VALUE)
+            index = CONFIG_T::table_size - 1;
+        temp2 = static_cast<typename res_T::value_type>(sigmoid_table[index]);
+        if (data[ii] < 0) {
+            res[ii] = 1 - temp2;
+        } else {
+            res[ii] = temp2;
+        }
+    }
+}
+
+// *************************************************
+//       Softmax Activation
+// *************************************************
+
+enum class softmax_implementation { latency = 0, legacy = 1, stable = 2, argmax = 3 };
+
+template <class data_T, unsigned table_size> inline unsigned softmax_idx_from_real_val(const data_T x) {
+    // Number of address bits for table
+    static constexpr int N = ceillog2<table_size>::val;
+
+    // Slice the top N bits of the input
+    [[intel::fpga_register]] ac_int<N, false> y = x.template slc<N>(x.width - N);
+    return y.to_uint();
+}
+
+template <class data_T, class res_T, typename CONFIG_T> void softmax_stable(const data_T &data, res_T &res) {
+
+    // Find maximum
+    Op_max<typename data_T::value_type> op_max;
+    [[intel::fpga_register]] auto x_max =
+        reduce<typename data_T::value_type, CONFIG_T::n_in, Op_max<typename data_T::value_type>>(data.data(), op_max);
+
+    // For the diffs, use the same type as the input but force rounding and saturation
+    [[intel::fpga_register]] typename CONFIG_T::inp_norm_t d_xi_xmax[CONFIG_T::n_in];
+    #pragma unroll
+    for (unsigned i = 0; i < CONFIG_T::n_in; i++) {
+        d_xi_xmax[i] = x_max - data[i];
+    }
+
+    // Calculate all the e^x's
+    [[intel::fpga_register]] typename CONFIG_T::accum_t exp_res[CONFIG_T::n_in];
+    #pragma unroll
+    for (unsigned i = 0; i < CONFIG_T::n_in; i++) {
+        unsigned x = softmax_idx_from_real_val<typename CONFIG_T::inp_norm_t, CONFIG_T::exp_table_size>(d_xi_xmax[i]);
+        // The maximum is exactly exp(0) = 1, which keeps it strictly above anything else in the first bucket
+        exp_res[i] = (d_xi_xmax[i] == 0) ? typename CONFIG_T::exp_table_t(1) : CONFIG_T::exp_table[x];
+    }
+
+    // Explicitly sum previously calculated exponentials with an adder tree
+    Op_add<typename CONFIG_T::accum_t> op_add;
+    [[intel::fpga_register]] typename CONFIG_T::inv_inp_t exp_sum =
+        reduce<typename CONFIG_T::accum_t, CONFIG_T::n_in, Op_add<typename CONFIG_T::accum_t>>(exp_res, op_add);
+
+    // Multiply previously calculated exponetials with the reciprocal of the sum
+    [[intel::fpga_register]] typename CONFIG_T::inv_table_t inv_exp_sum =
+        CONFIG_T::invert_table[softmax_idx_from_real_val<typename CONFIG_T::inv_inp_t, CONFIG_T::inv_table_size>(exp_sum)];
+
+    #pragma unroll
+    for (unsigned i = 0; i < CONFIG_T::n_in; i++) {
+        res[i] = exp_res[i] * inv_exp_sum;
+    }
+}
+
+// TODO - Improve accuracy
+template <class data_T, class res_T, typename CONFIG_T> void softmax_latency(const data_T &data, res_T &res) {
+
+    // Calculate all the e^x's
+    [[intel::fpga_register]] typename CONFIG_T::accum_t exp_res[CONFIG_T::n_in];
+    #pragma unroll
+    for (unsigned i = 0; i < CONFIG_T::n_in; i++) {
+        exp_res[i] =
+            CONFIG_T::exp_table[softmax_idx_from_real_val<typename data_T::value_type, CONFIG_T::exp_table_size>(data[i])];
+    }
+
+    // Explicitly sum the results with an adder tree.
+    Op_add<typename CONFIG_T::accum_t> op_add;
+    [[intel::fpga_register]] typename CONFIG_T::inv_inp_t exp_sum =
+        reduce<typename CONFIG_T::accum_t, CONFIG_T::n_in, Op_add<typename CONFIG_T::accum_t>>(exp_res, op_add);
+
+    // Multiply previously calculated exponetials with the reciprocal of the sum
+    [[intel::fpga_register]] typename CONFIG_T::inv_table_t inv_exp_sum =
+        CONFIG_T::invert_table[softmax_idx_from_real_val<typename CONFIG_T::inv_inp_t, CONFIG_T::inv_table_size>(exp_sum)];
+    #pragma unroll
+    for (unsigned i = 0; i < CONFIG_T::n_in; i++) {
+        res[i] = exp_res[i] * inv_exp_sum;
+    }
+}
+
+template <class data_T, class res_T, typename CONFIG_T> void softmax_legacy(const data_T &data, res_T &res) {
+
+    [[intel::fpga_register]] int data_round[CONFIG_T::n_in];
+New_loop:
+    #pragma unroll
+    for (int ii = 0; ii < CONFIG_T::n_in; ii++) {
+        data_round[ii] = (data[ii] * CONFIG_T::exp_table_size / 16).to_int();
+    }
+NN_Outer:
+    #pragma unroll
+    for (int ii = 0; ii < CONFIG_T::n_in; ii++) {
+        typename CONFIG_T::accum_t exp_res_temp = 0;
+    NN_Inner:
+        #pragma unroll
+        for (int jj = 0; jj < CONFIG_T::n_in; jj++) {
+            if (ii == jj) {
+                exp_res_temp += 1;
+            } else {
+                int _data_cache = (data_round[jj] - data_round[ii]);
+                int index = _data_cache + 8 * CONFIG_T::exp_table_size / 16;
+
+                if (index < 0)
+                    index = 0;
+                if (index > CONFIG_T::exp_table_size - 1)
+                    index = CONFIG_T::exp_table_size - 1;
+
+                typename CONFIG_T::exp_table_t temp_exp = CONFIG_T::exp_table[index];
+                exp_res_temp += temp_exp;
+            }
+        }
+        int exp_res_index = (exp_res_temp * CONFIG_T::inv_table_size / 64).to_int();
+        if (exp_res_index < 0)
+            exp_res_index = 0;
+        if (exp_res_index > CONFIG_T::inv_table_size - 1)
+            exp_res_index = CONFIG_T::inv_table_size - 1;
+        res[ii] = CONFIG_T::invert_table[exp_res_index];
+    }
+}
+
+template <class data_T, class res_T, typename CONFIG_T> void softmax_argmax(const data_T &data, res_T &res) {
+    #pragma unroll
+    for (int i = 0; i < CONFIG_T::n_in; i++) {
+        res[i] = static_cast<typename res_T::value_type>(0);
+    }
+
+    [[intel::fpga_register]] auto maximum = data[0];
+    [[intel::fpga_register]] int idx = 0;
+
+    [[intel::initiation_interval(1)]] for (int i = 1; i < CONFIG_T::n_in; i++) {
+        if (data[i] > maximum) {
+            maximum = data[i];
+            idx = i;
+        }
+    }
+
+    res[idx] = static_cast<typename res_T::value_type>(1);
+}
+
+template <class data_T, class res_T, typename CONFIG_T> inline void softmax(const data_T &data, res_T &res) {
+    if constexpr (CONFIG_T::implementation == softmax_implementation::latency) {
+        softmax_latency<data_T, res_T, CONFIG_T>(data, res);
+    } else if constexpr (CONFIG_T::implementation == softmax_implementation::argmax) {
+        softmax_argmax<data_T, res_T, CONFIG_T>(data, res);
+    } else if constexpr (CONFIG_T::implementation == softmax_implementation::legacy) {
+        softmax_legacy<data_T, res_T, CONFIG_T>(data, res);
+    } else {
+        softmax_stable<data_T, res_T, CONFIG_T>(data, res);
+    }
+}
+
+// *************************************************
+//       TanH Activation
+// *************************************************
+template <class data_T, class res_T, typename CONFIG_T> void dense_tanh(const data_T &data, res_T &res) {
+    static constexpr int MAX_VALUE = 4;
+// Initialize the lookup table
+#include "activation_tables/tanh_table.tb"
+    // Index into the lookup table based on data
+    #pragma unroll
+    for (int ii = 0; ii < CONFIG_T::n_in; ii++) {
+        [[intel::fpga_register]] typename data_T::value_type temp;
+        [[intel::fpga_register]] typename res_T::value_type temp2;
+        if (data[ii] < 0) {
+            temp = -data[ii];
+        } else {
+            temp = data[ii];
+        }
+        ac_int<16> index = (temp * (CONFIG_T::table_size / MAX_VALUE)).to_int();
+        if (temp > MAX_VALUE)
+            index = CONFIG_T::table_size - 1;
+        temp2 = static_cast<typename res_T::value_type>(tanh_table[index]);
+        if (data[ii] < 0) {
+            res[ii] = -temp2;
+        } else {
+            res[ii] = temp2;
+        }
+    }
+}
+
+// *************************************************
+//       Hard sigmoid Activation
+// *************************************************
+template <class data_T, class res_T, typename CONFIG_T> void hard_sigmoid(const data_T &data, res_T &res) {
+    #pragma unroll
+    for (int ii = 0; ii < CONFIG_T::n_in; ii++) {
+        auto datareg = CONFIG_T::slope * data[ii] + CONFIG_T::shift;
+        if (datareg > 1)
+            datareg = 1;
+        else if (datareg < 0)
+            datareg = 0;
+        res[ii] = datareg;
+    }
+}
+
+template <class data_T, class res_T, typename CONFIG_T> void hard_tanh(const data_T &data, res_T &res) {
+    #pragma unroll
+    for (int ii = 0; ii < CONFIG_T::n_in; ii++) {
+        auto sigmoid = CONFIG_T::slope * data[ii] + CONFIG_T::shift;
+        if (sigmoid > 1)
+            sigmoid = 1;
+        else if (sigmoid < 0)
+            sigmoid = 0;
+        res[ii] = 2 * sigmoid - 1;
+    }
+}
+
+// *************************************************
+//       Leaky RELU Activation
+// *************************************************
+template <class data_T, class res_T, typename CONFIG_T>
+void leaky_relu(const data_T &data, const typename CONFIG_T::param_t alpha, res_T &res) {
+    #pragma unroll
+    for (int ii = 0; ii < CONFIG_T::n_in; ii++) {
+        auto datareg = data[ii];
+        if (datareg > 0)
+            res[ii] = datareg;
+        else
+            res[ii] = alpha * datareg;
+    }
+}
+
+// *************************************************
+//       Thresholded RELU Activation
+// *************************************************
+template <class data_T, class res_T, typename CONFIG_T>
+void thresholded_relu(const data_T &data, const typename CONFIG_T::param_t theta, res_T &res) {
+    #pragma unroll
+    for (int ii = 0; ii < CONFIG_T::n_in; ii++) {
+        auto datareg = data[ii];
+        if (datareg > theta)
+            res[ii] = datareg;
+        else
+            res[ii] = 0;
+    }
+}
+
+// *************************************************
+//       Softplus Activation
+// *************************************************
+template <class data_T, class res_T, typename CONFIG_T> void softplus(const data_T &data, res_T &res) {
+// Initialize the lookup table
+#include "activation_tables/softplus_table.tb"
+    // Index into the lookup table based on data
+    #pragma unroll
+    for (int ii = 0; ii < CONFIG_T::n_in; ii++) {
+        ac_int<16> data_round = (data[ii] * CONFIG_T::table_size / 16).to_int();
+        ac_int<16> index = data_round + 8 * CONFIG_T::table_size / 16;
+        if (index < 0)
+            index = 0;
+        if (index > CONFIG_T::table_size - 1)
+            index = CONFIG_T::table_size - 1;
+        res[ii] = static_cast<typename res_T::value_type>(softplus_table[index]);
+    }
+}
+
+// *************************************************
+//       Softsign Activation
+// *************************************************
+template <class data_T, class res_T, typename CONFIG_T> void softsign(const data_T &data, res_T &res) {
+    static constexpr int MAX_VALUE = 8;
+// Initialize the lookup table
+#include "activation_tables/softsign_table.tb"
+
+    // Index into the lookup table based on data
+    #pragma unroll
+    for (int ii = 0; ii < CONFIG_T::n_in; ii++) {
+        [[intel::fpga_register]] typename data_T::value_type temp;
+        [[intel::fpga_register]] typename res_T::value_type temp2;
+        if (data[ii] < 0) {
+            temp = -data[ii];
+        } else {
+            temp = data[ii];
+        }
+        ac_int<16> index = (temp * CONFIG_T::table_size / MAX_VALUE).to_int();
+        if (temp > MAX_VALUE)
+            index = CONFIG_T::table_size - 1;
+        temp2 = static_cast<typename res_T::value_type>(softsign_table[index]);
+        if (data[ii] < 0) {
+            res[ii] = -temp2;
+        } else {
+            res[ii] = temp2;
+        }
+    }
+}
+
+// *************************************************
+//       ELU Activation
+// *************************************************
+template <class data_T, class res_T, typename CONFIG_T>
+void elu(const data_T &data, const typename CONFIG_T::param_t alpha, res_T &res) {
+// Initialize the lookup table
+#include "activation_tables/elu_table.tb"
+    // Index into the lookup table based on data
+    #pragma unroll
+    for (int ii = 0; ii < CONFIG_T::n_in; ii++) {
+        auto datareg = data[ii];
+        if (datareg >= 0) {
+            res[ii] = datareg;
+        } else {
+            ac_int<16> index = (datareg * CONFIG_T::table_size / -8).to_int();
+            if (index > CONFIG_T::table_size - 1)
+                index = CONFIG_T::table_size - 1;
+            res[ii] = alpha * elu_table[index];
+        }
+    }
+}
+
+// *************************************************
+//       SELU Activation
+// *************************************************
+template <class data_T, class res_T, typename CONFIG_T> void selu(const data_T &data, res_T &res) {
+// Initialize the lookup table
+#include "activation_tables/selu_table.tb"
+    // Index into the lookup table based on data
+    #pragma unroll
+    for (int ii = 0; ii < CONFIG_T::n_in; ii++) {
+        auto datareg = data[ii];
+        if (datareg >= 0) {
+            res[ii] = static_cast<typename res_T::value_type>(1.0507009873554804934193349852946) * datareg;
+        } else {
+            ac_int<16> index = (datareg * CONFIG_T::table_size / -8).to_int();
+            if (index > CONFIG_T::table_size - 1)
+                index = CONFIG_T::table_size - 1;
+            res[ii] = selu_table[index];
+        }
+    }
+}
+
+// *************************************************
+//       PReLU Activation
+// *************************************************
+template <class data_T, class res_T, typename CONFIG_T>
+void prelu(const data_T &data, const typename CONFIG_T::param_t &alpha, res_T &res) {
+    #pragma unroll
+    for (int ii = 0; ii < CONFIG_T::n_in; ii++) {
+        auto datareg = data[ii];
+        if (datareg > 0)
+            res[ii] = datareg;
+        else
+            res[ii] = alpha[ii] * datareg;
+    }
+}
+
+template <class data_T, class res_T>
+inline typename std::enable_if<(!std::is_same<res_T, ac_int<1, false>>::value), res_T>::type binary_cast(data_T data) {
+    return static_cast<res_T>(data);
+}
+
+// should choose this via function overloading
+template <class data_T, class res_T>
+inline typename std::enable_if<(std::is_same<res_T, ac_int<1, false>>::value), res_T>::type binary_cast(data_T data) {
+    return (data > 0) ? static_cast<res_T>(data) : static_cast<res_T>(0);
+}
+
+// *************************************************
+//       Binary TanH Activation
+// *************************************************
+template <class data_T, class res_T, typename CONFIG_T> void binary_tanh(const data_T &data, res_T &res) {
+    using cache_T = ac_int<2, true>;
+
+    #pragma unroll
+    for (int ii = 0; ii < CONFIG_T::n_in; ii++) {
+        auto datareg = data[ii];
+        cache_T cache;
+        if (datareg >= 0)
+            cache = 1;
+        else
+            cache = -1;
+
+        res[ii] = binary_cast<cache_T, typename res_T::value_type>(cache);
+    }
+}
+
+// *************************************************
+//       Ternary TanH Activation
+// *************************************************
+template <class data_T, class res_T, typename CONFIG_T> void ternary_tanh(const data_T &data, res_T &res) {
+    // As in QKeras: 1 at or above 0.5, -1 at or below -0.5
+    const ac_fixed<2, 1, true> half = 0.5;
+    #pragma unroll
+    for (int ii = 0; ii < CONFIG_T::n_in; ii++) {
+        auto datareg = data[ii];
+        typename res_T::value_type cache;
+        if (datareg >= half)
+            cache = 1;
+        else if (datareg <= -half)
+            cache = -1;
+        else
+            cache = 0;
+
+        res[ii] = cache;
+    }
+}
+
+} // namespace nnet
+
+#endif

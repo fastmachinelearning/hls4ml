@@ -23,7 +23,7 @@ def fixed_grid_by_bit_pattern(k: int, i: int, f: int) -> np.ndarray:
     This is the addressing convention of ``nnet::get_index_unary_lut`` and
     ``nnet::softmax_real_val_from_idx`` in the generated C++.
     """
-    K, I, F = Decimal(int(k)), Decimal(int(i)), Decimal(int(f))  # noqa: E741
+    K, I, F = Decimal(int(k)), Decimal(int(i)), Decimal(int(f))
     _eps = Decimal(2) ** -F
     _min = -K * Decimal(2) ** I
     _max = Decimal(2) ** I - _eps
@@ -106,7 +106,7 @@ class QUnaryLUTHandler(QLayerHandler, KerasV3LayerHandler):
         if not isinstance(oq, FixedPointQuantizerBase):
             raise NotImplementedError('FloatPointQuantizer is not supported yet')
         k, i, f = (ops.convert_to_numpy(x).ravel().item() for x in oq.kif)
-        k, b, I = bool(k), k + i + f, k + i  # noqa: E741
+        k, b, I = bool(k), k + i + f, k + i
         table_t = FixedPrecisionType(b, I, k)
 
         config = {}

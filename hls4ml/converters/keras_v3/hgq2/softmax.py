@@ -3,6 +3,8 @@ from collections.abc import Sequence
 from functools import partial
 from math import prod
 
+import numpy as np
+
 from hls4ml.model.types import FixedPrecisionType, RoundingMode, SaturationMode
 
 from ._base import QLayerHandler
@@ -14,10 +16,14 @@ if typing.TYPE_CHECKING:
     from keras import KerasTensor
 
 
-def fixed_quantizer_to_hls4ml_t(q: 'FixedPointQuantizerBase', take_max=False):
+def fixed_quantizer_to_hls4ml_t(q: 'FixedPointQuantizerBase', take_max=False, force_unsigned=False):
     from keras import ops
 
     k, i, f = q.kif
+
+    if force_unsigned:
+        k = 0.0
+
     k = ops.convert_to_numpy(k)
     i = ops.convert_to_numpy(i)
     f = ops.convert_to_numpy(f)
@@ -31,7 +37,7 @@ def fixed_quantizer_to_hls4ml_t(q: 'FixedPointQuantizerBase', take_max=False):
         i = int(i.max())
         f = int(f.max())
 
-    k, b, I = k, k + i + f, k + i  # noqa: E741
+    k, b, I = k, k + i + f, k + i
     b = max(1, b)
     round_mode = q.round_mode
     if round_mode.startswith('S_'):
@@ -39,6 +45,20 @@ def fixed_quantizer_to_hls4ml_t(q: 'FixedPointQuantizerBase', take_max=False):
     round_mode = getattr(RoundingMode, round_mode)
     sat_mode = getattr(SaturationMode, q.overflow_mode)
     return FixedPrecisionType(b, I, k, rounding_mode=round_mode, saturation_mode=sat_mode)
+
+
+def hgq_reference_kif(q: 'FixedPointQuantizerBase') -> tuple[int, int, int]:
+    """
+    This is a helper for checking the quantisation of HGQ against Keras during optimisation passes.
+    """
+    from keras import ops
+
+    k, i, f = q.kif
+    return (
+        int(np.max(ops.convert_to_numpy(k))),
+        int(np.max(ops.convert_to_numpy(i))),
+        int(np.max(ops.convert_to_numpy(f))),
+    )
 
 
 class QSoftmaxHandler(QLayerHandler):
@@ -80,10 +100,12 @@ class QSoftmaxHandler(QLayerHandler):
         exp_oq = layer.exp_table.oq.quantizer
         inv_oq = layer.inv_table.oq.quantizer
         inv_iq = layer.inv_table.iq.quantizer
+
         assert isinstance(exp_oq, FixedPointQuantizerBase), 'Only fixed-point quantizer is supported for exp_table'
-        exp_table_t = fixed_quantizer_to_hls4ml_t(exp_oq)
-        inv_table_t = fixed_quantizer_to_hls4ml_t(inv_oq)
-        inv_inp_t = fixed_quantizer_to_hls4ml_t(inv_iq)
+        # Enforce unsigned quantisers on all three types
+        exp_table_t = fixed_quantizer_to_hls4ml_t(exp_oq, force_unsigned=True)
+        inv_table_t = fixed_quantizer_to_hls4ml_t(inv_oq, force_unsigned=True)
+        inv_inp_t = fixed_quantizer_to_hls4ml_t(inv_iq, force_unsigned=True)
         exp_scale = layer.input_scaler
 
         inv_table_size = 2**inv_inp_t.width
@@ -101,13 +123,15 @@ class QSoftmaxHandler(QLayerHandler):
         else:
             raise ValueError(f'Too many inputs for softmax layer {layer.name}: expected 1 or 2, got {len(in_tensors)}')
 
+        activation = 'softmax'
+
         config = {}
         config.update(self.default_config)
         config.update(
             {
                 'axis': ax,
                 'n_in': n_in,
-                'activation': 'softmax',
+                'activation': activation,
                 'n_outer': n_outer,
                 'n_inner': n_inner,
                 'implementation': impl,
@@ -130,11 +154,19 @@ class QSoftmaxHandler(QLayerHandler):
                 '_inv_table_fn': partial(
                     extract_lut_table, layer.inv_table.activation, layer.inv_table.oq if layer.inv_table.enable_oq else None
                 ),
+                '_hgq_ref_kif': {
+                    'exp_table_t': hgq_reference_kif(exp_oq),
+                    'inv_table_t': hgq_reference_kif(inv_oq),
+                    'inv_inp_t': hgq_reference_kif(inv_iq),
+                    **({'result_t': hgq_reference_kif(layer.oq.quantizer)} if layer.enable_oq else {}),
+                },
             }
         )
 
         if layer.stable:
-            inp_norm_t = fixed_quantizer_to_hls4ml_t(layer.exp_table.iq.quantizer)
+            # Force unsigned since norm >= 0
+            inp_norm_t = fixed_quantizer_to_hls4ml_t(layer.exp_table.iq.quantizer, force_unsigned=True)
             config['inp_norm_t'] = inp_norm_t
+            config['_hgq_ref_kif']['inp_norm_t'] = hgq_reference_kif(layer.exp_table.iq.quantizer)
 
         return (config,)
