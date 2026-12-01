@@ -140,6 +140,14 @@ hls4ml.backends.altera.passes.transform\_types module
    :show-inheritance:
    :undoc-members:
 
+hls4ml.backends.altera.passes.validate\_hgq\_softmax module
+-----------------------------------------------------------
+
+.. automodule:: hls4ml.backends.altera.passes.validate_hgq_softmax
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 Module contents
 ---------------
 

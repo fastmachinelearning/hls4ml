@@ -222,6 +222,7 @@
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.backends.fpga.passes.html#hls4ml.backends.fpga.passes.hgq_proxy_model.ProcessUnaryLUTCall.format"><code class="docutils literal notranslate"><span class="pre">ProcessUnaryLUTCall.format()</span></code></a></li>
 </ul>
 </li>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.backends.fpga.passes.html#hls4ml.backends.fpga.passes.hgq_proxy_model.acfixed_1bit_mask"><code class="docutils literal notranslate"><span class="pre">acfixed_1bit_mask()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="hls4ml.backends.fpga.passes.html#hls4ml.backends.fpga.passes.hgq_proxy_model.generate_mask_fn"><code class="docutils literal notranslate"><span class="pre">generate_mask_fn()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="hls4ml.backends.fpga.passes.html#hls4ml.backends.fpga.passes.hgq_proxy_model.register_hgq_proxy_model"><code class="docutils literal notranslate"><span class="pre">register_hgq_proxy_model()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="hls4ml.backends.fpga.passes.html#hls4ml.backends.fpga.passes.hgq_proxy_model.to_acfixed"><code class="docutils literal notranslate"><span class="pre">to_acfixed()</span></code></a></li>
@@ -523,6 +524,15 @@ If two numbers are equally close, return the smallest number.</p>
 <dt class="sig sig-object py" id="hls4ml.backends.fpga.fpga_backend.FPGABackend.set_target_reuse_factor">
 <span class="sig-name descname"><span class="pre">set_target_reuse_factor</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">layer</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.backends.fpga.fpga_backend.FPGABackend.set_target_reuse_factor" title="Link to this definition"></a></dt>
 <dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.backends.fpga.fpga_backend.FPGABackend.validate_softmax_axis">
+<span class="sig-name descname"><span class="pre">validate_softmax_axis</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">layer</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.backends.fpga.fpga_backend.FPGABackend.validate_softmax_axis" title="Link to this definition"></a></dt>
+<dd><p>Check that softmax is along a supported axis, and canonicalize the last axis to -1.</p>
+<p>With io_stream, only softmax along the last axis is supported. With io_parallel, Vivado and Vitis also
+support other axes, as described by n_outer and n_inner; a different axis with n_outer and n_inner
+describing the last axis is rejected. Altera currently only supports softmax along the last axis.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="hls4ml.backends.fpga.fpga_backend.FPGABackend.write">

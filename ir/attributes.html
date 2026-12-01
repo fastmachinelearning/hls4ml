@@ -575,25 +575,33 @@
 <li><p>Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, SymbolicExpression, Altera, Coyote, Libero, XLS</p></li>
 </ul>
 </li>
-<li><p>exp_table_t: NamedType (Default: fixed&lt;18,8,RND,SAT,0&gt;)</p>
+<li><p>exp_table_t: NamedType (Default: auto)</p>
 <ul>
 <li><p>The datatype (precision) used for the values of the lookup table.</p></li>
 <li><p>Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, SymbolicExpression, Altera, Coyote, Libero, XLS</p></li>
 </ul>
 </li>
-<li><p>inv_table_t: NamedType (Default: fixed&lt;18,8,RND,SAT,0&gt;)</p>
+<li><p>inv_table_t: NamedType (Default: auto)</p>
 <ul>
 <li><p>The datatype (precision) used for the values of the lookup table.</p></li>
 <li><p>Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, SymbolicExpression, Altera, Coyote, Libero, XLS</p></li>
 </ul>
 </li>
-<li><p>inv_inp_t: NamedType (Default: fixed&lt;18,8,RND,SAT,0&gt;)</p>
+<li><p>inv_inp_t: NamedType (Default: auto)</p>
 <ul>
+<li><p>What the accumulated value is cast to before accessing the inversion table (only in stable)</p></li>
 <li><p>Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, SymbolicExpression, Altera, Coyote, Libero, XLS</p></li>
 </ul>
 </li>
-<li><p>accum_t: NamedType (Default: fixed&lt;18,8,RND,SAT,0&gt;)</p>
+<li><p>inp_norm_t: NamedType (Default: auto)</p>
 <ul>
+<li><p>The internal width used for the exp table lookup (only in stable)</p></li>
+<li><p>Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, SymbolicExpression, Altera, Coyote, Libero, XLS</p></li>
+</ul>
+</li>
+<li><p>accum_t: NamedType (Default: auto)</p>
+<ul>
+<li><p>The datatype (precision) used to store intermediate results of the computation within the layer.</p></li>
 <li><p>Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, SymbolicExpression, Altera, Coyote, Libero, XLS</p></li>
 </ul>
 </li>
