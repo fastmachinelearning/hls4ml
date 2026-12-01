@@ -651,6 +651,9 @@ class AlteraWriter(Writer):
                     if not hyper:
                         line += 'set(USER_FPGA_FLAGS -Xsoptimize=latency; ${USER_FPGA_FLAGS})\n'
 
+                if 'set(LIBRARY_COMPILE_FLAGS' in line and self._get_traced_variables(model):
+                    line += 'list(APPEND LIBRARY_COMPILE_FLAGS -DHLS4ML_TRACE)\n'
+
                 fout.write(line)
 
     def write_nnet_utils(self, model):

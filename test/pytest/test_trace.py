@@ -96,3 +96,26 @@ def test_trace_conv1d(test_case_id, backend, io_type):
     for key in hls4ml_trace.keys():
         np.testing.assert_allclose(hls4ml_trace[key], keras_trace[key], rtol=1e-2, atol=0.01)
     np.testing.assert_allclose(hls4ml_pred.reshape(keras_prediction.shape), keras_prediction, rtol=1e-2, atol=0.01)
+
+
+@pytest.mark.parametrize('trace_output', [True, False])
+def test_trace_define_altera(test_case_id, trace_output):
+    """HLS4ML_TRACE is only defined for the Altera library build when the project contains trace code."""
+    inputs = Input(shape=(4,))
+    outputs = Dense(2, name='Dense')(inputs)
+    model = tf.keras.Model(inputs=inputs, outputs=outputs)
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Altera')
+    for layer in config['LayerName'].keys():
+        config['LayerName'][layer]['Trace'] = True
+
+    output_dir = test_root_path / test_case_id
+
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=str(output_dir), backend='Altera'
+    )
+    hls_model.config.trace_output = trace_output
+    hls_model.write()
+
+    cmake = (output_dir / 'CMakeLists.txt').read_text()
+    assert ('-DHLS4ML_TRACE' in cmake) == trace_output
