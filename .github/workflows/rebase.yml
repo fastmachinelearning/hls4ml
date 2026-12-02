@@ -4,6 +4,9 @@ on:
   issue_comment:
     types: [created]
 
+permissions:
+  pull-requests: read
+
 jobs:
   rebase:
     name: Rebase
@@ -18,17 +21,29 @@ jobs:
       ) &&
       (startsWith(github.event.comment.body, '/rebase') || startsWith(github.event.comment.body, '/autosquash'))
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
+      # peter-evans/rebase selects pull requests by head owner and branch, which the comment event does not carry
+      - name: Look up the pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          gh pr view "$PR_NUMBER" -R "$GITHUB_REPOSITORY" --json headRepositoryOwner,headRefName,baseRefName \
+            --jq '"head=\(.headRepositoryOwner.login):\(.headRefName)\nbase=\(.baseRefName)"' >> "$GITHUB_OUTPUT"
+
+      - name: Rebase
+        id: rebase
+        # peter-evans/rebase v4.1.1
+        uses: peter-evans/rebase@d6f70ba4beda4faa44e582a974ec3b7b40713951
         with:
           # A PAT rather than GITHUB_TOKEN, so that the push triggers CI and can update branches on forks
           token: ${{ secrets.PAT_HLS4ML_WORKFLOW }}
-          fetch-depth: 0
+          head: ${{ steps.pr.outputs.head }}
+          base: ${{ steps.pr.outputs.base }}
+          rebase-options: ${{ (startsWith(github.event.comment.body, '/autosquash') || startsWith(github.event.comment.body, '/rebase-autosquash')) && '--autosquash' || '' }}
 
-      - name: Automatic Rebase
-        # cirrus-actions/rebase 1.8; the repository is archived, so pin the commit
-        uses: cirrus-actions/rebase@b87d48154a87a85666003575337e27b8cd65f691
-        with:
-          autosquash: ${{ startsWith(github.event.comment.body, '/autosquash') || startsWith(github.event.comment.body, '/rebase-autosquash') }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.PAT_HLS4ML_WORKFLOW }}
+      # The action skips fork branches that do not allow edits by maintainers, and conflicts, without failing
+      - name: Report a pull request that was not rebased
+        if: steps.rebase.outputs.rebased-count != '1'
+        run: |
+          echo "::warning::Pull request #${{ github.event.issue.number }} was not rebased: it is already up to date, has conflicts, or is on a fork that does not allow edits by maintainers."
