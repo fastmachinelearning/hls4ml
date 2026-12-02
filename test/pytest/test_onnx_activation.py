@@ -145,3 +145,18 @@ def test_onnx_softmax_batch_axis_is_rejected(test_case_id, opset):
     model = _make_softmax_onnx(opset, [1, 4, 8], axis=0)
     with pytest.raises(RuntimeError, match='batch dimension'):
         _convert_softmax(model, str(test_root_path / test_case_id), 'io_parallel')
+
+
+@pytest.mark.parametrize('axis', [1, 2])
+def test_onnx_legacy_softmax_channels_last(test_case_id, axis):
+    shape = (1, 2, 3, 4)
+    model = _make_softmax_onnx(11, shape, axis=axis)
+    config = config_from_onnx_model(model, granularity='name', backend='Vivado', default_precision='fixed<24,8>')
+    config['Model'].update(ChannelsLastConversion='full', TransposeOutputs=False)
+    hls_model = convert_from_onnx_model(model, output_dir=str(test_root_path / test_case_id), hls_config=config)
+    hls_model.compile()
+
+    data = np.linspace(-1, 1, num=np.prod(shape), dtype=np.float32).reshape(shape)
+    expected = np.moveaxis(_softmax_reference(data, 11, axis), 1, -1)
+    pred = hls_model.predict(data).reshape(expected.shape)
+    np.testing.assert_allclose(pred, expected, rtol=0, atol=0.01)

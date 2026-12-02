@@ -111,11 +111,16 @@ class ChannelsLastConverter(OptimizerPass):
                 # Move the axis from channels_first to channels_last; 'axis' counts the batch dimension
                 axis = node.get_attr('axis', -1)
                 ax = axis - 1 if axis > 0 else len(outshape) + axis
-                ax = len(outshape) - 1 if ax == 0 else ax - 1
-                shape = outshape[1:] + outshape[:1]
-                node.set_attr('axis', -1 if ax == len(outshape) - 1 else ax + 1)
-                node.set_attr('n_outer', int(np.prod(shape[:ax])))
-                node.set_attr('n_inner', int(np.prod(shape[ax + 1 :])))
+                new_axis = len(outshape) - 1 if ax == 0 else ax - 1
+                if node.get_attr('flatten_softmax_suffix', False):
+                    # If channels are outside the normalized suffix, they become its innermost stride.
+                    node.set_attr('n_outer', int(np.prod(outshape[1:ax])))
+                    node.set_attr('n_inner', outshape[0] if ax > 0 else 1)
+                else:
+                    shape = outshape[1:] + outshape[:1]
+                    node.set_attr('n_outer', int(np.prod(shape[:new_axis])))
+                    node.set_attr('n_inner', int(np.prod(shape[new_axis + 1 :])))
+                node.set_attr('axis', -1 if new_axis == len(outshape) - 1 else new_axis + 1)
 
             # Adjust output shape
             if len(outshape) == 2:

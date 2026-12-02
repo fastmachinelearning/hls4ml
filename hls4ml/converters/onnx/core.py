@@ -97,6 +97,8 @@ def parse_activation_layer(node, input_names, input_shapes, graph, opset=None):
         if layer['class_name'] == 'Softmax':
             layer['activation'] = 'softmax'
             layer['axis'], layer['n_outer'], layer['n_inner'] = _softmax_slicing(node, input_shapes[0], opset)
+            if opset is not None and opset < 13 and layer['axis'] != -1:
+                layer['flatten_softmax_suffix'] = True
 
         elif layer['class_name'] in ['ELU', 'LeakyReLU', 'ThresholdedReLU']:
             layer['activation'] = layer['class_name']
