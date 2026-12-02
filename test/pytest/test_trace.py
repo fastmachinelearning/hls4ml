@@ -64,6 +64,10 @@ def test_trace(test_case_id, backend, io_type, activation):
         np.testing.assert_allclose(hls4ml_trace[key], keras_trace[key], rtol=1e-2, atol=0.01)
     np.testing.assert_allclose(hls4ml_pred, keras_prediction, rtol=1e-2, atol=0.01)
 
+    # The library stays compiled with tracing after trace(), so check that predict() still works without recompiling
+    for _ in range(2):
+        np.testing.assert_array_equal(hls_model.predict(X_input), hls4ml_pred)
+
 
 @pytest.mark.parametrize('backend', ['Altera'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
@@ -96,6 +100,9 @@ def test_trace_conv1d(test_case_id, backend, io_type):
     for key in hls4ml_trace.keys():
         np.testing.assert_allclose(hls4ml_trace[key], keras_trace[key], rtol=1e-2, atol=0.01)
     np.testing.assert_allclose(hls4ml_pred.reshape(keras_prediction.shape), keras_prediction, rtol=1e-2, atol=0.01)
+
+    for _ in range(2):
+        np.testing.assert_array_equal(hls_model.predict(X_input), hls4ml_pred)
 
 
 @pytest.mark.parametrize('trace_output', [True, False])
