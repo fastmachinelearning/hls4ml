@@ -198,17 +198,20 @@ def test_keras_v3_compare_multiple_inputs(test_case_id):
     assert f is not None
 
 
-def _single_layer_model(activation):
+def _single_layer_model(activation, api='functional'):
     """Build a Keras model with a single Dense layer."""
+    if api == 'sequential':
+        return keras.Sequential([keras.Input(shape=(8,)), keras.layers.Dense(4, activation=activation, name='dense')])
     inputs = keras.Input(shape=(8,))
     outputs = keras.layers.Dense(4, activation=activation, name='dense')(inputs)
     return keras.Model(inputs=inputs, outputs=outputs)
 
 
 @pytest.mark.skipif(not __keras_profiling_enabled__, reason='Keras 3.0 or higher is required')
-def test_keras_v3_activations_profiling_single_layer():
+@pytest.mark.parametrize('api', ['functional', 'sequential'])
+def test_keras_v3_activations_profiling_single_layer(api):
     """Test that the activations of a model with a single layer are profiled over all samples."""
-    model = _single_layer_model('relu')
+    model = _single_layer_model('relu', api)
     X_test = np.random.rand(10, 8).astype(np.float32)
 
     data = activations_keras(model, X_test, fmt='longform')
@@ -218,9 +221,10 @@ def test_keras_v3_activations_profiling_single_layer():
 
 @pytest.mark.skipif(not __keras_profiling_enabled__, reason='Keras 3.0 or higher is required')
 @pytest.mark.parametrize('activation', ['relu', None])
-def test_keras_v3_layer_outputs_single_layer(activation):
+@pytest.mark.parametrize('api', ['functional', 'sequential'])
+def test_keras_v3_layer_outputs_single_layer(activation, api):
     """Test that the layer outputs used by compare() cover all samples for a model with a single layer."""
-    model = _single_layer_model(activation)
+    model = _single_layer_model(activation, api)
     X_test = np.random.rand(10, 8).astype(np.float32)
 
     ymodel = get_ymodel_keras(model, X_test)
