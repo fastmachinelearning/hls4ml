@@ -14,13 +14,15 @@ class FuseBatchNormalization(OptimizerPass):
 
     Note:  Consider restricting this to ApplyAlpha.
 
-    Note:  This optimizer may not be safe if weights are updateable. May need to turn off.
+    Note:  This optimizer may not be safe if weights are updateable. May need to turn off. A BatchNormalization with
+    external parameters is not merged, so that its parameters can be loaded at run time.
     """
 
     def match(self, node):
         prev_node = node.get_input_node()
         basic_match = (
             isinstance(node, BatchNormalization)
+            and not node.get_attr('external_parameters')
             and isinstance(prev_node, (Dense, Conv1D, Conv2D))
             and isinstance(prev_node.get_output_variable().type.precision, UnspecifiedPrecisionType)
         )

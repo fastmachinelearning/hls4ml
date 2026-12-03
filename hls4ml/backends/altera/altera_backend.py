@@ -16,6 +16,7 @@ from hls4ml.model.layers import (
     GRU,
     LSTM,
     Activation,
+    BatchNormalization,
     Conv1D,
     Conv2D,
     Dense,
@@ -66,13 +67,14 @@ class AlteraBackend(FPGABackend):
             attrs.append(ConfigurableAttribute('parallelization_factor', default=1, description=descriptions.conv_pf))
             self.attribute_map[layer] = attrs
 
-        attrs = self.attribute_map.get(Dense, [])
-        attrs.append(
-            ConfigurableAttribute(
-                'external_parameters', value_type=Sequence, default=(), description=descriptions.external_parameters
+        for layer in [Dense, Conv1D, Conv2D, GRU, BatchNormalization]:
+            attrs = self.attribute_map.get(layer, [])
+            attrs.append(
+                ConfigurableAttribute(
+                    'external_parameters', value_type=Sequence, default=(), description=descriptions.external_parameters
+                )
             )
-        )
-        self.attribute_map[Dense] = attrs
+            self.attribute_map[layer] = attrs
 
     def _register_flows(self):
         initializers = self._get_layer_initializers()

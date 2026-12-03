@@ -7,11 +7,12 @@
 
 namespace nnet {
 
-template <class data_T, class res_T, typename CONFIG_T>
-void depthwise_conv_2d_cl(const data_T &data, res_T &res, const typename CONFIG_T::weight_t &weights,
-                          const typename CONFIG_T::bias_t &biases) {
+template <class data_T, class res_T, typename CONFIG_T, class weight_T = typename CONFIG_T::weight_t,
+          class bias_T = typename CONFIG_T::bias_t>
+void depthwise_conv_2d_cl(const data_T &data, res_T &res, const typename non_deduced<weight_T>::type &weights,
+                          const typename non_deduced<bias_T>::type &biases) {
 
-    depthwise_conv_2d_resource_cl<data_T, res_T, CONFIG_T>(data, res, weights, biases);
+    depthwise_conv_2d_resource_cl<data_T, res_T, CONFIG_T, weight_T, bias_T>(data, res, weights, biases);
 }
 
 } // namespace nnet

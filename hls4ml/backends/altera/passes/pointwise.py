@@ -6,6 +6,7 @@ from hls4ml.backends.altera.passes.convolution_templates import (
     conv2d_config_template,
     conv_mult_config_template,
 )
+from hls4ml.backends.altera.passes.external_parameters import get_parameter_types, has_external_parameters
 from hls4ml.backends.fpga.fpga_layers import PointwiseConv1D, PointwiseConv2D
 from hls4ml.backends.template import FunctionCallTemplate
 from hls4ml.model.layers import register_layer
@@ -19,8 +20,14 @@ Allows lower latency andresource usage, due to less loop invocations
 pointwise_conv1d_function_template = (
     'nnet::pointwise_conv_1d_{data_format}<{input_t}, {output_t}, {config}>({input}, {output}, {w}, {b});'
 )
+pointwise_conv1d_external_function_template = (
+    'nnet::pointwise_conv_1d_{data_format}<{input_t}, {output_t}, {config}, {param_types}>({input}, {output}, {w}, {b});'
+)
 pointwise_conv2d_function_template = (
     'nnet::pointwise_conv_2d_{data_format}<{input_t}, {output_t}, {config}>({input}, {output}, {w}, {b});'
+)
+pointwise_conv2d_external_function_template = (
+    'nnet::pointwise_conv_2d_{data_format}<{input_t}, {output_t}, {config}, {param_types}>({input}, {output}, {w}, {b});'
 )
 
 pointwise_conv1d_task_sequence_template = (
@@ -48,6 +55,7 @@ class PointwiseConv1DFunctionTemplate(FunctionCallTemplate):
     def __init__(self):
         super().__init__(PointwiseConv1D, include_header=sepconv1d_include_list)
         self.template = pointwise_conv1d_function_template
+        self.external_template = pointwise_conv1d_external_function_template
 
     def format(self, node):
         params = self._default_function_params(node)
@@ -56,6 +64,9 @@ class PointwiseConv1DFunctionTemplate(FunctionCallTemplate):
         params['data_format'] = 'cl'
         params['w'] = node.get_weights('weight').name
         params['b'] = node.get_weights('bias').name
+        if has_external_parameters(node):
+            params['param_types'] = get_parameter_types(node)
+            return self.external_template.format(**params)
 
         return self.template.format(**params)
 
@@ -84,6 +95,7 @@ class PointwiseConv2DFunctionTemplate(FunctionCallTemplate):
     def __init__(self):
         super().__init__(PointwiseConv2D, include_header=sepconv2d_include_list)
         self.template = pointwise_conv2d_function_template
+        self.external_template = pointwise_conv2d_external_function_template
 
     def format(self, node):
         params = self._default_function_params(node)
@@ -92,6 +104,9 @@ class PointwiseConv2DFunctionTemplate(FunctionCallTemplate):
         params['data_format'] = 'cl'
         params['w'] = node.get_weights('weight').name
         params['b'] = node.get_weights('bias').name
+        if has_external_parameters(node):
+            params['param_types'] = get_parameter_types(node)
+            return self.external_template.format(**params)
 
         return self.template.format(**params)
 

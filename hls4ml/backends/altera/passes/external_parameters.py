@@ -1,11 +1,42 @@
-from hls4ml.model.layers import Dense
+from hls4ml.model.layers import GRU, BatchNormalization, Conv1D, Conv2D, Dense
 from hls4ml.model.optimizer import OptimizerPass
 from hls4ml.model.types import FixedPrecisionType, IntegerPrecisionType
 
+# Layers that support external parameters, with the roles of their parameters in the order the kernels take them
+external_parameter_roles = {
+    Dense: ('weight', 'bias'),
+    Conv1D: ('weight', 'bias'),
+    Conv2D: ('weight', 'bias'),
+    GRU: ('weight', 'recurrent_weight', 'bias', 'recurrent_bias'),
+    BatchNormalization: ('scale', 'bias'),
+}
+
+
+def _get_roles(node):
+    return next((roles for cls, roles in external_parameter_roles.items() if isinstance(node, cls)), ())
+
 
 def get_external_parameters(model):
-    """The external parameters of the model, in the order in which they are loaded."""
-    return [w for layer in model.get_layers() for w in layer.get_weights() if w.storage == 'external']
+    """The external parameters of the model, in the order in which they are loaded. Within a layer this is the order
+    in which its kernel takes them, which is also the order in which its task reads them in io_stream."""
+    external = []
+    for layer in model.get_layers():
+        external.extend(w for w in (layer.get_weights(role) for role in _get_roles(layer)) if w.storage == 'external')
+    return external
+
+
+def has_external_parameters(node):
+    return any(w.storage == 'external' for w in node.get_weights())
+
+
+def get_parameter_types(node):
+    """The C++ types of the parameters of the node, in the order its kernel takes them: the external parameter type,
+    or the constant type of the layer config."""
+    types = []
+    for role in _get_roles(node):
+        var = node.get_weights(role)
+        types.append(f'{var.name}_external_t' if var.storage == 'external' else f'config{node.index}::{role}_t')
+    return ', '.join(types)
 
 
 class RegisterExternalParameters(OptimizerPass):
@@ -22,13 +53,19 @@ class RegisterExternalParameters(OptimizerPass):
 
     def transform(self, model, node):
         roles = node.get_attr('external_parameters')
-        if not isinstance(node, Dense):
-            raise Exception(f'External parameters are only supported for Dense layers, not {node.class_name} ({node.name})')
+        if not isinstance(node, tuple(external_parameter_roles)):
+            supported = ', '.join(cls.__name__ for cls in external_parameter_roles)
+            raise Exception(
+                f'External parameters are only supported for {supported} layers, not {node.class_name} ({node.name})'
+            )
         if not isinstance(roles, (list, tuple)) or not all(isinstance(r, str) for r in roles):
             raise Exception(f'ExternalParameters must be a list of parameter names, not {roles!r} ({node.name})')
         unknown = sorted(set(roles) - set(node.weights))
         if unknown:
             raise Exception(f'ExternalParameters names {unknown}, but {node.name} has parameters {sorted(node.weights)}')
+        # The Winograd transformation changes the parameters, and sizes their type, for the values known at conversion
+        if isinstance(node, (Conv1D, Conv2D)) and node.get_attr('implementation', 'im2col') != 'im2col':
+            raise Exception(f'External parameters need the im2col implementation ({node.name})')
         if model.config.get_compression(node):
             raise Exception(f'External parameters cannot be compressed ({node.name})')
         banks = model.config.get_config_value('ParameterBanks', 1)

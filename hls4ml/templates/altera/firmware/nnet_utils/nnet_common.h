@@ -13,6 +13,9 @@ namespace nnet {
 // Common type definitions
 enum io_type { io_parallel = 0, io_stream };
 
+// For parameter types that default to those of CONFIG_T: arguments of this type do not deduce the template parameter
+template <class T> struct non_deduced { typedef T type; };
+
 // Default data types (??) TODO: Deprecate
 typedef ac_fixed<16, 4> weight_t_def;
 typedef ac_fixed<16, 4> bias_t_def;

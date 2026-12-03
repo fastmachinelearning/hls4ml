@@ -125,7 +125,9 @@ class MergeBatchNormAndQuantizedTanh(OptimizerPass):
             and node.get_attr('activation') in ['binary', 'binary_tanh', 'ternary', 'ternary_tanh']
             or node.class_name == 'TernaryTanh'
         )
-        is_match = is_match and isinstance(node.get_input_node(), BatchNormalization)
+        bn_layer = node.get_input_node()
+        # The thresholds are computed from the parameters, so they cannot be loaded at run time
+        is_match = is_match and isinstance(bn_layer, BatchNormalization) and not bn_layer.get_attr('external_parameters')
         return is_match
 
     def transform(self, model, node):
