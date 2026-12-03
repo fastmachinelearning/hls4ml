@@ -14,12 +14,14 @@ if typing.TYPE_CHECKING:
     from keras import KerasTensor
 
 
-def fixed_quantizer_to_hls4ml_t(q: 'FixedPointQuantizerBase', take_max=False, force_unsigned=False):
+def fixed_quantizer_to_hls4ml_t(q: 'FixedPointQuantizerBase', take_max=False, non_negative=False):
     from keras import ops
 
     k, i, f = q.kif
 
-    if force_unsigned:
+    # A non-negative quantity needs no sign bit, unless the quantizer wraps: a signed HGQ quantizer then
+    # wraps values past 2**i into its negative range, and the emitted type has to do the same
+    if non_negative and q.overflow_mode != 'WRAP':
         k = 0.0
 
     k = ops.convert_to_numpy(k)
@@ -100,10 +102,9 @@ class QSoftmaxHandler(QLayerHandler):
         inv_iq = layer.inv_table.iq.quantizer
 
         assert isinstance(exp_oq, FixedPointQuantizerBase), 'Only fixed-point quantizer is supported for exp_table'
-        # Enforce unsigned quantisers on all three types
-        exp_table_t = fixed_quantizer_to_hls4ml_t(exp_oq, force_unsigned=True)
-        inv_table_t = fixed_quantizer_to_hls4ml_t(inv_oq, force_unsigned=True)
-        inv_inp_t = fixed_quantizer_to_hls4ml_t(inv_iq, force_unsigned=True)
+        exp_table_t = fixed_quantizer_to_hls4ml_t(exp_oq, non_negative=True)
+        inv_table_t = fixed_quantizer_to_hls4ml_t(inv_oq, non_negative=True)
+        inv_inp_t = fixed_quantizer_to_hls4ml_t(inv_iq, non_negative=True)
         exp_scale = layer.input_scaler
 
         inv_table_size = 2**inv_inp_t.width
@@ -152,8 +153,7 @@ class QSoftmaxHandler(QLayerHandler):
         )
 
         if layer.stable:
-            # Force unsigned since norm >= 0
-            inp_norm_t = fixed_quantizer_to_hls4ml_t(layer.exp_table.iq.quantizer, force_unsigned=True)
+            inp_norm_t = fixed_quantizer_to_hls4ml_t(layer.exp_table.iq.quantizer, non_negative=True)
             config['inp_norm_t'] = inp_norm_t
             config['_hgq_ref_kif']['inp_norm_t'] = hgq_reference_kif(layer.exp_table.iq.quantizer)
 

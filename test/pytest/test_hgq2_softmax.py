@@ -40,3 +40,26 @@ def test_hgq2_softmax_large_tables(test_case_id, backend):
     model_hls.compile()
     r_hls = model_hls.predict(data).reshape(r_keras.shape)
     np.testing.assert_array_equal(r_hls, r_keras)
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('stable', [True, False])
+def test_hgq2_softmax_signed_wrap(test_case_id, backend, stable):
+    """Without trace_minmax the table input quantizers stay signed, and an overflowing sum or normalized
+    input wraps into their negative range. The emitted types must keep the sign bit to wrap the same way."""
+    keras.utils.set_random_seed(0)
+    inp = keras.layers.Input((8,))
+    out = QSoftmax(stable=stable, enable_iq=True, name='smax')(inp)
+    model = keras.Model(inp, out)
+
+    # On the input quantizer's grid, and wide enough to overflow the default table input quantizers
+    data = np.round(np.random.default_rng(0).uniform(-4, 4, (2000, 8)) * 64) / 64
+    data = np.clip(data, -4, 4 - 1 / 64).astype(np.float32)
+    r_keras = np.asarray(model(data))
+
+    model_hls = convert_from_keras_model(
+        model, output_dir=str(test_path / test_case_id), backend=backend, io_type='io_parallel'
+    )
+    model_hls.compile()
+    r_hls = model_hls.predict(data).reshape(r_keras.shape)
+    np.testing.assert_array_equal(r_hls, r_keras)
