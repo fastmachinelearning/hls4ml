@@ -34,6 +34,7 @@ from hls4ml.model.layers import (
     SeparableConv1D,
     SeparableConv2D,
     SimpleRNN,
+    Softmax,
     TimeDistributed,
 )
 from hls4ml.model.optimizer import get_backend_passes, layer_optimizer
@@ -178,6 +179,11 @@ class VivadoBackend(FPGABackend):
             'vivado:quantize_dense_output',
             'fuse_consecutive_batch_normalization',
             'vivado:xnor_pooling',
+            'insert_zero_padding_before_binary_conv',
+            'binary_zero_padding',
+            'update_quantized_tanh_thresholds',
+            'validate_binary_input',
+            'narrow_po2_exponents',
         ]
         quantization_flow = register_flow('quantization', quantization_passes, requires=[init_flow], backend=self.name)
 
@@ -783,6 +789,10 @@ class VivadoBackend(FPGABackend):
     def init_embed(self, layer):
         if layer.attributes['n_in'] is None:
             raise Exception('Input length of Embedding layer must be specified.')
+
+    @layer_optimizer(Softmax)
+    def init_softmax(self, layer):
+        self.validate_softmax_axis(layer)
 
     def _validate_recurrent_activations(self, layer, attributes):
         """Raise for an activation that recurrent layers do not implement."""
