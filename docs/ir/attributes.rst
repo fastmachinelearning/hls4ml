@@ -693,9 +693,9 @@ Backend-specific attributes
 
   * Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, SymbolicExpression, Altera, Coyote, Libero, XLS
 
-* reloadable_weights: bool (Default: False)
+* external_parameters: Sequence (Default: ())
 
-  * If set to True, the weights are stored in on-chip memory that can be reloaded at run time without reprogramming the FPGA. The number of switchable weight sets is set by the backend option weight_sets. Currently only supported by the Altera backend.
+  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend. Currently only supported by the Altera backend, where they are kept in on-chip memory with the number of banks set by the backend option parameter_banks.
 
   * Available in: Altera
 

@@ -1,6 +1,7 @@
 import copy
 import ctypes
 import subprocess
+from collections.abc import Sequence
 from pathlib import Path
 from warnings import warn
 
@@ -8,7 +9,7 @@ import numpy as np
 import numpy.ctypeslib as npc
 
 from hls4ml.backends import FPGABackend
-from hls4ml.backends.altera.passes.reloadable_weights import get_reloadable_weights
+from hls4ml.backends.altera.passes.external_parameters import get_external_parameters
 from hls4ml.model.attributes import ConfigurableAttribute, TypeAttribute
 from hls4ml.model.flow import register_flow
 from hls4ml.model.layers import (
@@ -68,7 +69,7 @@ class AlteraBackend(FPGABackend):
         attrs = self.attribute_map.get(Dense, [])
         attrs.append(
             ConfigurableAttribute(
-                'reloadable_weights', value_type=bool, default=False, description=descriptions.reloadable_weights
+                'external_parameters', value_type=Sequence, default=(), description=descriptions.external_parameters
             )
         )
         self.attribute_map[Dense] = attrs
@@ -83,7 +84,7 @@ class AlteraBackend(FPGABackend):
         altera_types = [
             'altera:transform_types',
             'altera:register_bram_weights',
-            'altera:register_reloadable_weights',
+            'altera:register_external_parameters',
             'altera:apply_resource_strategy',
             'altera:apply_winograd_kernel_transformation',
         ]
@@ -170,7 +171,7 @@ class AlteraBackend(FPGABackend):
         io_type='io_parallel',
         namespace=None,
         write_tar=False,
-        weight_sets=1,
+        parameter_banks=1,
         **_,
     ):
         """Create initial configuration of the Altera backend.
@@ -184,8 +185,9 @@ class AlteraBackend(FPGABackend):
             namespace (str, optional): Namespace for the kernel and pipe declarations. If None, the project name is
                 used, with the stamp appended if the project name is the default 'myproject'. Defaults to None.
             write_tar (bool, optional): If True, compresses the output directory into a .tar.gz file. Defaults to False.
-            weight_sets (int, optional): Number of switchable sets of memory for layers with reloadable weights. While
-                one set is used for inference, another can be loaded. Defaults to 1.
+            parameter_banks (int, optional): Number of banks of on-chip memory for external parameters. Each bank
+                holds a full set of them, and the bank used for inference is selected at run time. A bank is loaded
+                between inferences, not during one. Defaults to 1.
 
         Returns:
             dict: initial configuration.
@@ -197,8 +199,8 @@ class AlteraBackend(FPGABackend):
         config['ClockPeriod'] = clock_period
         config['HyperoptHandshake'] = hyperopt_handshake
         config['IOType'] = io_type
-        if weight_sets != 1:
-            config['WeightSets'] = weight_sets
+        if parameter_banks != 1:
+            config['ParameterBanks'] = parameter_banks
         config['HLSConfig'] = {}
         config['WriterConfig'] = {
             'Namespace': namespace,
@@ -224,60 +226,60 @@ class AlteraBackend(FPGABackend):
 
         return outdir / f'build/lib{model.config.get_project_name()}-{model.config.get_config_value("Stamp")}.so'
 
-    def load_weights(self, model, source, weight_set=0):
-        """Load new values of the reloadable weights of a compiled model into one of its weight sets.
+    def load_parameters(self, model, source, bank=0):
+        """Load new values of the external parameters of a compiled model into one of its banks.
 
         The values are taken from ``source``, a model with the same architecture converted with the same
-        configuration, so that they have gone through the same transformations as the original weights.
+        configuration, so that they have gone through the same transformations as the original parameters.
 
         Args:
-            model (ModelGraph): The compiled model whose weights are reloaded.
-            source (ModelGraph): The model holding the new weights.
-            weight_set (int, optional): The weight set to load. Defaults to 0.
+            model (ModelGraph): The compiled model whose parameters are loaded.
+            source (ModelGraph): The model holding the new values.
+            bank (int, optional): The bank to load. Defaults to 0.
         """
-        reloadable = get_reloadable_weights(model)
-        if len(reloadable) == 0:
-            raise Exception('The model has no reloadable weights')
-        self._check_weight_set(model, weight_set)
+        external = get_external_parameters(model)
+        if len(external) == 0:
+            raise Exception('The model has no external parameters')
+        self._check_bank(model, bank)
 
         source_weights = {w.name: w for w in source.get_weight_variables()}
         values = []
-        for w in reloadable:
+        for w in external:
             if w.name not in source_weights or source_weights[w.name].data.size != w.data_length:
-                raise Exception(f'The source model has no weight {w.name} with {w.data_length} values')
+                raise Exception(f'The source model has no parameter {w.name} with {w.data_length} values')
             values.append(source_weights[w.name].data.flatten())
         values = np.ascontiguousarray(np.concatenate(values), dtype=np.float64)
 
         if model._top_function_lib is None:
             model.compile()
-        load_func = getattr(model._top_function_lib, model.config.get_project_name() + '_load_weights')
+        load_func = getattr(model._top_function_lib, model.config.get_project_name() + '_load_parameters')
         load_func.argtypes = [ctypes.c_int, npc.ndpointer(ctypes.c_double, flags='C_CONTIGUOUS')]
         load_func.restype = None
-        load_func(weight_set, values)
+        load_func(bank, values)
 
-    def set_weight_set(self, model, weight_set):
-        """Select the weight set used by ``model.predict`` for a compiled model with reloadable weights.
+    def select_bank(self, model, bank):
+        """Select the bank of external parameters used by ``model.predict`` for a compiled model.
 
         Args:
             model (ModelGraph): The compiled model.
-            weight_set (int): The weight set to use.
+            bank (int): The bank to use.
         """
-        self._check_weight_set(model, weight_set)
-        if model.config.get_config_value('WeightSets', 1) == 1:
+        self._check_bank(model, bank)
+        if model.config.get_config_value('ParameterBanks', 1) == 1:
             return
 
         if model._top_function_lib is None:
             model.compile()
-        set_func = getattr(model._top_function_lib, model.config.get_project_name() + '_set_weight_set')
-        set_func.argtypes = [ctypes.c_int]
-        set_func.restype = None
-        set_func(weight_set)
+        select_func = getattr(model._top_function_lib, model.config.get_project_name() + '_select_bank')
+        select_func.argtypes = [ctypes.c_int]
+        select_func.restype = None
+        select_func(bank)
 
     @staticmethod
-    def _check_weight_set(model, weight_set):
-        weight_sets = model.config.get_config_value('WeightSets', 1)
-        if not 0 <= weight_set < weight_sets:
-            raise Exception(f'Weight set {weight_set} is out of range, the model has {weight_sets}')
+    def _check_bank(model, bank):
+        banks = model.config.get_config_value('ParameterBanks', 1)
+        if not 0 <= bank < banks:
+            raise Exception(f'Bank {bank} is out of range, the model has {banks}')
 
     def build(self, model, build_type='fpga_emu', run=False):
         """

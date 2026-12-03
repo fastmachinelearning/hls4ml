@@ -9,7 +9,7 @@ import numpy as np
 import yaml
 
 from hls4ml.backends import get_backend
-from hls4ml.backends.altera.passes.reloadable_weights import get_reloadable_weights
+from hls4ml.backends.altera.passes.external_parameters import get_external_parameters
 from hls4ml.model.layers import Softmax
 from hls4ml.utils.fixed_point_utils import FixedPointEmulator, ceil_log2, uint_to_binary
 from hls4ml.utils.string_utils import convert_to_pascal_case
@@ -73,16 +73,16 @@ class AlteraWriter(Writer):
             h_file.write(f'#define {var.name.upper()}_H_\n')
             h_file.write('\n')
 
-            if var.storage == 'reloadable':
-                # Every set starts out with the weights of the converted model. Like pipes, device_globals are
+            if var.storage == 'external':
+                # Every bank starts out with the parameters of the converted model. Like pipes, device_globals are
                 # registered process-wide by name, so they go in the kernel namespace.
-                h_file.write('#include "nnet_utils/nnet_reloadable.h"\n\n')
+                h_file.write('#include "nnet_utils/nnet_external_parameters.h"\n\n')
                 h_file.write(f'namespace {self._get_namespace(layer.model)} {{\n')
                 values = ', '.join(var)
-                for i in range(layer.model.config.get_config_value('WeightSets', 1)):
+                for i in range(layer.model.config.get_config_value('ParameterBanks', 1)):
                     h_file.write(
-                        f'nnet::reloadable_weight_memory<{var.type.name}::value_type, {var.data_length}> '
-                        f'{var.name}_set{i}{{{values}}};\n'
+                        f'nnet::external_parameter_memory<{var.type.name}::value_type, {var.data_length}> '
+                        f'{var.name}_bank{i}{{{values}}};\n'
                     )
                 h_file.write('}\n')
                 h_file.write('\n#endif\n')
@@ -159,9 +159,9 @@ class AlteraWriter(Writer):
             io_type = model.config.get_config_value('IOType')
             indent = '    '
 
-            reloadable = get_reloadable_weights(model)
-            reloadable_layers = [layer for layer in model.get_layers() if any(w in reloadable for w in layer.get_weights())]
-            weight_sets = model.config.get_config_value('WeightSets', 1)
+            external = get_external_parameters(model)
+            external_layers = [layer for layer in model.get_layers() if any(w in external for w in layer.get_weights())]
+            banks = model.config.get_config_value('ParameterBanks', 1)
 
             for line in f.readlines():
                 if 'mynamespace' in line:
@@ -181,27 +181,29 @@ class AlteraWriter(Writer):
                             for var in vars:
                                 if var not in model_inputs and var not in model_outputs:
                                     newline += var.declare_cpp()
-                        for w in reloadable:
+                        for w in external:
                             pipe = self._get_load_pipe_name(w)
                             newline += f'class {pipe}ID;\n'
-                            newline += f'using {pipe} = sycl::ext::altera::experimental::pipe<{pipe}ID, weight_word_t, 0>;\n'
-                    for w in reloadable:
-                        pipe = self._get_load_pipe_name(w) if io_type == 'io_stream' else 'WeightLoadPipe'
-                        sets = ', '.join(f'{w.name}_set{i}' for i in range(weight_sets))
+                            newline += (
+                                f'using {pipe} = sycl::ext::altera::experimental::pipe<{pipe}ID, parameter_word_t, 0>;\n'
+                            )
+                    for w in external:
+                        pipe = self._get_load_pipe_name(w) if io_type == 'io_stream' else 'ParameterLoadPipe'
+                        bank_names = ', '.join(f'{w.name}_bank{i}' for i in range(banks))
                         newline += (
-                            f'using {w.name}_reloadable_t = nnet::reloadable_weights<{w.type.name}::value_type, '
-                            f'{w.data_length}, {pipe}, {sets}>;\n'
+                            f'using {w.name}_external_t = nnet::external_parameter<{w.type.name}::value_type, '
+                            f'{w.data_length}, {pipe}, {bank_names}>;\n'
                         )
 
                 # Read in inputs
                 elif '// hls-fpga-machine-learning read in' in line:
                     newline = line
-                    set_arg = 'weight_set' if weight_sets > 1 else '0'
-                    for w in reloadable:
-                        newline += indent + f'const {w.name}_reloadable_t {w.name}{{{set_arg}}};\n'
-                    if reloadable and io_type == 'io_parallel':
-                        newline += indent + 'if (mode == nnet::mode_load_weights) {\n'
-                        for w in reloadable:
+                    bank_arg = 'bank' if banks > 1 else '0'
+                    for w in external:
+                        newline += indent + f'const {w.name}_external_t {w.name}{{{bank_arg}}};\n'
+                    if external and io_type == 'io_parallel':
+                        newline += indent + 'if (mode == nnet::mode_load_parameters) {\n'
+                        for w in external:
                             newline += indent * 2 + f'{w.name}.load();\n'
                         newline += indent * 2 + 'return;\n'
                         newline += indent + '}\n'
@@ -226,14 +228,14 @@ class AlteraWriter(Writer):
                             ts = layer.get_attr('task_sequence_cpp')
                             if ts:
                                 newline += '    ' + ts + '\n'
-                        if reloadable:
-                            newline += indent + 'if (mode == nnet::mode_load_weights) {\n'
-                            for layer in reloadable_layers:
+                        if external:
+                            newline += indent + 'if (mode == nnet::mode_load_parameters) {\n'
+                            for layer in external_layers:
                                 newline += indent * 2 + layer.get_attr('stream_function_cpp') + '\n'
-                            for w in reloadable:
+                            for w in external:
                                 newline += (
                                     indent * 2
-                                    + f'nnet::forward_weights<WeightLoadPipe, {self._get_load_pipe_name(w)}, '
+                                    + f'nnet::forward_parameters<ParameterLoadPipe, {self._get_load_pipe_name(w)}, '
                                     + f'{w.data_length}>();\n'
                                 )
                             newline += indent * 2 + 'return;\n'
@@ -297,8 +299,8 @@ class AlteraWriter(Writer):
             model_inputs = model.get_input_variables()
             model_outputs = model.get_output_variables()
             # model_brams = [var for var in model.get_weight_variables() if var.storage.lower() == 'bram']
-            reloadable = get_reloadable_weights(model)
-            weight_sets = model.config.get_config_value('WeightSets', 1)
+            external = get_external_parameters(model)
+            banks = model.config.get_config_value('ParameterBanks', 1)
 
             # io_parallel and io_stream instantiate the top-level function differently (io_stream not yet supported)
             # io_type = model.config.get_config_value('IOType')
@@ -329,23 +331,23 @@ class AlteraWriter(Writer):
                     newline = line
                     for out in model_outputs:
                         newline += out.declare_cpp(pipe_min_size=self._get_interface_pipe_size(out))
-                    if reloadable:
-                        # One weight per word, in the low bits
-                        word_width = max(w.type.precision.width for w in reloadable)
+                    if external:
+                        # One value per word, in the low bits
+                        word_width = max(w.type.precision.width for w in external)
                         newline += '\n'
-                        newline += f'using weight_word_t = ac_int<{word_width}, false>;\n'
-                        newline += 'class WeightLoadPipeID;\n'
+                        newline += f'using parameter_word_t = ac_int<{word_width}, false>;\n'
+                        newline += 'class ParameterLoadPipeID;\n'
                         newline += (
-                            'using WeightLoadPipe = sycl::ext::altera::experimental::pipe<WeightLoadPipeID, '
-                            'weight_word_t, 0, PipeProps>;\n'
+                            'using ParameterLoadPipe = sycl::ext::altera::experimental::pipe<ParameterLoadPipeID, '
+                            'parameter_word_t, 0, PipeProps>;\n'
                         )
 
                 elif '// hls-fpga-machine-learning insert kernel arguments' in line:
                     newline = ''
-                    if reloadable:
+                    if external:
                         newline += '    int mode;\n'
-                        if weight_sets > 1:
-                            newline += '    int weight_set;\n'
+                        if banks > 1:
+                            newline += '    int bank;\n'
 
                 # Simply copy line, if no inserts are required
                 else:
@@ -530,8 +532,8 @@ class AlteraWriter(Writer):
         model_outputs = model.get_output_variables()
         model_brams = [var for var in model.get_weight_variables() if var.storage.lower() == 'bram']
         # model brambs aren't actually supported yet
-        reloadable = get_reloadable_weights(model)
-        weight_sets = model.config.get_config_value('WeightSets', 1)
+        external = get_external_parameters(model)
+        banks = model.config.get_config_value('ParameterBanks', 1)
         kernel_cls = convert_to_pascal_case(project_name)
 
         # io_type = model.config.get_config_value('IOType')
@@ -556,14 +558,14 @@ class AlteraWriter(Writer):
                     newline = line
                     for bram in model_brams:
                         newline += f'#include "firmware/weights/{bram.name}.h"\n'
-                    if reloadable:
-                        newline += '#include "firmware/nnet_utils/nnet_reloadable.h"\n'
+                    if external:
+                        newline += '#include "firmware/nnet_utils/nnet_external_parameters.h"\n'
 
-                # Loading and inference share one queue, so that both use the same device_global weight memories
-                elif '// hls-fpga-machine-learning insert reloadable weights' in line:
+                # Loading and inference share one queue, so that both use the same device_global parameter memories
+                elif '// hls-fpga-machine-learning insert external parameters' in line:
                     newline = ''
-                    if reloadable:
-                        newline += f'static int {project_name}_weight_set = 0;\n\n'
+                    if external:
+                        newline += f'static int {project_name}_bank = 0;\n\n'
                         newline += f'static sycl::queue &{project_name}_queue() {{\n'
                         newline += indent + 'static sycl::queue q(sycl::ext::altera::fpga_emulator_selector_v, '
                         newline += 'fpga_tools::exception_handler,\n'
@@ -571,29 +573,28 @@ class AlteraWriter(Writer):
                         newline += indent + 'return q;\n'
                         newline += '}\n\n'
                         newline += f'class {kernel_cls}ClassLoad_{stamp};\n\n'
-                        newline += f'void {project_name}_load_weights(int weight_set, double *values) {{\n'
+                        newline += f'void {project_name}_load_parameters(int bank, double *values) {{\n'
                         newline += indent + f'sycl::queue &q = {project_name}_queue();\n'
-                        set_arg = ', weight_set' if weight_sets > 1 else ''
+                        bank_arg = ', bank' if banks > 1 else ''
                         newline += (
                             indent
                             + f'q.single_task<{kernel_cls}ClassLoad_{stamp}>'
-                            + f'({kernel_cls}{{nnet::mode_load_weights{set_arg}}});\n'
+                            + f'({kernel_cls}{{nnet::mode_load_parameters{bank_arg}}});\n'
                         )
                         offset = 0
-                        for w in reloadable:
+                        for w in external:
                             newline += (
                                 indent
-                                + f'nnet::write_weights<{w.type.name}::value_type, {w.data_length}, WeightLoadPipe>'
+                                + f'nnet::write_parameters<{w.type.name}::value_type, {w.data_length}, ParameterLoadPipe>'
                                 + f'(q, values + {offset});\n'
                             )
                             offset += w.data_length
                         newline += indent + 'q.wait();\n'
                         newline += '}\n\n'
-                        if weight_sets > 1:
-                            newline += f'void {project_name}_set_weight_set(int weight_set) {{ '
-                            newline += f'{project_name}_weight_set = weight_set; }}\n\n'
+                        if banks > 1:
+                            newline += f'void {project_name}_select_bank(int bank) {{ {project_name}_bank = bank; }}\n\n'
 
-                elif reloadable and 'static sycl::queue q(' in line:
+                elif external and 'static sycl::queue q(' in line:
                     newline = indent + f'sycl::queue &q = {project_name}_queue();\n'
 
                 elif '// hls-fpga-machine-learning insert class def' in line:
@@ -613,9 +614,9 @@ class AlteraWriter(Writer):
                     dtype = line.split('#', 1)[1].strip()
                     newline = ''
 
-                    if reloadable:
-                        set_arg = f', {project_name}_weight_set' if weight_sets > 1 else ''
-                        kernel_args = f'nnet::mode_infer{set_arg}'
+                    if external:
+                        bank_arg = f', {project_name}_bank' if banks > 1 else ''
+                        kernel_args = f'nnet::mode_infer{bank_arg}'
                     else:
                         kernel_args = ''
                     newline += (
@@ -663,7 +664,7 @@ class AlteraWriter(Writer):
         device = model.config.get_config_value('Part')
         period = model.config.get_config_value('ClockPeriod')
         hyper = model.config.get_config_value('HyperoptHandshake')
-        reloadable = get_reloadable_weights(model)
+        external = get_external_parameters(model)
         with (
             open(os.path.join(filedir, '../templates/altera/CMakeLists.txt')) as f,
             open(f'{model.config.get_output_dir()}/CMakeLists.txt', 'w') as fout,
@@ -680,10 +681,10 @@ class AlteraWriter(Writer):
                     if not hyper:
                         line += 'set(USER_FPGA_FLAGS -Xsoptimize=latency; ${USER_FPGA_FLAGS})\n'
 
-                # Initializing the reloadable weight memories needs C++20, and the nesting depth must exceed the
+                # Initializing the external parameter memories needs C++20, and the nesting depth must exceed the
                 # number of initial values
-                if 'set(USER_FLAGS' in line and reloadable:
-                    depth = max(256, max(w.data_length for w in reloadable) + 1)
+                if 'set(USER_FLAGS' in line and external:
+                    depth = max(256, max(w.data_length for w in external) + 1)
                     line += f'set(USER_FLAGS -std=c++20 -fbracket-depth={depth} ${{USER_FLAGS}})\n'
 
                 fout.write(line)
