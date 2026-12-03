@@ -249,7 +249,8 @@ class AlteraBackend(FPGABackend):
         for w in external:
             if w.name not in source_weights or source_weights[w.name].data.size != w.data_length:
                 raise Exception(f'The source model has no parameter {w.name} with {w.data_length} values')
-            values.append(source_weights[w.name].data.flatten())
+            # The values as formatted for the weight headers, so that loading gives the parameters of a conversion
+            values.append(np.fromiter(source_weights[w.name], dtype=np.float64))
         values = np.ascontiguousarray(np.concatenate(values), dtype=np.float64)
 
         if model._top_function_lib is None:

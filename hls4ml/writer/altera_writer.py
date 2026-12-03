@@ -332,8 +332,8 @@ class AlteraWriter(Writer):
                     for out in model_outputs:
                         newline += out.declare_cpp(pipe_min_size=self._get_interface_pipe_size(out))
                     if external:
-                        # One value per word, in the low bits
-                        word_width = max(w.type.precision.width for w in external)
+                        # One value per word, in the low bits. One-bit fixed-point types are emitted with two bits.
+                        word_width = max(2, max(w.type.precision.width for w in external))
                         newline += '\n'
                         newline += f'using parameter_word_t = ac_int<{word_width}, false>;\n'
                         newline += 'class ParameterLoadPipeID;\n'

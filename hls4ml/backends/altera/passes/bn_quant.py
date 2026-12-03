@@ -172,6 +172,10 @@ class QuantizeDenseOutput(OptimizerPass):
         )
         if not (is_dense and is_input_bnqt and is_binary_ternary):
             return False
+        # The bias is set to zero and moved into the thresholds of the layers that follow, so an external one would not
+        # take effect
+        if 'bias' in (node.get_attr('external_parameters') or ()):
+            return False
         # The bias of the layer moves to the batch normalizations that follow it, so a layer with a bias may only feed those,
         # and its output may not be an output of the model
         has_bias = np.any(node.get_weights('bias').data != 0)

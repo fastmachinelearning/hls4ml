@@ -208,6 +208,30 @@ def test_constant_parameters_unchanged(test_case_id, name, io_type):
     assert '-std=c++20' not in (output_dir / 'CMakeLists.txt').read_text()
 
 
+@pytest.mark.parametrize('precision', ['fixed<4,2>', 'fixed<1,1>'])
+def test_reload_own_parameters(test_case_id, precision):
+    """Loading the parameters of the converted model itself must not change its predictions, also at a precision where
+    the values written to the weight headers differ from the unrounded values, or where the C++ type is wider than the
+    precision (one-bit fixed-point types are emitted with two bits)."""
+    model = make_dense(1)
+    config = hls4ml.utils.config_from_keras_model(
+        model, granularity='name', default_precision='fixed<16,6>', backend='Altera'
+    )
+    for layer in ['dense1', 'dense2']:
+        config['LayerName'][layer]['ExternalParameters'] = ['weight', 'bias']
+        config['LayerName'][layer]['Precision']['weight'] = precision
+        config['LayerName'][layer]['Precision']['bias'] = precision
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend='Altera'
+    )
+    hls_model.compile()
+    X = np.random.default_rng(0).uniform(-2, 2, (20, 16))
+    y = hls_model.predict(X)
+
+    hls4ml.backends.get_backend('Altera').load_parameters(hls_model, hls_model)
+    np.testing.assert_array_equal(hls_model.predict(X), y)
+
+
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_external_batchnorm_that_does_nothing(test_case_id, io_type):
     """A batch normalization that does nothing is removed, unless its parameters are external."""
@@ -232,6 +256,76 @@ def test_external_batchnorm_not_fused(test_case_id):
         model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend='Altera'
     )
     assert 'bn' in hls_model.graph
+
+
+class TernaryDense(Dense):
+    """A Dense layer with ternary weights and bias, which hls4ml recognizes by its class name and quantizes itself."""
+
+    def call(self, inputs):
+        def ternary(x):
+            return tf.where(x > 0.5, 1.0, tf.where(x <= -0.5, -1.0, 0.0))
+
+        return tf.matmul(inputs, ternary(self.kernel)) + ternary(self.bias)
+
+
+def make_ternary(seed):
+    """A ternary Dense layer between batch normalizations with binary activations, into which hls4ml can move its bias.
+    The seed sets the parameters of the Dense layer; those of the batch normalizations are always the same."""
+    from qkeras import QActivation, binary
+
+    model = tf.keras.models.Sequential()
+    model.add(Input((16,)))
+    model.add(BatchNormalization(name='bn1'))
+    model.add(QActivation(binary(), name='act1'))
+    model.add(TernaryDense(8, name='dense'))
+    model.add(BatchNormalization(name='bn2'))
+    model.add(QActivation(binary(), name='act2'))
+    rng_bn = np.random.default_rng(0)
+    for layer in model.layers:
+        if isinstance(layer, BatchNormalization):
+            n = layer.get_weights()[0].shape[0]
+            layer.set_weights(
+                [
+                    rng_bn.uniform(0.5, 1.5, n),
+                    rng_bn.uniform(-1, 1, n),
+                    rng_bn.uniform(-1, 1, n),
+                    rng_bn.uniform(0.5, 1.5, n),
+                ]
+            )
+    rng = np.random.default_rng(seed)
+    dense = model.get_layer('dense')
+    dense.set_weights([rng.uniform(-1, 1, w.shape) for w in dense.get_weights()])
+    return model
+
+
+def test_external_bias_of_ternary_dense(test_case_id):
+    """The bias of a ternary Dense layer between batch normalizations with binary activations is otherwise moved into the
+    thresholds of the next one, where it could not be loaded."""
+    pytest.importorskip('qkeras')
+    output_dir = test_root_path / test_case_id
+    model_a = make_ternary(1)
+    model_b = make_ternary(2)
+    hls_models = []
+    for name, model in [('a', model_a), ('b', model_b)]:
+        config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Altera')
+        config['LayerName']['dense']['ExternalParameters'] = ['weight', 'bias']
+        hls_models.append(
+            hls4ml.converters.convert_from_keras_model(
+                model, hls_config=config, output_dir=str(output_dir / name), backend='Altera'
+            )
+        )
+    hls_a, hls_b = hls_models
+    hls_a.compile()
+
+    # Inputs on a grid of 1/16, which the default precision holds exactly; the binary output stores -1 as 0
+    X = np.round(np.random.default_rng(0).uniform(-1, 1, (100, 16)) * 16) / 16
+    y_a = model_a.predict(X)
+    y_b = model_b.predict(X)
+    assert not np.array_equal(y_a, y_b)
+    np.testing.assert_array_equal(2 * hls_a.predict(X).reshape(y_a.shape) - 1, y_a)
+
+    hls4ml.backends.get_backend('Altera').load_parameters(hls_a, hls_b)
+    np.testing.assert_array_equal(2 * hls_a.predict(X).reshape(y_b.shape) - 1, y_b)
 
 
 def test_external_unsupported_layer(test_case_id):
