@@ -41,6 +41,7 @@ KERAS3_LIST = {
     'test_hgq2_1bit',
     'test_hgq2_mha',
     'test_hgq2_softmax',
+    'test_hgq2_unary_lut',
     'test_da_custom_layer',
     'test_einsum_dense',
     'test_qeinsum',
