@@ -25,6 +25,7 @@ from keras.layers import (
 from keras.models import Model, Sequential
 from keras.utils import to_categorical
 from qkeras import QGRU, QLSTM, QSimpleRNN
+from qkeras.pruning import MagnitudePruner, PolynomialDecay, UpdatePruningStep, strip_pruning
 from qkeras.qconv2d_batchnorm import QConv2DBatchnorm
 from qkeras.qconvolutional import (
     QConv1D,
@@ -36,12 +37,6 @@ from qkeras.qconvolutional import (
     QSeparableConv2D,
 )
 from qkeras.qlayers import QActivation, QDense
-from qkeras.pruning import (
-    MagnitudePruner,
-    PolynomialDecay,
-    UpdatePruningStep,
-    strip_pruning
-)
 from qkeras.qnormalization import QBatchNormalization
 from qkeras.quantizers import (
     binary,
@@ -1480,9 +1475,7 @@ def test_qkeras_pruning(test_case_id, backend, io_type):
     rng = np.random.default_rng(42)
 
     X_train = rng.uniform(-1, 1, (672, 16)).astype(np.float32)
-    y_train = keras.utils.to_categorical(
-        rng.integers(0, 5, size=672), num_classes=5
-    )
+    y_train = keras.utils.to_categorical(rng.integers(0, 5, size=672), num_classes=5)
 
     X_test = rng.uniform(-1, 1, (100, 16)).astype(np.float32)
 
@@ -1501,23 +1494,23 @@ def test_qkeras_pruning(test_case_id, backend, io_type):
 
     x = QDense(
         64,
-        kernel_quantizer="quantized_bits(6,0,1)",
-        bias_quantizer="quantized_bits(6,0,1)",
+        kernel_quantizer='quantized_bits(6,0,1)',
+        bias_quantizer='quantized_bits(6,0,1)',
         kernel_pruner=make_pruner(),
     )(inputs)
 
-    x = QActivation("quantized_relu(6)")(x)
+    x = QActivation('quantized_relu(6)')(x)
 
     outputs = QDense(
         5,
-        kernel_quantizer="quantized_bits(6,0,1)",
+        kernel_quantizer='quantized_bits(6,0,1)',
         kernel_pruner=make_pruner(),
     )(x)
 
     model = keras.Model(inputs, outputs)
 
     model.compile(
-        optimizer="adam",
+        optimizer='adam',
         loss=keras.losses.CategoricalCrossentropy(from_logits=True),
     )
 
@@ -1534,9 +1527,7 @@ def test_qkeras_pruning(test_case_id, backend, io_type):
     model = strip_pruning(model)
 
     # Check that pruning actually produced sparse kernels.
-    pruned_layers = [
-        layer for layer in model.layers if isinstance(layer, QDense)
-    ]
+    pruned_layers = [layer for layer in model.layers if isinstance(layer, QDense)]
 
     assert len(pruned_layers) == 2
 
@@ -1544,15 +1535,10 @@ def test_qkeras_pruning(test_case_id, backend, io_type):
         kernel = layer.get_weights()[0]
         sparsity = np.mean(kernel == 0)
 
-        assert sparsity >= 0.70, (
-            f"Expected approximately 75% sparsity in {layer.name}, "
-            f"got {sparsity:.2%}"
-        )
+        assert sparsity >= 0.70, f'Expected approximately 75% sparsity in {layer.name}, got {sparsity:.2%}'
 
     # Convert the stripped QKeras model to hls4ml.
-    config = hls4ml.utils.config_from_keras_model(
-        model, granularity='name', backend=backend
-    )
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend=backend)
 
     output_dir = str(test_root_path / test_case_id)
 
