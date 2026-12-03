@@ -186,8 +186,8 @@ class AlteraBackend(FPGABackend):
                 used, with the stamp appended if the project name is the default 'myproject'. Defaults to None.
             write_tar (bool, optional): If True, compresses the output directory into a .tar.gz file. Defaults to False.
             parameter_banks (int, optional): Number of banks of on-chip memory for external parameters. Each bank
-                holds a full set of them, and the bank used for inference is selected at run time. A bank is loaded
-                between inferences, not during one. Defaults to 1.
+                holds a full set of them, so the model can switch between stored sets at once by selecting a bank.
+                Loading a bank is a separate kernel call, handled in order with the inference calls. Defaults to 1.
 
         Returns:
             dict: initial configuration.
