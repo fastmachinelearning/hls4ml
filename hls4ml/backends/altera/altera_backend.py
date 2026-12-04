@@ -1,17 +1,22 @@
 import copy
+import ctypes
 import subprocess
+from collections.abc import Sequence
 from pathlib import Path
 from warnings import warn
 
 import numpy as np
+import numpy.ctypeslib as npc
 
 from hls4ml.backends import FPGABackend
+from hls4ml.backends.altera.passes.external_parameters import get_external_parameters
 from hls4ml.model.attributes import ConfigurableAttribute, TypeAttribute
 from hls4ml.model.flow import register_flow
 from hls4ml.model.layers import (
     GRU,
     LSTM,
     Activation,
+    BatchNormalization,
     Conv1D,
     Conv2D,
     Dense,
@@ -62,6 +67,15 @@ class AlteraBackend(FPGABackend):
             attrs.append(ConfigurableAttribute('parallelization_factor', default=1, description=descriptions.conv_pf))
             self.attribute_map[layer] = attrs
 
+        for layer in [Dense, Conv1D, Conv2D, GRU, BatchNormalization]:
+            attrs = self.attribute_map.get(layer, [])
+            attrs.append(
+                ConfigurableAttribute(
+                    'external_parameters', value_type=Sequence, default=(), description=descriptions.external_parameters
+                )
+            )
+            self.attribute_map[layer] = attrs
+
     def _register_flows(self):
         initializers = self._get_layer_initializers()
         init_flow = register_flow('init_layers', initializers, requires=['optimize'], backend=self.name)
@@ -72,6 +86,7 @@ class AlteraBackend(FPGABackend):
         altera_types = [
             'altera:transform_types',
             'altera:register_bram_weights',
+            'altera:register_external_parameters',
             'altera:apply_resource_strategy',
             'altera:apply_winograd_kernel_transformation',
         ]
@@ -158,6 +173,7 @@ class AlteraBackend(FPGABackend):
         io_type='io_parallel',
         namespace=None,
         write_tar=False,
+        parameter_banks=1,
         **_,
     ):
         """Create initial configuration of the Altera backend.
@@ -171,6 +187,9 @@ class AlteraBackend(FPGABackend):
             namespace (str, optional): Namespace for the kernel and pipe declarations. If None, the project name is
                 used, with the stamp appended if the project name is the default 'myproject'. Defaults to None.
             write_tar (bool, optional): If True, compresses the output directory into a .tar.gz file. Defaults to False.
+            parameter_banks (int, optional): Number of banks of on-chip memory for external parameters. Each bank
+                holds a full set of them, so the model can switch between stored sets at once by selecting a bank.
+                Loading a bank is a separate kernel call, handled in order with the inference calls. Defaults to 1.
 
         Returns:
             dict: initial configuration.
@@ -182,6 +201,8 @@ class AlteraBackend(FPGABackend):
         config['ClockPeriod'] = clock_period
         config['HyperoptHandshake'] = hyperopt_handshake
         config['IOType'] = io_type
+        if parameter_banks != 1:
+            config['ParameterBanks'] = parameter_banks
         config['HLSConfig'] = {}
         config['WriterConfig'] = {
             'Namespace': namespace,
@@ -206,6 +227,62 @@ class AlteraBackend(FPGABackend):
         self.build(model, build_type='lib', run=False)
 
         return outdir / f'build/lib{model.config.get_project_name()}-{model.config.get_config_value("Stamp")}.so'
+
+    def load_parameters(self, model, source, bank=0):
+        """Load new values of the external parameters of a compiled model into one of its banks.
+
+        The values are taken from ``source``, a model with the same architecture converted with the same
+        configuration, so that they have gone through the same transformations as the original parameters.
+
+        Args:
+            model (ModelGraph): The compiled model whose parameters are loaded.
+            source (ModelGraph): The model holding the new values.
+            bank (int, optional): The bank to load. Defaults to 0.
+        """
+        external = get_external_parameters(model)
+        if len(external) == 0:
+            raise Exception('The model has no external parameters')
+        self._check_bank(model, bank)
+
+        source_weights = {w.name: w for w in source.get_weight_variables()}
+        values = []
+        for w in external:
+            if w.name not in source_weights or source_weights[w.name].data.size != w.data_length:
+                raise Exception(f'The source model has no parameter {w.name} with {w.data_length} values')
+            # The values as formatted for the weight headers, so that loading gives the parameters of a conversion
+            values.append(np.fromiter(source_weights[w.name], dtype=np.float64))
+        values = np.ascontiguousarray(np.concatenate(values), dtype=np.float64)
+
+        if model._top_function_lib is None:
+            model.compile()
+        load_func = getattr(model._top_function_lib, model.config.get_project_name() + '_load_parameters')
+        load_func.argtypes = [ctypes.c_int, npc.ndpointer(ctypes.c_double, flags='C_CONTIGUOUS')]
+        load_func.restype = None
+        load_func(bank, values)
+
+    def select_bank(self, model, bank):
+        """Select the bank of external parameters used by ``model.predict`` for a compiled model.
+
+        Args:
+            model (ModelGraph): The compiled model.
+            bank (int): The bank to use.
+        """
+        self._check_bank(model, bank)
+        if model.config.get_config_value('ParameterBanks', 1) == 1:
+            return
+
+        if model._top_function_lib is None:
+            model.compile()
+        select_func = getattr(model._top_function_lib, model.config.get_project_name() + '_select_bank')
+        select_func.argtypes = [ctypes.c_int]
+        select_func.restype = None
+        select_func(bank)
+
+    @staticmethod
+    def _check_bank(model, bank):
+        banks = model.config.get_config_value('ParameterBanks', 1)
+        if not 0 <= bank < banks:
+            raise Exception(f'Bank {bank} is out of range, the model has {banks}')
 
     def build(self, model, build_type='fpga_emu', run=False):
         """

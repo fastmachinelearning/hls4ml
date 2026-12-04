@@ -7,9 +7,10 @@
 
 namespace nnet {
 
-template <class data_T, class res_T, typename CONFIG_T>
-void depthwise_conv_1d_resource_cl(const data_T &data, res_T &res, const typename CONFIG_T::weight_t &weights,
-                                   const typename CONFIG_T::bias_t &biases) {
+template <class data_T, class res_T, typename CONFIG_T, class weight_T = typename CONFIG_T::weight_t,
+          class bias_T = typename CONFIG_T::bias_t>
+void depthwise_conv_1d_resource_cl(const data_T &data, res_T &res, const typename non_deduced<weight_T>::type &weights,
+                                   const typename non_deduced<bias_T>::type &biases) {
 
     int depth_multiplier = CONFIG_T::n_filt / CONFIG_T::n_chan;
     [[intel::fpga_register]] int res_idx = 0;

@@ -82,13 +82,14 @@ UpdateBuffer:
  * the line buffer (3) Matrix multiplication - performs dense matrix multiplication between the current input window and
  * kernel weights (4) Counter housekeeping - keeps track of current pixel and stride
  */
-template <class data_T, class data_window_T, class res_pipe, typename CONFIG_T>
+template <class data_T, class data_window_T, class res_pipe, typename CONFIG_T, class weight_T = typename CONFIG_T::weight_t,
+          class bias_T = typename CONFIG_T::bias_t>
 void compute_output_buffer_1d(
     const data_T &in_elem,
     nnet::shift_reg<typename data_T::value_type, CONFIG_T::pad_left + CONFIG_T::in_width + CONFIG_T::pad_right>
         line_buffer[CONFIG_T::n_chan],
-    data_window_T &kernel_window, const typename CONFIG_T::weight_t &weights, const typename CONFIG_T::bias_t &biases,
-    int &pX, int &sX) {
+    data_window_T &kernel_window, const typename non_deduced<weight_T>::type &weights,
+    const typename non_deduced<bias_T>::type &biases, int &pX, int &sX) {
 
     using res_T = typename ExtractPipeType<res_pipe>::value_type;
 
@@ -106,7 +107,8 @@ void compute_output_buffer_1d(
     if ((sX - lShiftX) == 0 && pX > (lShiftX - 1)) {
         // Step 3 - Dense matrix multiplication
         [[intel::fpga_register]] res_T res_out;
-        dense_resource<data_window_T, res_T, typename CONFIG_T::mult_config>(kernel_window, res_out, weights, biases);
+        dense_resource<data_window_T, res_T, typename CONFIG_T::mult_config, weight_T, bias_T>(kernel_window, res_out,
+                                                                                               weights, biases);
 
         // Write result to output stream
         [[intel::fpga_register]] res_T res_pack;
@@ -129,8 +131,9 @@ void compute_output_buffer_1d(
     }
 }
 
-template <class data_pipe, class res_pipe, typename CONFIG_T>
-void conv_1d_cl_stream(typename CONFIG_T::weight_t weights, typename CONFIG_T::bias_t biases) {
+template <class data_pipe, class res_pipe, typename CONFIG_T, class weight_T = typename CONFIG_T::weight_t,
+          class bias_T = typename CONFIG_T::bias_t>
+void conv_1d_cl_stream(weight_T weights, bias_T biases) {
 
     using data_arr_T = typename ExtractPipeType<data_pipe>::value_type;
     using data_element_T = typename data_arr_T::value_type;
@@ -153,22 +156,22 @@ void conv_1d_cl_stream(typename CONFIG_T::weight_t weights, typename CONFIG_T::b
 // Input image left-side padding
 PaddingLeftWidth:
     for (int col = 0; col < CONFIG_T::pad_left; col++) {
-        compute_output_buffer_1d<data_arr_T, data_window_T, res_pipe, CONFIG_T>(padds, line_buffer, kernel_window, weights,
-                                                                                biases, pX, sX);
+        compute_output_buffer_1d<data_arr_T, data_window_T, res_pipe, CONFIG_T, weight_T, bias_T>(
+            padds, line_buffer, kernel_window, weights, biases, pX, sX);
     }
 
 // Read input image
 ReadInputWidth:
     for (int col = 0; col < CONFIG_T::in_width; col++) {
-        compute_output_buffer_1d<data_arr_T, data_window_T, res_pipe, CONFIG_T>(data_pipe::read(), line_buffer,
-                                                                                kernel_window, weights, biases, pX, sX);
+        compute_output_buffer_1d<data_arr_T, data_window_T, res_pipe, CONFIG_T, weight_T, bias_T>(
+            data_pipe::read(), line_buffer, kernel_window, weights, biases, pX, sX);
     }
 
 // Input image right-side padding
 PaddingRightWidth:
     for (int col = 0; col < CONFIG_T::pad_right; col++) {
-        compute_output_buffer_1d<data_arr_T, data_window_T, res_pipe, CONFIG_T>(padds, line_buffer, kernel_window, weights,
-                                                                                biases, pX, sX);
+        compute_output_buffer_1d<data_arr_T, data_window_T, res_pipe, CONFIG_T, weight_T, bias_T>(
+            padds, line_buffer, kernel_window, weights, biases, pX, sX);
     }
 }
 

@@ -11,8 +11,9 @@ namespace nnet {
 // ****************************************************
 //       Streaming Batch Normalization
 // ****************************************************
-template <class data_pipe, class res_pipe, typename CONFIG_T>
-void normalize_stream(typename CONFIG_T::scale_t scale, typename CONFIG_T::bias_t bias) {
+template <class data_pipe, class res_pipe, typename CONFIG_T, class scale_T = typename CONFIG_T::scale_t,
+          class bias_T = typename CONFIG_T::bias_t>
+void normalize_stream(scale_T scale, bias_T bias) {
 
     constexpr unsigned multiplier_limit = DIV_ROUNDUP(CONFIG_T::n_in, CONFIG_T::reuse_factor);
     constexpr unsigned pipeline = CONFIG_T::n_in / multiplier_limit;
