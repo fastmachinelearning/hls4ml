@@ -11,7 +11,9 @@ from hgq.layers import QDense
 from hgq.quantizer import Quantizer
 from hgq.utils import trace_minmax
 
+from hls4ml.backends.fpga.passes.hgq_proxy_model import generate_mask_fn
 from hls4ml.converters import convert_from_keras_model
+from hls4ml.converters.keras_v3.hgq2._base import extract_fixed_quantizer_config
 
 test_path = Path(__file__).parent
 
@@ -50,3 +52,23 @@ def test_hgq2_1bit_activation(test_case_id, signed, overflow_mode, heterogeneous
     model_hls.compile()
     r_hls = model_hls.predict(data).reshape(r_keras.shape)
     np.testing.assert_array_equal(r_hls, r_keras)
+
+
+def test_hgq2_dead_channels_stay_zero():
+    """A channel trained to a negative total bitwidth is constant zero, not an invalid or 1-bit type."""
+    q = Quantizer(QuantizerConfig('kif', 'weight', heterogeneous_axis=(0,)))
+    x = keras.ops.arange(8.0, dtype='float32')
+    q.build(x.shape)
+    q(x)
+    i_var, f_var, _ = q.quantizer.weights
+    i_var.assign(np.array([1, 1, 1, -2, 1, 1, 1, 1], dtype=np.float32))
+    f_var.assign(np.array([3, 3, 3, -4, 3, 3, 3, 3], dtype=np.float32))
+
+    with pytest.warns(UserWarning, match='total bitwidth < 0'):
+        conf = extract_fixed_quantizer_config(q, keras.Input(shape=(8,)), is_input=True)
+    k, b, i = (np.ravel(a) for a in conf['mask_kbi'])
+    assert b[3] == 0 and i[3] == 0
+    assert (b >= 0).all()
+
+    mask_fn = generate_mask_fn('mask', (8,), *(a.reshape(1, 8) for a in (k, b, i)), 'RND', 'SAT', 'vivado')
+    assert 'out[3] = 0;' in mask_fn
