@@ -45,6 +45,13 @@ class VitisBackend(VivadoBackend):
             'streaming_snn', ['vitis:generate_streaming_snn'], requires=['vivado:specific_types'], backend=self.name
         )
 
+        external_parameters_flow = register_flow(
+            'describe_external_parameters',
+            ['vitis:describe_external_parameters'],
+            requires=['vivado:specific_types'],
+            backend=self.name,
+        )
+
         # Any potential templates registered specifically for Vitis backend
         template_flow = register_flow(
             'apply_templates', self._get_layer_templates, requires=['vivado:init_layers'], backend=self.name
@@ -57,6 +64,7 @@ class VitisBackend(VivadoBackend):
         ip_flow_requirements.insert(ip_flow_requirements.index('vivado:init_layers'), validation_flow)
         ip_flow_requirements.insert(ip_flow_requirements.index('vivado:specific_types'), fusion_flow)
         ip_flow_requirements.insert(ip_flow_requirements.index('vivado:apply_templates'), streaming_snn_flow)
+        ip_flow_requirements.insert(ip_flow_requirements.index('vivado:apply_templates'), external_parameters_flow)
         ip_flow_requirements.insert(ip_flow_requirements.index('vivado:apply_templates'), template_flow)
 
         self._default_flow = register_flow('ip', None, requires=ip_flow_requirements, backend=self.name)
