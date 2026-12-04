@@ -1,3 +1,7 @@
+import inspect
+
+import numpy as np
+
 from hls4ml.model import ModelGraph
 from hls4ml.utils.dependency import requires
 
@@ -77,6 +81,19 @@ def get_input_shape(graph, node):
         if dim:
             rv.append(dim)
     return rv
+
+
+def get_default_opset(onnx_model):
+    """Return the version of the default (ai.onnx) operator set imported by the model.
+
+    Arguments:
+        onnx_model:  the onnx model, or a QONNX ModelWrapper around it
+
+    Returns:
+        int: The opset version, or None if the model does not import the default domain.
+    """
+    proto = getattr(onnx_model, 'model', onnx_model)  # ModelWrapper keeps the ModelProto in 'model'
+    return next((imp.version for imp in proto.opset_import if imp.domain in ('', 'ai.onnx')), None)
 
 
 def get_constant_value(graph, constant_name):
@@ -233,6 +250,8 @@ def parse_onnx_model(onnx_model):
 
     supported_layers = get_supported_onnx_layers() + skip_layers
 
+    default_opset = get_default_opset(onnx_model)
+
     print('Topology:')
     for node in onnx_model.graph.node:
         if node.op_type not in supported_layers:
@@ -255,13 +274,37 @@ def parse_onnx_model(onnx_model):
         input_names = [inputs_map.get(x, x) for x in node.input]
 
         # Process the layer
-        layer = layer_handlers[node.op_type](node, input_names, input_shapes, onnx_model.graph)
+        handler = layer_handlers[node.op_type]
+        if 'opset' in inspect.signature(handler).parameters:
+            # Only handlers whose semantics changed between opsets ask for it, the others keep the common signature
+            layer = handler(node, input_names, input_shapes, onnx_model.graph, opset=default_opset)
+        else:
+            layer = handler(node, input_names, input_shapes, onnx_model.graph)
 
         sanitize_layer_name(layer)
         print(f'Layer name: {layer["name"]}, layer type: {layer["class_name"]}, current shape: {input_shapes}')
         layer_list.append(layer)
 
     return layer_list, input_layers, output_layers
+
+
+def _check_softmax_io_stream(hls_model):
+    """The streaming Softmax only normalizes along the last dimension, so refuse the layers that need more."""
+    from hls4ml.model.layers import Softmax
+
+    if hls_model.config.get_config_value('IOType') != 'io_stream':
+        return
+
+    for node in hls_model.get_layers():
+        if not isinstance(node, Softmax):
+            continue
+        shape = node.get_input_variable().shape
+        n_slice = int(np.prod(shape)) // node.get_attr('n_inner', 1) // node.get_attr('n_outer', 1)
+        if node.get_attr('n_inner', 1) != 1 or n_slice != shape[-1]:
+            raise RuntimeError(
+                f'Softmax layer {node.name} normalizes over {n_slice} values of an input of shape {tuple(shape)}, '
+                'but io_stream can only normalize along the last dimension. Use io_parallel or change the axis.'
+            )
 
 
 @requires('onnx')
@@ -293,4 +336,5 @@ def onnx_to_hls(config):
 
     print('Creating HLS model')
     hls_model = ModelGraph.from_layer_list(config, layer_list, input_layers, output_layers)
+    _check_softmax_io_stream(hls_model)
     return hls_model
