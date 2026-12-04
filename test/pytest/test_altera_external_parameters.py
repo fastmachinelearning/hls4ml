@@ -232,6 +232,42 @@ def test_reload_own_parameters(test_case_id, precision):
     np.testing.assert_array_equal(hls_model.predict(X), y)
 
 
+def make_multidimensional_dense(seed, input_shape):
+    """A Dense layer over a tensor of more than one dimension, which hls4ml replaces with a convolution."""
+    tf.keras.utils.set_random_seed(seed)
+    model = tf.keras.models.Sequential()
+    model.add(Input(input_shape))
+    model.add(Dense(4, bias_initializer='random_uniform', name='dense'))
+    return model
+
+
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+@pytest.mark.parametrize('input_shape', [(4, 8), (2, 3, 8)])
+def test_external_multidimensional_dense(test_case_id, input_shape, io_type):
+    """External parameters chosen for the Dense layer type must stay external when a Dense layer is replaced with a
+    convolution."""
+    output_dir = test_root_path / test_case_id
+    model_a = make_multidimensional_dense(1, input_shape)
+    model_b = make_multidimensional_dense(2, input_shape)
+    hls_models = {}
+    for name, model, external in [('external', model_a, True), ('constant_b', model_b, False)]:
+        config = hls4ml.utils.config_from_keras_model(
+            model, granularity='type', default_precision='fixed<16,6>', backend='Altera'
+        )
+        if external:
+            config['LayerType']['Dense']['ExternalParameters'] = ['weight', 'bias']
+        hls_models[name] = hls4ml.converters.convert_from_keras_model(
+            model, hls_config=config, output_dir=str(output_dir / name), backend='Altera', io_type=io_type
+        )
+        hls_models[name].compile()
+    hls_external = hls_models['external']
+    assert hls_external.graph['dense'].get_attr('external_parameters') == ['weight', 'bias']
+
+    X = np.random.default_rng(0).uniform(-2, 2, (20, *input_shape))
+    hls4ml.backends.get_backend('Altera').load_parameters(hls_external, hls_models['constant_b'])
+    np.testing.assert_array_equal(hls_external.predict(X), hls_models['constant_b'].predict(X))
+
+
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_external_batchnorm_that_does_nothing(test_case_id, io_type):
     """A batch normalization that does nothing is removed, unless its parameters are external."""
