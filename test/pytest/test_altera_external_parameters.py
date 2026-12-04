@@ -442,6 +442,21 @@ def test_external_unsupported_layer(test_case_id):
         )
 
 
+def test_external_with_bit_exact(test_case_id):
+    """Bit-exact precision analysis narrows the parameter types to the values at conversion, so it is rejected."""
+    qkeras = pytest.importorskip('qkeras')
+    model = tf.keras.models.Sequential()
+    model.add(Input((8,)))
+    model.add(qkeras.QActivation(qkeras.quantized_bits(8, 2, alpha=1)))
+    model.add(qkeras.QDense(4, kernel_quantizer=qkeras.quantized_bits(6, 1, alpha=1), name='dense'))
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Altera')
+    config['LayerName']['dense']['ExternalParameters'] = ['weight']
+    with pytest.raises(Exception, match='cannot be used with BitExact'):
+        hls4ml.converters.convert_from_keras_model(
+            model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend='Altera', bit_exact=True
+        )
+
+
 def test_external_unknown_role(test_case_id):
     model = make_dense(1)
     config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Altera')

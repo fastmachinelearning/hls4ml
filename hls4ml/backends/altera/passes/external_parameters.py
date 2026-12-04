@@ -66,6 +66,9 @@ class RegisterExternalParameters(OptimizerPass):
         # The Winograd transformation changes the parameters, and sizes their type, for the values known at conversion
         if isinstance(node, (Conv1D, Conv2D)) and node.get_attr('implementation', 'im2col') != 'im2col':
             raise Exception(f'External parameters need the im2col implementation ({node.name})')
+        # Bit-exact precision analysis sizes the parameter types, and the arithmetic after them, for the known values
+        if node.get_attr('bit_exact_transformed'):
+            raise Exception(f'External parameters cannot be used with BitExact, convert with bit_exact=False ({node.name})')
         if model.config.get_compression(node):
             raise Exception(f'External parameters cannot be compressed ({node.name})')
         banks = model.config.get_config_value('ParameterBanks', 1)
