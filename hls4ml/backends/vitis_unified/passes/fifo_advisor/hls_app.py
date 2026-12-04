@@ -15,8 +15,8 @@ def parse_kernel_cfg(cfg_path):
     """
     cfg_path = Path(cfg_path)
     syn_files, syn_cflags, tb_files, tb_cflags, top = [], {}, [], {}, None
-    for line in cfg_path.read_text().splitlines():
-        line = line.strip()
+    for cfg_line in cfg_path.read_text().splitlines():
+        line = cfg_line.strip()
         if not line or line.startswith('[') or line.startswith('part=') or '=' not in line:
             continue
         key, _, val = line.partition('=')
@@ -80,8 +80,8 @@ def verify(cfg_path, hls_app_path):
     app_top = root.attrib['top']
     app_files = sorted(f.attrib['name'] for f in root.iter('file'))
     cfg_top, cfg_files = None, []
-    for line in cfg_path.read_text().splitlines():
-        line = line.strip()
+    for cfg_line in cfg_path.read_text().splitlines():
+        line = cfg_line.strip()
         if line.startswith('syn.top='):
             cfg_top = line.split('=', 1)[1]
         elif line.startswith(('syn.file=', 'tb.file=')):
