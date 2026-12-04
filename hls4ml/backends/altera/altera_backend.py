@@ -1,3 +1,4 @@
+import copy
 import subprocess
 from pathlib import Path
 from warnings import warn
@@ -81,6 +82,11 @@ class AlteraBackend(FPGABackend):
             'altera:quantize_dense_output',
             'fuse_consecutive_batch_normalization',
             'altera:xnor_pooling',
+            'insert_zero_padding_before_binary_conv',
+            'binary_zero_padding',
+            'update_quantized_tanh_thresholds',
+            'validate_binary_input',
+            'narrow_po2_exponents',
         ]
         quantization_flow = register_flow('quantization', quantization_passes, requires=[init_flow], backend=self.name)
 
@@ -93,6 +99,7 @@ class AlteraBackend(FPGABackend):
             'infer_precision_types',
             'altera:process_fixed_point_quantizer_layer',
             'altera:validate_ac_types',
+            'altera:validate_hgq_softmax_types',
         ]
         optimization_flow = register_flow('optimize', optimization_passes, requires=[init_flow], backend=self.name)
 
@@ -217,8 +224,8 @@ class AlteraBackend(FPGABackend):
         builddir.mkdir(exist_ok=True)
         try:
             subprocess.run('which ahls', shell=True, cwd=builddir, check=True)
-        except subprocess.CalledProcessError:
-            raise RuntimeError('Could not find ahls. Please configure the Altera HLS IP Gen toolchain appropriately')
+        except subprocess.CalledProcessError as e:
+            raise RuntimeError('Could not find ahls. Please configure the Altera HLS IP Gen toolchain appropriately') from e
         subprocess.run('cmake ..', shell=True, cwd=builddir, check=True)
         subprocess.run(f'make {build_type}', shell=True, cwd=builddir, check=True)
 
@@ -271,6 +278,7 @@ class AlteraBackend(FPGABackend):
             assert len(layer.get_input_variable().shape) == 1, (
                 'Softmax with io_parallel strategy cannot be used on multidimensional tensors.'
             )
+        self.validate_softmax_axis(layer)
 
     @layer_optimizer(Embedding)
     def init_embed(self, layer):
@@ -388,6 +396,7 @@ class AlteraBackend(FPGABackend):
             layer.add_weights_variable(
                 name=f'weight_{weight_types[i]}',
                 var_name=f'kernel_{weight_types[i]}_{{index}}',
+                precision=copy.deepcopy(layer.types['weight_t'].precision),
                 data=weights_data[
                     0 : layer.get_attr('n_in'), i * layer.get_attr('n_out') : (i + 1) * layer.get_attr('n_out')
                 ],
@@ -397,6 +406,7 @@ class AlteraBackend(FPGABackend):
             layer.add_weights_variable(
                 name=f'recurrent_weight_{weight_types[i]}',
                 var_name=f'recurrent_kernel_{weight_types[i]}_{{index}}',
+                precision=copy.deepcopy(layer.types['recurrent_weight_t'].precision),
                 data=rec_weights_data[
                     0 : layer.get_attr('n_out'), i * layer.get_attr('n_out') : (i + 1) * layer.get_attr('n_out')
                 ],
@@ -406,6 +416,7 @@ class AlteraBackend(FPGABackend):
             layer.add_weights_variable(
                 name=f'bias_{weight_types[i]}',
                 var_name=f'bias_{weight_types[i]}_{{index}}',
+                precision=copy.deepcopy(layer.types['bias_t'].precision),
                 data=bias_data[i * layer.get_attr('n_out') : (i + 1) * (layer.get_attr('n_out'))],
                 quantizer=layer.get_attr('weight_quantizer'),
                 compression=None,
