@@ -10,7 +10,8 @@ from tensorflow.keras.models import Model
 
 import hls4ml
 from hls4ml.contrib.parameter_banks import InterfaceUnsupported, PackingUnsupported, pack_banks, package
-from hls4ml.model.external_parameters import ExternalParameterManifest
+from hls4ml.model.external_parameters import ExternalParameterManifest, quantize_fixed
+from hls4ml.model.types import FixedPrecisionType
 
 PRECISION = 'ap_fixed<16,6>'
 FRACTION = 10
@@ -29,15 +30,16 @@ def _model(shape, n_out, seed=0, hidden=None):
 
 
 def _convert(model, out_dir, external=('weight', 'bias'), strategy='Resource', reuse_factor=2, io_type='io_parallel', **cfg):
+    backend = cfg.get('backend', 'Vitis')
     config = hls4ml.utils.config_from_keras_model(
-        model, granularity='name', backend='Vitis', default_precision=PRECISION, default_reuse_factor=reuse_factor
+        model, granularity='name', backend=backend, default_precision=PRECISION, default_reuse_factor=reuse_factor
     )
     config['Model']['Strategy'] = strategy
     config['Model'].update(cfg.get('model_config', {}))
     weighted = {layer.name for layer in model.layers if layer.get_weights()}
     for name, layer in config['LayerName'].items():
         for key, value in layer.get('Precision', {}).items():
-            if value == 'auto':
+            if value == 'auto' and key not in ('weight', 'bias'):  # parameters keep hls4ml's default type
                 layer['Precision'][key] = PRECISION
         if name in weighted:
             layer['ReuseFactor'] = cfg.get('reuse_factors', {}).get(name, reuse_factor)
@@ -46,7 +48,7 @@ def _convert(model, out_dir, external=('weight', 'bias'), strategy='Resource', r
     for name, entry in cfg.get('layer_config', {}).items():
         config['LayerName'][name].update(entry)
     return hls4ml.converters.convert_from_keras_model(
-        model, hls_config=config, output_dir=str(out_dir), backend='Vitis', io_type=io_type
+        model, hls_config=config, output_dir=str(out_dir), backend=backend, io_type=io_type
     )
 
 
@@ -57,21 +59,22 @@ def _params(model):
 
 
 @pytest.mark.parametrize(
-    'shape, reuse_factor, layer_class, lanes, depth',
+    'reuse_factor, lanes, depth',
     [
-        ((8,), 2, 'Dense', 16, 2),  # dense_resource_rf_leq_nin
-        ((8,), 16, 'Dense', 2, 16),  # dense_resource_rf_gt_nin_rem0
-        ((5, 8), 2, 'PointwiseConv1D', 1, 32),
-        ((2, 5, 8), 2, 'PointwiseConv2D', 1, 32),
+        (2, 16, 2),  # dense_resource_rf_leq_nin
+        (16, 2, 16),  # dense_resource_rf_gt_nin_rem0
     ],
 )
-def test_layouts(tmp_path, shape, reuse_factor, layer_class, lanes, depth):
-    hls_model = _convert(_model(shape, 4), tmp_path, reuse_factor=reuse_factor)
+def test_layouts(tmp_path, reuse_factor, lanes, depth):
+    model = _model((8,), 4)
+    hls_model = _convert(model, tmp_path, reuse_factor=reuse_factor)
     weight, bias = sorted(ExternalParameterManifest.from_model(hls_model), key=lambda p: p.role, reverse=True)
 
-    geometry = (weight.layer_class, weight.interface_kind, weight.layout.lanes, weight.depth)
-    assert geometry == (layer_class, 'bram', lanes, depth)
+    assert (weight.interface_kind, weight.layout.lanes, weight.depth) == ('bram', lanes, depth)
     assert (bias.interface_kind, bias.n_scalars) == ('scalar_bundle', 4)
+    # the converted data is already in the order of the IP's memory, which a bank given as a model relies on
+    data = hls_model.graph['d'].weights['weight'].data
+    assert weight.pack_flat(np.ravel(data)) == weight.pack(model.get_layer('d').get_weights()[0])
 
     # without STABLE the dataflow region synchronizes on the parameters and inferences cannot overlap
     hls_model.write()
@@ -101,6 +104,7 @@ def test_unbankable_parameters_warn_at_conversion(tmp_path, strategy, reuse_fact
         ({'layer_config': {'d': {'ExternalParameters': ['weight', 'gamma']}}}, "'gamma'"),
         ({'model_config': {'ExternalParameters': ['weight']}}, "not under 'Model'"),
         ({'layer_config': {'d': {'ExternalParameters': 'weight'}}}, 'external_parameters'),
+        ({'backend': 'Vivado', 'layer_config': {'d': {'ExternalParameters': ['weight']}}}, 'only by the Vitis backend'),
     ],
 )
 def test_invalid_selection_fails_at_conversion(tmp_path, cfg, error):
@@ -113,32 +117,51 @@ def test_bram_factor_is_deprecated(tmp_path):
         _convert(_model((8,), 4), tmp_path, external=None, model_config={'BramFactor': 0})
 
 
+@pytest.mark.parametrize(
+    'modes, value, code',
+    [
+        ({'rounding_mode': 'RND_CONV', 'saturation_mode': 'SAT'}, -0.1, 0x10000 - 102),  # TRN would give -103
+        ({'rounding_mode': 'RND_CONV', 'saturation_mode': 'SAT'}, 33, 0x7FFF),  # WRAP would give 33 * 1024
+    ],
+)
+def test_quantize(modes, value, code):
+    assert quantize_fixed(value, FixedPrecisionType(16, 6, **modes)) == code
+
+
 def test_pack_banks(tmp_path):
     model = _model((8,), 4)
-    hls_model = _convert(model, tmp_path, external=['weight'])
+    hls_model = _convert(model, tmp_path / 'ip', external=['weight'])
     hls_model.write()
-    bank = _params(model)
-    weight = bank[('d', 'weight')]
+    weight, bias = model.get_layer('d').get_weights()
 
-    (image,) = pack_banks(hls_model, [bank, {**bank, ('d', 'weight'): -weight}]).values()
+    (image,) = pack_banks(hls_model, [{('d', 'weight'): weight}, {('d', 'weight'): -weight}]).values()
     parameter = image.parameter
     assert len(image.image) == 2 * image.bank_stride_words
     assert image.image[: parameter.depth] == parameter.pack(weight)
     assert image.image[image.bank_stride_words : image.bank_stride_words + parameter.depth] == parameter.pack(-weight)
+    assert pack_banks(hls_model, [hls_model])[parameter.name].per_bank == [parameter.pack(weight)]
 
-    with pytest.raises(PackingUnsupported, match='compiled into the compute IP'):
-        pack_banks(hls_model, [bank, {**bank, ('d', 'bias'): bank[('d', 'bias')] + 1}])
-    with pytest.raises(PackingUnsupported, match='not a complete parameter set'):
-        pack_banks(hls_model, [{('d', 'weight'): weight}])
+    with pytest.raises(PackingUnsupported, match='compiled into the IP'):
+        pack_banks(hls_model, [{('d', 'weight'): weight, ('d', 'bias'): bias}])
+    with pytest.raises(PackingUnsupported, match='missing'):
+        pack_banks(hls_model, [{}])
+    other = _convert(_model((8,), 4, seed=1), tmp_path / 'other', external=['weight'])
+    with pytest.raises(PackingUnsupported, match="differ from the IP's"):
+        pack_banks(hls_model, [other])
 
 
 # --- RTL ----------------------------------------------------------------------
 
+# load: (bank, model) the loader writes before the requests
 CASES = {
     # two Dense kernels, four banks in LUTRAM: two preloaded, one loaded at run time, one left empty
-    'dense': dict(shape=(8,), n_out=4, hidden=6, reuse_factors={'d1': 4, 'd': 12}, n_banks=4, preload=2, memory='auto'),
-    # a Dense over 2-D input is a pointwise convolution, which also reads port B; one bank in block RAM
-    'pointwise': dict(shape=(3, 8), n_out=4, hidden=None, reuse_factors={}, n_banks=1, preload=1, memory='block'),
+    'dense': dict(
+        shape=(8,), n_out=4, hidden=6, reuse_factors={'d1': 4, 'd': 12}, n_banks=4, preload=2, load=(2, 2), memory='auto'
+    ),
+    # one output, so a one-element bias; one bank in block RAM, rewritten
+    'head': dict(
+        shape=(8,), n_out=1, hidden=None, reuse_factors={'d': 4}, n_banks=1, preload=1, load=(0, 1), memory='block'
+    ),
 }
 _built = {}
 
@@ -182,7 +205,8 @@ def _simulate(out_dir, summary, requests, loads, work):
     for pid, bank, addr, word in loads:
         tb += [
             '    @(negedge ap_clk);',
-            f'    ld_req = 1; ld_param_id = {pid}; ld_bank = {bank}; ld_addr = {addr};',
+            f'    ld_req = 1; ld_param_id = {pid}; ld_addr = {addr};'
+            + (f' ld_bank = {bank};' if 'ld_bank' in names else ''),
             f"    ld_data = {width['ld_data']}'h{word:x};",
             '    @(negedge ap_clk);',
             '    if (ld_accept !== 1) errors = errors + 1;',
@@ -232,19 +256,26 @@ def test_banks_match_predict(banked, tmp_path):
     xs = rng.integers(-64, 64, (len(banks), *case['shape'])) / 64
     requests = [(bank, [int(c) & 0xFFFF for c in (x.ravel() * 2**FRACTION).astype(int)]) for bank, x in zip(banks, xs)]
 
-    loads = []
-    if case['n_banks'] > 2:  # bank 2 is not preloaded: write it through the loader
-        param_ids = {p['name']: p['param_id'] for p in summary['banked_ports']}
-        for name, image in pack_banks(hls_model, [_params(models[2])]).items():
-            loads += [(param_ids[name], 2, addr, word) for addr, word in enumerate(image.per_bank[0])]
+    references = [
+        _convert(m, tmp_path / f'reference_{i}', reuse_factors=case['reuse_factors']) for i, m in enumerate(models)
+    ]
+    target, source = case['load']
+    param_ids = {p['name']: p['param_id'] for p in summary['banked_ports']}
+    loads = [
+        (param_ids[name], target, addr, word)
+        for name, image in pack_banks(hls_model, [references[source]]).items()
+        for addr, word in enumerate(image.per_bank[0])
+    ]
     values = _simulate(out_dir, summary, requests, loads, tmp_path / 'xsim')
 
+    held = {bank: bank for bank in range(case['n_banks'])} | {target: source}
     for bank in sorted(set(banks)):
-        reference = _convert(models[bank], tmp_path / f'reference_{bank}', reuse_factors=case['reuse_factors'])
+        reference = references[held[bank]]
         reference.compile()
         expected = reference.predict(np.ascontiguousarray(xs)).reshape(len(xs), -1)
         for name, got in values.items():
-            index = int(name.rsplit('_', 1)[1])
+            suffix = name.rsplit('_', 1)[1]
+            index = int(suffix) if suffix.isdigit() else 0  # a single output has no index
             for i, b in enumerate(banks):
                 if b == bank:
                     assert got[i] == int(round(expected[i, index] * 2**FRACTION)) & 0xFFFF, (name, i, bank)

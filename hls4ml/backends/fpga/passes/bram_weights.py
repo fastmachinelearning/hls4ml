@@ -29,15 +29,15 @@ class RegisterBramWeights(OptimizerPass):
 
     @staticmethod
     def _external_roles(model, node):
-        """``ExternalParameters``: a list of this layer's parameter roles, from
-        LayerName or LayerType config. Roles belong to a layer, so a Model-level
-        entry is a mistake rather than a default."""
+        """The roles selected with ``ExternalParameters`` on this layer."""
         hls_config = model.config.get_config_value('HLSConfig', {})
         if 'ExternalParameters' in hls_config.get('Model', {}):
             raise ValueError("ExternalParameters must be set per layer (LayerName or LayerType), not under 'Model'")
         roles = node.get_attr('external_parameters')
         if not roles:
             return set()
+        if model.config.backend.name != 'Vitis':
+            raise ValueError(f'{node.name}: ExternalParameters is supported only by the Vitis backend')
         if not isinstance(roles, list) or not all(isinstance(r, str) for r in roles):
             raise ValueError(f'{node.name}: ExternalParameters must be a list of parameter names, got {roles!r}')
         unknown = sorted(set(roles) - set(node.weights))

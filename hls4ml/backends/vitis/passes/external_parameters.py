@@ -84,45 +84,10 @@ def _scalar_bundle(axis):
     return describe
 
 
-def _pointwise_weight(layer, role, var):
-    """The pointwise kernel reads one scalar per word, whatever the reuse factor."""
-    n_chan, n_filt = layer.get_attr('n_chan'), layer.get_attr('n_filt')
-    two_d = layer.get_attr('filt_height') is not None
-    if layer.get_attr('filt_width') != 1 or (two_d and layer.get_attr('filt_height') != 1):
-        raise Unbankable('the filter is not 1-wide')
-    if layer.get_attr('implementation') != 'linebuffer':
-        raise Unbankable(f'only the linebuffer implementation is verified, not {layer.get_attr("implementation")!r}')
-    if var.data_length < MIN_ADDRESSABLE_DEPTH:
-        raise Unbankable('a single value cannot be banked')
-    if two_d:
-        flat_order = FlatOrder(
-            ['filt_height', 'filt_width', 'n_chan', 'n_filt'],
-            ['n_filt', 'filt_height', 'filt_width', 'n_chan'],
-            [1, 1, n_chan, n_filt],
-        )
-    else:
-        flat_order = FlatOrder(['filt_width', 'n_chan', 'n_filt'], ['n_filt', 'filt_width', 'n_chan'], [1, n_chan, n_filt])
-    return _parameter(
-        layer,
-        role,
-        var,
-        kernel_variant='pointwise_unreshaped',
-        interface_kind='bram',
-        data_width=var.type.precision.width,
-        depth=var.data_length,
-        flat_order=flat_order,
-        layout=BlockLayout(var.data_length, 1),
-    )
-
-
 # (io_type, strategy, layer class, role) -> layout. An entry is added only once the layout is verified against RTL.
 _LAYOUTS = {
     ('io_parallel', 'resource', 'Dense', 'weight'): _dense_weight,
     ('io_parallel', 'resource', 'Dense', 'bias'): _scalar_bundle('n_out'),
-    ('io_parallel', 'resource', 'PointwiseConv1D', 'weight'): _pointwise_weight,
-    ('io_parallel', 'resource', 'PointwiseConv1D', 'bias'): _scalar_bundle('n_filt'),
-    ('io_parallel', 'resource', 'PointwiseConv2D', 'weight'): _pointwise_weight,
-    ('io_parallel', 'resource', 'PointwiseConv2D', 'bias'): _scalar_bundle('n_filt'),
 }
 
 
@@ -135,8 +100,7 @@ def _is_external(var):
 
 
 class DescribeExternalParameters(OptimizerPass):
-    """Attaches to every external parameter how its values map onto the interface HLS builds for it, and warns
-    when a parameter selected with ExternalParameters cannot be placed in parameter banks."""
+    """Describes how each external parameter maps onto its interface; warns when a selected one cannot be banked."""
 
     def match(self, node):
         return any(_is_external(var) and not hasattr(var, 'external_parameter') for var in node.weights.values())

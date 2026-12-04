@@ -36,12 +36,14 @@ once.
 Packaging
 ---------
 
-Give ``package()`` one complete parameter set per bank, keyed by ``(layer, role)``::
+Give ``package()`` one parameter set per bank. The simplest is the network trained
+for each set, converted with the same configuration::
 
     from hls4ml.contrib.parameter_banks import package
 
-    params_a = {('dense_1', 'weight'): w1_a, ('dense_1', 'bias'): b1_a, ('dense_2', 'weight'): w2_a, ...}
-    package(hls_model, banks=[params_a, params_b, params_c])
+    hls_b = hls4ml.converters.convert_from_keras_model(model_b, hls_config=config, backend='Vitis', ...)
+    hls_c = hls4ml.converters.convert_from_keras_model(model_c, hls_config=config, backend='Vitis', ...)
+    package(hls_model, banks=[hls_model, hls_b, hls_c])
 
 ``package()`` checks the synthesized interface of every exposed parameter against
 what hls4ml asked for and writes ``parameter_banks/`` next to the project: the
@@ -52,10 +54,18 @@ and a single bank gives reloadable parameters with no ``bank_id``. Bank memories
 are LUTRAM when shallow and block RAM otherwise; ``memory='block'`` or
 ``'distributed'`` forces one.
 
-Only exposed parameters may differ between sets; the rest must be identical in
-every set, and incomplete or inconsistent sets are rejected. The tensors are the
-framework's own weights, and their shapes are checked. ``hls_model`` must be the
-model the IP was built from.
+The parameters that are not exposed are compiled into the IP from ``hls_model``,
+the model the IP was built from, and a set that differs from it in one of them is
+rejected. Each set goes through the same conversion, so a BatchNormalization fused
+into a ``Dense``, for example, is fused into every set.
+
+A set can also be given as its exposed parameters, keyed by ``(layer, role)``::
+
+    params_d = {('dense_1', 'weight'): w1_d, ('dense_1', 'bias'): b1_d, ('dense_2', 'weight'): w2_d, ...}
+
+The tensors must hold the hls4ml layer's own parameters, which can differ from the
+framework's, for example after a BatchNormalization is fused into the layer or for
+PyTorch weights. A converted model avoids this.
 
 Selecting a bank at runtime
 ---------------------------
@@ -77,7 +87,7 @@ packs new sets as ``package()`` does::
 
     from hls4ml.contrib.parameter_banks import pack_banks
 
-    images = pack_banks(hls_model, [params_d])  # images[name].per_bank[0] holds the words to write
+    images = pack_banks(hls_model, [hls_d])  # images[name].per_bank[0] holds the words to write
 
 One loader interface serves every parameter::
 
@@ -114,8 +124,16 @@ Scope and limitations
 ---------------------
 
 This version supports the Vitis backend, ``io_parallel``, ``Strategy: Resource``,
-``Dense`` layers over rank-1, rank-2 and rank-3 inputs, ``ap_fixed`` parameters
-with ``TRN``/``WRAP`` quantization, and loader writes while the IP is idle.
+``Dense`` layers over rank-1 inputs, ``ap_fixed`` parameters rounded with ``TRN``
+or ``RND_CONV`` and overflowing with ``WRAP`` or ``SAT``, and loader writes while
+the IP is idle.
+
+A ``Dense`` over rank-2 or rank-3 input is not supported: hls4ml implements it as
+a pointwise convolution, and the Vitis convolution kernel leaves the layout of its
+weights to the HLS tool, which can arrange weights inside the IP but not on its
+ports. With external weights it would read only one or two per cycle and run many
+times slower. Convolutions and the ``Latency`` strategy are not supported for the
+same reason.
 
 Dense weights need a reuse factor above 1, and packed words wider than 4096 bits
 are outside the verified scope, as are recurrent layers. A parameter that cannot

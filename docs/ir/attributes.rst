@@ -681,7 +681,7 @@ Configurable attributes
 
 * external_parameters: list (Default: [])
 
-  * Roles of the layer's parameters (for example ["weight", "bias"]) that become ports of the top function instead of being compiled into the design, so their values can be provided at run time.
+  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.
 
 Backend-specific attributes
 ---------------------------
@@ -795,7 +795,7 @@ Configurable attributes
 
 * external_parameters: list (Default: [])
 
-  * Roles of the layer's parameters (for example ["weight", "bias"]) that become ports of the top function instead of being compiled into the design, so their values can be provided at run time.
+  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.
 
 Backend-specific attributes
 ---------------------------
@@ -897,7 +897,7 @@ Configurable attributes
 
 * external_parameters: list (Default: [])
 
-  * Roles of the layer's parameters (for example ["weight", "bias"]) that become ports of the top function instead of being compiled into the design, so their values can be provided at run time.
+  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.
 
 Backend-specific attributes
 ---------------------------
@@ -999,7 +999,7 @@ Configurable attributes
 
 * external_parameters: list (Default: [])
 
-  * Roles of the layer's parameters (for example ["weight", "bias"]) that become ports of the top function instead of being compiled into the design, so their values can be provided at run time.
+  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.
 
 Backend-specific attributes
 ---------------------------
@@ -1209,7 +1209,7 @@ Configurable attributes
 
 * external_parameters: list (Default: [])
 
-  * Roles of the layer's parameters (for example ["weight", "bias"]) that become ports of the top function instead of being compiled into the design, so their values can be provided at run time.
+  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.
 
 * weight_t: NamedType
 
@@ -1459,7 +1459,7 @@ Configurable attributes
 
 * external_parameters: list (Default: [])
 
-  * Roles of the layer's parameters (for example ["weight", "bias"]) that become ports of the top function instead of being compiled into the design, so their values can be provided at run time.
+  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.
 
 * weight_t: NamedType
 
@@ -3853,7 +3853,7 @@ Configurable attributes
 
 * external_parameters: list (Default: [])
 
-  * Roles of the layer's parameters (for example ["weight", "bias"]) that become ports of the top function instead of being compiled into the design, so their values can be provided at run time.
+  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.
 
 Backend-specific attributes
 ---------------------------
@@ -3955,7 +3955,7 @@ Configurable attributes
 
 * external_parameters: list (Default: [])
 
-  * Roles of the layer's parameters (for example ["weight", "bias"]) that become ports of the top function instead of being compiled into the design, so their values can be provided at run time.
+  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.
 
 Backend-specific attributes
 ---------------------------

@@ -1,10 +1,4 @@
-"""What HLS actually built for each external parameter, cross-checked against
-what the writer asked for.
-
-The manifest records the request. The C synthesis report (read through
-``hls4ml.report``) and the generated Verilog record the result. Nothing here is
-inferred from pragmas: a fact that is not in the generated output is not claimed.
-"""
+"""What HLS built for each external parameter, checked against the manifest with the C synthesis report and the RTL."""
 
 import contextlib
 import io
@@ -74,15 +68,9 @@ class ParameterInterface:
 
 
 class BramInterface(ParameterInterface):
-    """A memory the IP reads through the HLS ``bram`` port protocol (address,
-    enable, data). This names the interface, not the storage: what the wrapper
-    implements behind it -- block RAM today -- is the bank module's choice.
-
-    Three widths are in play and only the first is a design choice: the logical
-    word the packing builds (``data_width``), the physical port that carries it
-    (``port_width``, rounded up to a power-of-two byte count), and the byte stride
-    between consecutive words (``addr_stride``).
-    """
+    """A memory the IP reads through the HLS ``bram`` protocol. Vitis carries the ``data_width``-bit word on a port
+    rounded up to a power-of-two number of bytes (``port_width``), which is also the byte stride between words
+    (``addr_stride``)."""
 
     def __init__(self, parameter, signals, data_width, addr_width):
         super().__init__(parameter)
@@ -103,7 +91,6 @@ class BramInterface(ParameterInterface):
                 f'{parameter.name}: {parameter.n_scalars} scalars do not fill {self.scalars_per_word}-lane words'
             )
         self.depth = parameter.n_scalars // self.scalars_per_word
-        self.reads_port_b = True
 
     @property
     def bank_stride_words(self):
@@ -158,13 +145,8 @@ def _csynth_report(project_dir):
 
 
 def verify(manifest, project_dir):
-    """Cross-check every described parameter against synthesis.
-
-    Returns ``(interfaces, control)``: one ``BramInterface``/``ScalarBundleInterface``
-    per described parameter, and the block-level control protocol. Raises
-    ``InterfaceMismatch`` on any disagreement. Undescribed parameters are skipped,
-    not guessed at.
-    """
+    """Check every described parameter against synthesis: returns ``(interfaces, control)`` or raises
+    ``InterfaceMismatch``."""
     project_name = manifest.project_name
     csynth = _csynth_report(project_dir)
     report_ports = {p['name']: p for p in csynth['RtlPorts']}
@@ -251,24 +233,28 @@ def _verify_bram(parameter, bram, report_ports, rtl_by_name, project_dir, projec
     if bad:
         raise InterfaceMismatch(f'{name}: BRAM interface disagrees ({"; ".join(bad)})')
 
-    # the loader shares port B, which is sound only if the IP never writes and both ports run on ap_clk
+    # the loader takes port B, which is sound only if the IP never writes, never reads port B and both ports run on ap_clk
     read_only, evidence = bram_is_read_only(project_dir, project_name, interface.signals)
     if not read_only:
         raise InterfaceMismatch(f'{name}: the IP is not provably read-only on this memory ({evidence})')
     same_clk, evidence = bram_ports_use_ap_clk(project_dir, project_name, interface.signals)
     if not same_clk:
         raise InterfaceMismatch(f'{name}: both port clocks must be ap_clk ({evidence})')
-    interface.reads_port_b = not bram_port_b_unused(project_dir, project_name, interface.signals)
+    if not bram_port_b_unused(project_dir, project_name, interface.signals):
+        raise InterfaceMismatch(f'{name}: the IP reads port B, which the loader needs')
     return interface
 
 
 def _verify_scalar_bundle(parameter, report_ports, rtl_by_name):
     name = parameter.name
-    expected = [f'{name}_{i}' for i in range(parameter.n_scalars)]
-    members = sorted(
-        (p for p in report_ports if re.fullmatch(rf'{re.escape(name)}_\d+', p)),
-        key=lambda p: int(p.rsplit('_', 1)[1]),
-    )
+    if parameter.n_scalars == 1:  # Vitis names a lone scalar after its array
+        expected, members = [name], [p for p in report_ports if p == name]
+    else:
+        expected = [f'{name}_{i}' for i in range(parameter.n_scalars)]
+        members = sorted(
+            (p for p in report_ports if re.fullmatch(rf'{re.escape(name)}_\d+', p)),
+            key=lambda p: int(p.rsplit('_', 1)[1]),
+        )
     if members != expected:
         raise InterfaceMismatch(f'{name}: scalar ports are {members}, expected {expected}')
     modes = {report_ports[m]['IOProtocol'] for m in members}
@@ -303,11 +289,8 @@ _ADDR_SHIFT_FORMS = (
 
 
 def parse_addr_shift(project_dir, project_name, port):
-    """Return (shift, evidence): how far HLS shifts this port's word index left.
-
-    A one-byte word needs no shift and HLS emits none, so an unshifted driver means
-    shift 0. ``(None, ...)`` means nothing drives the port, or drivers disagree.
-    """
+    """``(shift, evidence)``: how far HLS shifts this port's word index left (0 for one-byte words, left
+    unshifted); ``None`` if nothing drives the port or its drivers disagree."""
     verilog_dir = solution_verilog_dir(project_dir, project_name)
     if not os.path.isdir(verilog_dir):
         return None, f'no synthesized RTL at {verilog_dir}'
@@ -338,10 +321,7 @@ def parse_addr_shift(project_dir, project_name, port):
 
 
 def parse_rtl_ports(project_dir, project_name):
-    """The generated top module's real port list, in header order, as
-    ``{'name', 'dir', 'width'}``. The RTL is authoritative for what the wrapper
-    must connect; deriving it from interface modes would mean guessing which
-    companion signals HLS emitted."""
+    """The generated top module's ports in header order, as ``{'name', 'dir', 'width'}``."""
     path = os.path.join(solution_verilog_dir(project_dir, project_name), f'{project_name}.v')
     if not os.path.exists(path):
         raise FileNotFoundError(f'no exported RTL at {path}')
@@ -389,9 +369,7 @@ def bram_ports_use_ap_clk(project_dir, project_name, signals):
 
 
 def bram_is_read_only(project_dir, project_name, signals):
-    """Prove from the RTL that the IP never writes this parameter memory, which is
-    what makes lending port B to the loader sound. Whether the IP *reads* port B is
-    deliberately not checked: Dense leaves it idle, pointwise uses it."""
+    """Prove from the RTL that the IP never writes this parameter memory."""
     path = os.path.join(solution_verilog_dir(project_dir, project_name), f'{project_name}.v')
     if not os.path.exists(path):
         return False, 'exported RTL not found'
