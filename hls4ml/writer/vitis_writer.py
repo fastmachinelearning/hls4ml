@@ -32,7 +32,8 @@ class VitisWriter(VivadoWriter):
             manifest.save(model.config.get_output_dir())
 
     def _bram_pragmas(self, brams):
-        return super()._bram_pragmas(brams) + [f'#pragma HLS STABLE variable={b}' for b in brams]
+        # one INTERFACE pragma per port: Vitis ignores the whole pragma if one of its ports is an array of size 1
+        return [f'#pragma HLS INTERFACE bram port={b}' for b in brams] + [f'#pragma HLS STABLE variable={b}' for b in brams]
 
     def write_board_script_override(self, model):
         """

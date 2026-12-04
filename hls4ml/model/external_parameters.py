@@ -1,18 +1,14 @@
-"""Parameters exposed outside the HLS compute IP, and how their values map onto
-the interface HLS builds for them.
+"""Parameters exposed on the interface of the HLS compute IP, and how their values map onto it.
 
-An ``ExternalParameter`` records what the writer *asked* HLS for: the interface
-kind and geometry it expects, and the structural rule (``FlatOrder`` + layout)
-that turns a tensor into interface words. Synthesis is the only source of what
-was built; consumers cross-check against it before relying on any ``expected_*``
-field.
-
-The written project carries these as ``firmware/weights/external_parameters.json``.
+Saved with the project as ``firmware/weights/external_parameters.json``; what HLS built is checked against it
+before use.
 """
 
 import importlib
 import json
+import math
 import os
+from fractions import Fraction
 
 import numpy as np
 
@@ -28,11 +24,7 @@ class ExternalParameterError(Exception):
 
 
 class FlatOrder(Serializable):
-    """Tensor -> flat scalar sequence, as an axis permutation then a ravel.
-
-    ``tensor_axes`` name the tensor's own axes in order, ``shape`` is the shape it
-    must have, ``axes`` is the enumeration order.
-    """
+    """Tensor -> flat scalar sequence: a transpose from ``tensor_axes`` to ``axes``, then a ravel."""
 
     def __init__(self, tensor_axes, axes, shape):
         self.tensor_axes = list(tensor_axes)
@@ -49,10 +41,8 @@ class FlatOrder(Serializable):
 
     def flatten(self, tensor):
         array = np.asarray(tensor)
-        # a size-1 axis orders nothing, so a Dense kernel (8, 4) is accepted for its pointwise form (1, 8, 4)
-        if [d for d in array.shape if d != 1] != [d for d in self.shape if d != 1]:
+        if list(array.shape) != self.shape:
             raise ExternalParameterError(f'tensor shape {array.shape} but {tuple(self.shape)} declared')
-        array = array.reshape(self.shape)
         permutation = [self.tensor_axes.index(axis) for axis in self.axes]
         return np.transpose(array, permutation).ravel().tolist()
 
@@ -117,17 +107,12 @@ def _layout_from_state(state):
     try:
         return _LAYOUTS[mode](**state)
     except TypeError as exc:
-        raise ExternalParameterError(f'malformed {mode} layout: {exc}')
+        raise ExternalParameterError(f'malformed {mode} layout: {exc}') from exc
 
 
 class ExternalParameter(Serializable):
-    """One parameter exposed on the compute IP's interface.
-
-    Identity (``name``, ``layer``, ``role``) and precision are always present.
-    ``interface_kind``, ``data_width``, ``depth``, ``flat_order`` and ``layout``
-    are present only when the writer could describe the interface; otherwise
-    ``note`` says why and the parameter cannot be packed.
-    """
+    """One parameter on the compute IP's interface. Its geometry (``interface_kind``, ``data_width``, ``depth``,
+    ``flat_order``, ``layout``) is present only when it could be described; otherwise ``note`` says why."""
 
     KINDS = ('bram', 'scalar_bundle')
 
@@ -233,7 +218,7 @@ class ExternalParameter(Serializable):
         reason = unencodable_reason(self.precision)
         if reason:
             raise ExternalParameterError(f'{self.name}: {reason}')
-        return [quantize_fixed(v, self.precision.width, self.precision.integer) for v in values]
+        return [quantize_fixed(v, self.precision) for v in values]
 
     def pack_flat(self, values):
         """Flat reals -> one int per word (per scalar port for a complete layout)."""
@@ -283,9 +268,7 @@ class ExternalParameter(Serializable):
 
 
 def _deserialize_precision(serialized):
-    """Rebuild whichever PrecisionType was written; ``class_name`` names it, as
-    ``Serializable`` intends. A precision this module cannot pack still round-trips
-    and is refused at ``quantize()``."""
+    """Rebuild the PrecisionType named by ``class_name``."""
     try:
         module_name, class_name = serialized['class_name'].rsplit('.', 1)
         cls = getattr(importlib.import_module(module_name), class_name, None)
@@ -293,32 +276,39 @@ def _deserialize_precision(serialized):
             raise TypeError(f'{serialized["class_name"]!r} is not a PrecisionType')
         return cls.deserialize(serialized['state'])
     except (KeyError, TypeError, ValueError, AttributeError, ImportError) as exc:
-        raise ExternalParameterError(f'cannot deserialize precision {serialized!r}: {exc}')
+        raise ExternalParameterError(f'cannot deserialize precision {serialized!r}: {exc}') from exc
+
+
+# The modes quantize_fixed implements: those of hls4ml's default types
+_ROUNDING = {'TRN': math.floor, 'RND_CONV': round}
+_SATURATION = ('WRAP', 'SAT')
 
 
 def unencodable_reason(precision):
-    """Why ``quantize_fixed`` cannot encode this precision, or None if it can.
-
-    Only ap_fixed with AP_TRN / AP_WRAP and no saturation bits is implemented: a
-    nonzero N changes AP_WRAP from plain modulo wrap to sign-preserving wrap.
-    """
+    """Why ``quantize_fixed`` cannot encode this precision, or None if it can."""
     if not isinstance(precision, FixedPrecisionType):
         return f'precision {precision} is not a fixed-point type'
     rounding, saturation = str(precision.rounding_mode), str(precision.saturation_mode)
-    if rounding != 'TRN' or saturation != 'WRAP':
-        return f'precision {precision} uses rounding={rounding}/saturation={saturation}; only TRN/WRAP can be encoded'
+    if rounding not in _ROUNDING or saturation not in _SATURATION:
+        return (
+            f'precision {precision} uses rounding={rounding}/saturation={saturation}; '
+            f'only rounding {"/".join(_ROUNDING)} and saturation {"/".join(_SATURATION)} can be encoded'
+        )
     if precision.saturation_bits:
+        # a nonzero N changes AP_WRAP from plain modulo wrap to sign-preserving wrap
         return f'precision {precision} uses {precision.saturation_bits} saturation bits; only 0 can be encoded'
     return None
 
 
-def quantize_fixed(value, width, integer):
-    """ap_fixed<width,integer> with AP_TRN / AP_WRAP and no saturation bits."""
-    from fractions import Fraction
-
-    scaled = Fraction(value).limit_denominator(1 << 30) * (1 << (width - integer))
-    code = scaled.numerator // scaled.denominator  # AP_TRN: floor toward -inf
-    return code % (1 << width)  # AP_WRAP
+def quantize_fixed(value, precision):
+    """The two's-complement code the C++ compiler makes of the literal hls4ml writes for ``value``."""
+    fractional = precision.width - precision.integer
+    scaled = Fraction(f'{float(value):.{max(0, fractional)}f}') * Fraction(2) ** fractional
+    code = _ROUNDING[str(precision.rounding_mode)](scaled)
+    if str(precision.saturation_mode) == 'SAT':
+        bits = precision.width - 1 if precision.signed else precision.width
+        code = min(max(code, -(1 << bits) if precision.signed else 0), (1 << bits) - 1)
+    return code % (1 << precision.width)
 
 
 class ExternalParameterManifest(Serializable):

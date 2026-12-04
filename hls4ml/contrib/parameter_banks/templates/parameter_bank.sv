@@ -1,8 +1,8 @@
 `timescale 1 ns / 1 ps
 
 // The banks of one external parameter, stacked in depth: bank_id * BANK_STRIDE_WORDS + word.
-// Both ports are 1-cycle reads for the IP, like the memories Vitis generates; the loader
-// takes port B while the IP is idle. The IP never writes it (checked by package()).
+// Port A is a 1-cycle read for the IP, like the memories Vitis generates; port B is the loader's
+// write port, used while the IP is idle. The IP never writes, nor reads port B (checked by package()).
 
 `default_nettype none
 
@@ -17,9 +17,7 @@ module parameter_bank #(
     parameter int BANK_ID_WIDTH     = 1,
     parameter int BANK_STRIDE_WORDS = 2,
     parameter     INIT_HEX          = "",
-    parameter     RAM_STYLE         = "block",  // or "distributed"
-    // 0 when the IP never reads port B: it is then the loader's write port only
-    parameter int PORT_B_READ       = 1
+    parameter     RAM_STYLE         = "block"  // or "distributed"
 ) (
     input  wire                        ap_clk,
     input  wire                        ap_rst,
@@ -32,12 +30,7 @@ module parameter_bank #(
     input  wire                        hls_EN_A,
     output wire [PORT_WIDTH-1:0]       hls_Dout_A,
 
-    // HLS IP, port B (unused by Dense)
-    input  wire [HLS_ADDR_WIDTH-1:0]   hls_Addr_B,
-    input  wire                        hls_EN_B,
-    output wire [PORT_WIDTH-1:0]       hls_Dout_B,
-
-    // loader, granted port B while quiescent
+    // loader, port B, while quiescent
     input  wire                        ld_req,
     input  wire [BANK_ID_WIDTH-1:0]    ld_bank,
     input  wire [$clog2(LOCAL_WORDS > 1 ? LOCAL_WORDS : 2)-1:0] ld_word,
@@ -106,42 +99,13 @@ module parameter_bank #(
   wire [31:0] phys_ld_full = (32'(ld_bank) * BANK_STRIDE_WORDS) + 32'(ld_word);
   wire [PHYS_ADDR_WIDTH-1:0] phys_ld = phys_ld_full[PHYS_ADDR_WIDTH-1:0];
 
-  wire [PHYS_ADDR_WIDTH-1:0] phys_hls_b;
-  wire                       pad_b;
-
-  bank_addr_mapper #(
-      .HLS_ADDR_WIDTH   (HLS_ADDR_WIDTH),
-      .WORD_BYTES       (WORD_BYTES),
-      .LOCAL_WORDS      (LOCAL_WORDS),
-      .BANK_ID_WIDTH    (BANK_ID_WIDTH),
-      .BANK_STRIDE_WORDS(BANK_STRIDE_WORDS),
-      .PHYS_ADDR_WIDTH  (PHYS_ADDR_WIDTH)
-  ) u_map_b (
-      .hls_byte_addr  (hls_Addr_B),
-      .bank_id        (cur_bank_id),
-      .phys_word_addr (phys_hls_b),
-      .addr_in_padding(pad_b)
-  );
-
-  wire [PHYS_ADDR_WIDTH-1:0] phys_b = (PORT_B_READ && !quiescent) ? phys_hls_b : phys_ld;
-
-  reg [DATA_WIDTH-1:0] dout_b_q = '0;
-
   always @(posedge ap_clk) begin
-    if (ld_accept) mem[phys_b] <= ld_wdata;
-    else if (PORT_B_READ && hls_EN_B) dout_b_q <= mem[phys_b];
+    if (ld_accept) mem[phys_ld] <= ld_wdata;
   end
-
-  generate
-    if (PAD_BITS > 0) assign hls_Dout_B = {{PAD_BITS{1'b0}}, dout_b_q};
-    else              assign hls_Dout_B = dout_b_q;
-  endgenerate
 
 `ifdef PARAMETER_BANKS_ASSERT
   a_no_padding_access   : assert property (@(posedge ap_clk) disable iff (ap_rst)
                             !(hls_EN_A & pad_a));
-  a_no_padding_access_b : assert property (@(posedge ap_clk) disable iff (ap_rst)
-                            !(hls_EN_B & ~quiescent & pad_b));
   a_write_only_when_idle: assert property (@(posedge ap_clk) disable iff (ap_rst)
                             (ld_req & ld_accept) |-> quiescent);
   a_write_in_bounds     : assert property (@(posedge ap_clk) disable iff (ap_rst)

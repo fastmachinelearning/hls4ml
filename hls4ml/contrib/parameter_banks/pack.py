@@ -1,9 +1,4 @@
-"""Pack trained parameter sets into bank images.
-
-Each ``ExternalParameter`` knows how to turn its own tensor into interface words;
-this module stacks those words per bank and checks that a set of parameter sets
-describes hardware the synthesized IP can actually hold.
-"""
+"""Pack parameter sets into bank images."""
 
 import numpy as np
 
@@ -57,17 +52,16 @@ def _next_pow2(n):
     return 1 << (n - 1).bit_length() if n > 1 else 1
 
 
+def _parameters(model):
+    return {(layer.name, role): var for layer in model.get_layers() for role, var in getattr(layer, 'weights', {}).items()}
+
+
 def pack_banks(model, banks):
-    """Pack one complete parameter set per bank. Returns ``{port_name: BankImage}``.
+    """Pack one parameter set per bank. Returns ``{port_name: BankImage}``.
 
-    ``banks`` is a list of ``{(layer, role): tensor}``, one per bank, covering
-    *every* parameter of the model. Only parameters exposed on the interface may
-    differ between banks; the rest are compiled into the IP, so banks that disagree
-    on one describe hardware that cannot be built and are rejected.
-
-    ``model`` is the written ModelGraph the IP was built from -- normally bank 0.
-    That the *fixed* parameters supplied here match the ones compiled into the IP
-    is the caller's responsibility.
+    ``model`` is the written ModelGraph the IP was built from. A bank is either a ModelGraph converted from
+    another trained network with the same configuration, whose compiled-in parameters must match the IP's, or
+    ``{(layer, role): tensor}`` holding the external parameters in the layout of the hls4ml layer.
     """
     if not hasattr(model, 'get_layers'):
         raise PackingUnsupported(f'pack_banks needs a ModelGraph, got {type(model).__name__}')
@@ -77,38 +71,41 @@ def pack_banks(model, banks):
     try:
         manifest = ExternalParameterManifest.load(model.config.get_output_dir())
     except FileNotFoundError as exc:
-        raise PackingUnsupported(str(exc))
-    inventory = {(layer.name, role) for layer in model.get_layers() for role in getattr(layer, 'weights', {})}
+        raise PackingUnsupported(str(exc)) from exc
+    compiled = _parameters(model)
     external = {p.key: p for p in manifest}
-    foreign = sorted(set(external) - inventory)
+    foreign = sorted(set(external) - set(compiled))
     if foreign:
         raise PackingUnsupported(f'manifest parameters {foreign} are not parameters of this model; wrong ModelGraph?')
 
-    for i, bank in enumerate(banks):
-        missing = inventory - set(bank)
-        if missing:
-            raise PackingUnsupported(f'bank {i} is not a complete parameter set; missing {sorted(missing)}')
-        unknown = set(bank) - inventory
-        if unknown:
-            raise PackingUnsupported(f'bank {i} has entries that are not parameters of this model: {sorted(unknown)}')
-
-    differing = [
-        key
-        for key in sorted(inventory - set(external), key=str)
-        if any(not np.array_equal(np.asarray(banks[0][key]), np.asarray(bank[key])) for bank in banks[1:])
-    ]
-    if differing:
-        raise PackingUnsupported(
-            f'{differing} are compiled into the compute IP, but the supplied banks disagree on them; '
-            'every bank must share the same fixed parameters'
-        )
-
+    words = [_pack_bank(i, bank, external, compiled) for i, bank in enumerate(banks)]
     images = {}
     for key, parameter in external.items():
-        try:
-            per_bank = [parameter.pack(bank[key]) for bank in banks]
-        except ExternalParameterError as exc:
-            raise PackingUnsupported(str(exc))
         stride = _next_pow2(parameter.depth) if parameter.interface_kind == 'bram' else parameter.n_scalars
-        images[parameter.name] = BankImage(parameter, per_bank, stride)
+        images[parameter.name] = BankImage(parameter, [bank[key] for bank in words], stride)
     return images
+
+
+def _pack_bank(i, bank, external, compiled):
+    try:
+        if isinstance(bank, dict):
+            missing = sorted(set(external) - set(bank))
+            if missing:
+                raise PackingUnsupported(f'bank {i} is missing the external parameters {missing}')
+            fixed = sorted(set(bank) - set(external))
+            if fixed:
+                raise PackingUnsupported(f'bank {i}: {fixed} are not external parameters, they are compiled into the IP')
+            return {key: parameter.pack(bank[key]) for key, parameter in external.items()}
+
+        given = _parameters(bank)
+        if set(given) != set(compiled):
+            raise PackingUnsupported(f'bank {i} does not have the layers and parameters of the model the IP was built from')
+        differing = [
+            key for key in compiled if key not in external and not np.array_equal(given[key].data, compiled[key].data)
+        ]
+        if differing:
+            raise PackingUnsupported(f"bank {i}: {differing} are compiled into the IP, and differ from the IP's")
+        # after the backend's passes the data is in the order of the IP's memory
+        return {key: parameter.pack_flat(np.ravel(given[key].data)) for key, parameter in external.items()}
+    except ExternalParameterError as exc:
+        raise PackingUnsupported(f'bank {i}: {exc}') from exc

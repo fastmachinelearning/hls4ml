@@ -32,15 +32,13 @@ at lane `f // block_size`.
 The Vitis pass `vitis:describe_external_parameters` (`hls4ml/backends/vitis/passes/external_parameters.py`)
 attaches an `ExternalParameter` to every external weight from `_LAYOUTS`, keyed
 `(io_type, strategy, layer_class, role)`. Anything else gets only a note, and warns at conversion when it
-was selected with `ExternalParameters`. Two geometries are verified:
+was selected with `ExternalParameters`. One geometry is verified, the `Dense` weight of the Resource
+strategy: a word holds the `ARRAY_RESHAPE block` lanes of one reuse step, one scalar each, and there are as
+many words as the reuse factor.
 
-| | Dense | PointwiseConv1D/2D |
-|---|---|---|
-| word | `ARRAY_RESHAPE block` lanes of one scalar each | one scalar |
-| depth | the reuse factor | `n_chan × n_filt` |
-| IP reads port B | no | yes |
-
-A Dense over 2-D/3-D input is lowered to a pointwise convolution, and its Keras kernel is accepted as is.
+A kernel keeps its II with external weights only if it declares their layout, as `nnet_dense_resource.h`
+does. The Vitis convolution kernels and the Latency strategy leave it to Vitis, which can reshape an array
+inside the IP but not a port, so they would read one or two weights per cycle.
 
 To add a layer: synthesize a few configurations and read the real BRAM width, depth and address shift from
 the reports and RTL; write a function returning the `ExternalParameter` it can prove, raising `Unbankable`
@@ -52,14 +50,14 @@ otherwise; register it in `_LAYOUTS`; extend `test_banks_match_predict` with a c
 widths (`BramInterfaces`, from `csynth.rpt`; the XML only has the port width, which Vitis rounds up to a
 power-of-two number of bytes). `interface.py` then checks, against the generated Verilog, every BRAM signal
 and its direction, the address shift that sets the byte stride between words, that the IP never writes the
-memory and clocks both ports with `ap_clk`, and whether it reads port B. `interface.py` is the only place
+memory, clocks both ports with `ap_clk` and never reads port B. `interface.py` is the only place
 that knows how Vitis names these signals.
 
 ## Memories and control
 
 - `parameter_bank.sv`: the banks of one parameter stacked in depth, `bank * BANK_STRIDE_WORDS + word`.
-  `memory='auto'` makes it LUTRAM when shallow and block RAM otherwise. When the IP never reads port B,
-  that port is the loader's write port only, so block RAM needs only simple dual port.
+  `memory='auto'` makes it LUTRAM when shallow and block RAM otherwise. Port B is the loader's write port
+  only, so block RAM needs only simple dual port.
 - `scalar_bank_mux.sv`: a fully partitioned parameter (a Dense bias is one `ap_none` port per element),
   selected combinationally so the bank is present on the cycle the IP starts.
 - `bank_select_latch.sv`: requests for the selected bank go straight to the IP; a request for another bank
