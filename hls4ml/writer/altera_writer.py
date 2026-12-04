@@ -11,6 +11,7 @@ import yaml
 from hls4ml.backends import get_backend
 from hls4ml.backends.altera.passes.external_parameters import get_external_parameters
 from hls4ml.model.layers import Softmax
+from hls4ml.model.types import ExponentPrecisionType, ExponentWeightVariable
 from hls4ml.utils.fixed_point_utils import FixedPointEmulator, ceil_log2, uint_to_binary
 from hls4ml.utils.string_utils import convert_to_pascal_case
 from hls4ml.writer.writers import Writer
@@ -78,7 +79,11 @@ class AlteraWriter(Writer):
                 # registered process-wide by name, so they go in the kernel namespace.
                 h_file.write('#include "nnet_utils/nnet_external_parameters.h"\n\n')
                 h_file.write(f'namespace {self._get_namespace(layer.model)} {{\n')
-                values = ', '.join(var)
+                if isinstance(var, ExponentWeightVariable):
+                    # The constructor of the memory cannot take nested braces for the sign and exponent
+                    values = ', '.join(f'{var.type.name}::value_type{v}' for v in var)
+                else:
+                    values = ', '.join(var)
                 for i in range(layer.model.config.get_config_value('ParameterBanks', 1)):
                     h_file.write(
                         f'nnet::external_parameter_memory<{var.type.name}::value_type, {var.data_length}> '
@@ -332,8 +337,15 @@ class AlteraWriter(Writer):
                     for out in model_outputs:
                         newline += out.declare_cpp(pipe_min_size=self._get_interface_pipe_size(out))
                     if external:
-                        # One value per word, in the low bits. One-bit fixed-point types are emitted with two bits.
-                        word_width = max(2, max(w.type.precision.width for w in external))
+                        # One value per word, in the low bits. One-bit fixed-point types are emitted with two bits, and a
+                        # power-of-two value has a sign bit besides its exponent.
+                        word_width = max(
+                            2,
+                            max(
+                                w.type.precision.width + isinstance(w.type.precision, ExponentPrecisionType)
+                                for w in external
+                            ),
+                        )
                         newline += '\n'
                         newline += f'using parameter_word_t = ac_int<{word_width}, false>;\n'
                         newline += 'class ParameterLoadPipeID;\n'

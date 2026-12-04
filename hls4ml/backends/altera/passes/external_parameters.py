@@ -1,6 +1,6 @@
 from hls4ml.model.layers import GRU, BatchNormalization, Conv1D, Conv2D, Dense
 from hls4ml.model.optimizer import OptimizerPass
-from hls4ml.model.types import FixedPrecisionType, IntegerPrecisionType
+from hls4ml.model.types import ExponentPrecisionType, FixedPrecisionType, IntegerPrecisionType
 
 # Layers that support external parameters, with the roles of their parameters in the order the kernels take them
 external_parameter_roles = {
@@ -76,7 +76,7 @@ class RegisterExternalParameters(OptimizerPass):
             w = node.weights[role]
             if w.storage == 'bram':
                 raise Exception(f'{w.name} of {node.name} is already on the interface (BramFactor), it cannot be external')
-            if not isinstance(w.type.precision, (FixedPrecisionType, IntegerPrecisionType)):
-                raise Exception(f'External parameters must have a fixed-point or integer type ({w.name})')
+            if not isinstance(w.type.precision, (FixedPrecisionType, IntegerPrecisionType, ExponentPrecisionType)):
+                raise Exception(f'External parameters must have a fixed-point, integer or power-of-two type ({w.name})')
             w.storage = 'external'
         return False

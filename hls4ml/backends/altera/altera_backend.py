@@ -28,7 +28,7 @@ from hls4ml.model.layers import (
     Softmax,
 )
 from hls4ml.model.optimizer import get_backend_passes, layer_optimizer
-from hls4ml.model.types import FixedPrecisionType, IntegerPrecisionType, NamedType
+from hls4ml.model.types import ExponentWeightVariable, FixedPrecisionType, IntegerPrecisionType, NamedType
 from hls4ml.report import parse_altera_report
 from hls4ml.utils import attribute_descriptions as descriptions
 from hls4ml.utils.einsum_utils import parse_einsum
@@ -249,8 +249,13 @@ class AlteraBackend(FPGABackend):
         for w in external:
             if w.name not in source_weights or source_weights[w.name].data.size != w.data_length:
                 raise Exception(f'The source model has no parameter {w.name} with {w.data_length} values')
-            # The values as formatted for the weight headers, so that loading gives the parameters of a conversion
-            values.append(np.fromiter(source_weights[w.name], dtype=np.float64))
+            source_w = source_weights[w.name]
+            if isinstance(source_w, ExponentWeightVariable):
+                # Powers of two, which the headers write as sign and exponent
+                values.append(source_w.data.flatten())
+            else:
+                # The values as formatted for the weight headers, so that loading gives the parameters of a conversion
+                values.append(np.fromiter(source_w, dtype=np.float64))
         values = np.ascontiguousarray(np.concatenate(values), dtype=np.float64)
 
         if model._top_function_lib is None:

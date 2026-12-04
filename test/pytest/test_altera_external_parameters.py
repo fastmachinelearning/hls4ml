@@ -364,6 +364,72 @@ def test_external_bias_of_ternary_dense(test_case_id):
     np.testing.assert_array_equal(2 * hls_a.predict(X).reshape(y_b.shape) - 1, y_b)
 
 
+def make_qkeras_alpha(seed, layer, alpha, kernel_seed=None):
+    """A QKeras layer with an alpha, whose bias and scale hls4ml moves to an ApplyAlpha layer. The kernel can come
+    from another seed."""
+    import qkeras
+
+    tf.keras.utils.set_random_seed(seed)
+    quantizers = {
+        'kernel_quantizer': qkeras.quantized_bits(4, 0, alpha=alpha),
+        'bias_quantizer': qkeras.quantized_bits(8, 3),
+        'bias_initializer': 'random_uniform',
+    }
+    if layer == 'QDense':
+        input_shape = (16,)
+        q_layer = qkeras.QDense(8, name='layer', **quantizers)
+    else:
+        input_shape = (6, 6, 3)
+        q_layer = qkeras.QConv2D(4, (3, 3), name='layer', **quantizers)
+    model = tf.keras.models.Sequential([Input(input_shape), q_layer])
+    if kernel_seed is not None:
+        kernel = make_qkeras_alpha(kernel_seed, layer, alpha).get_layer('layer').get_weights()[0]
+        model.get_layer('layer').set_weights([kernel, model.get_layer('layer').get_weights()[1]])
+    return model
+
+
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+@pytest.mark.parametrize('external', ['all', 'weight'])
+@pytest.mark.parametrize('layer', ['QDense', 'QConv2D'])
+@pytest.mark.parametrize('alpha', ['auto', 'auto_po2'])
+def test_external_with_qkeras_alpha(test_case_id, alpha, layer, external, io_type):
+    """A QKeras alpha moves the bias and the scale of the weights to an ApplyAlpha layer, from which they must be
+    loaded too."""
+    pytest.importorskip('qkeras')
+    output_dir = test_root_path / test_case_id
+    model_a = make_qkeras_alpha(1, layer, alpha)
+    model_b = make_qkeras_alpha(2, layer, alpha)
+    model_loaded = model_b if external == 'all' else make_qkeras_alpha(1, layer, alpha, kernel_seed=2)
+
+    def convert_qkeras(model, name, roles=None):
+        config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Altera')
+        if roles:
+            config['LayerName']['layer']['ExternalParameters'] = roles
+        hls_model = hls4ml.converters.convert_from_keras_model(
+            model, hls_config=config, output_dir=str(output_dir / name), backend='Altera', io_type=io_type
+        )
+        hls_model.compile()
+        return hls_model
+
+    hls_a = convert_qkeras(model_a, 'constant_a')
+    hls_b = convert_qkeras(model_b, 'constant_b')
+    hls_loaded = convert_qkeras(model_loaded, 'constant_loaded')
+    hls_external = convert_qkeras(model_a, 'external', ['weight', 'bias'] if external == 'all' else ['weight'])
+    alpha_layer = hls_external.graph['layer_alpha']
+    assert alpha_layer.get_attr('external_parameters') == (['scale', 'bias'] if external == 'all' else ['scale'])
+    for name in ['scale', 'bias']:
+        assert hls_b.graph['layer_alpha'].get_weights(name).type.precision == alpha_layer.get_weights(name).type.precision
+
+    X = np.random.default_rng(0).uniform(-2, 2, (20, *model_a.input_shape[1:]))
+    y_a = hls_a.predict(X)
+    y_loaded = hls_loaded.predict(X)
+    assert not np.array_equal(y_a, y_loaded)
+    np.testing.assert_array_equal(hls_external.predict(X), y_a)
+
+    hls4ml.backends.get_backend('Altera').load_parameters(hls_external, hls_b)
+    np.testing.assert_array_equal(hls_external.predict(X), y_loaded)
+
+
 def test_external_unsupported_layer(test_case_id):
     model = tf.keras.models.Sequential()
     model.add(Input((5, 3)))

@@ -213,6 +213,12 @@ class QKerasFactorizeAlpha(OptimizerPass):
             'bias_quantizer': bias_quantizer,
             'trace': node.get_attr('trace', False),
         }
+        # The scale depends on the weights and the bias moves, so external ones must be loaded into the new layer too
+        external = node.get_attr('external_parameters') or ()
+        if alpha_external := [
+            alpha_role for role, alpha_role in [('weight', 'scale'), ('bias', 'bias')] if role in external
+        ]:
+            attrs['external_parameters'] = alpha_external
         alpha_layer = model.make_node(ApplyAlpha, node.name + '_alpha', attrs, node.outputs)
         model.insert_node(alpha_layer)
         return True
