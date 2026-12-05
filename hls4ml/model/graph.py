@@ -47,7 +47,7 @@ class HLSConfig(Serializable):
         self.layer_type_strategy = {}
         self.layer_name_strategy = {}
 
-        self.trace_output = self.get_config_value('TraceOutput', False)
+        self.trace_output = False
 
         self.pipeline_style = 'auto'
         self.pipeline_ii = None

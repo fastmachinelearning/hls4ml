@@ -269,7 +269,6 @@ def config_from_keras_model(
     model_config['ReuseFactor'] = default_reuse_factor
     model_config['Strategy'] = 'Latency'
     model_config['BramFactor'] = 1_000_000_000
-    model_config['TraceOutput'] = False
 
     config['Model'] = model_config
 
@@ -367,7 +366,6 @@ def config_from_pytorch_model(
     model_config['TransposeOutputs'] = transpose_outputs
     model_config['Strategy'] = 'Latency'
     model_config['BramFactor'] = 1_000_000_000
-    model_config['TraceOutput'] = False
 
     config['Model'] = model_config
     config['PytorchModel'] = model
@@ -502,7 +500,6 @@ def config_from_onnx_model(
     model_config['ReuseFactor'] = default_reuse_factor
     model_config['Strategy'] = 'Latency'
     model_config['BramFactor'] = 1_000_000_000
-    model_config['TraceOutput'] = False
 
     config['Model'] = model_config
 
