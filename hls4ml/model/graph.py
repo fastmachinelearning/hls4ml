@@ -47,10 +47,6 @@ class HLSConfig(Serializable):
         self.layer_type_strategy = {}
         self.layer_name_strategy = {}
 
-        self.model_compression = False
-        self.layer_type_compression = {}
-        self.layer_name_compression = {}
-
         self.trace_output = self.get_config_value('TraceOutput', False)
 
         self.pipeline_style = 'auto'
@@ -169,15 +165,6 @@ class HLSConfig(Serializable):
     def is_resource_strategy(self, layer):
         return self.get_strategy(layer).lower() == 'resource'
 
-    def get_compression(self, layer):
-        compression = self.layer_name_compression.get(layer.name.lower())
-        if compression is None:
-            compression = self.layer_type_compression.get(layer.class_name.lower())
-        if compression is None:
-            compression = self.model_compression
-
-        return compression
-
     def parse_name_config(self, layer_name, layer_cfg):
         """This is used by _parse_hls_config below, but also in optimizers when a new layer config is created"""
         precision_cfg = layer_cfg.get('Precision')
@@ -198,10 +185,6 @@ class HLSConfig(Serializable):
         strategy = layer_cfg.get('Strategy')
         if strategy is not None:
             self.layer_name_strategy[layer_name.lower()] = convert_to_snake_case(strategy)
-
-        compression = layer_cfg.get('Compression')
-        if compression is not None:
-            self.layer_name_compression[layer_name.lower()] = bool(compression)
 
     def get_writer_config(self):
         return self.writer_config
@@ -241,7 +224,6 @@ class HLSConfig(Serializable):
             self.model_rf = model_cfg.get('ReuseFactor')
             self.model_targ_cycles = model_cfg.get('TargetCycles')
             self.model_strategy = convert_to_snake_case(model_cfg.get('Strategy', 'Latency'))
-            self.model_compression = bool(model_cfg.get('Compression', 0))
             self.pipeline_style = model_cfg.get('PipelineStyle', 'auto')
             self.pipeline_ii = model_cfg.get('PipelineInterval', None)
 
@@ -266,10 +248,6 @@ class HLSConfig(Serializable):
                 strategy = layer_cfg.get('Strategy')
                 if strategy is not None:
                     self.layer_type_strategy[layer_type.lower()] = convert_to_snake_case(strategy)
-
-                compression = layer_cfg.get('Compression')
-                if compression is not None:
-                    self.layer_type_compression[layer_type.lower()] = bool(compression)
 
         layer_name_cfg = hls_config.get('LayerName')
         if layer_name_cfg is not None:
@@ -302,10 +280,6 @@ class HLSConfig(Serializable):
         state['layer_type_strategy'] = self.layer_type_strategy.copy()
         state['layer_name_strategy'] = self.layer_name_strategy.copy()
 
-        state['model_compression'] = self.model_compression
-        state['layer_type_compression'] = self.layer_type_compression.copy()
-        state['layer_name_compression'] = self.layer_name_compression.copy()
-
         state['trace_output'] = self.trace_output
         state['pipeline_style'] = self.pipeline_style
         state['pipeline_ii'] = self.pipeline_ii
@@ -335,10 +309,6 @@ class HLSConfig(Serializable):
         config.model_strategy = state['model_strategy']
         config.layer_type_strategy = state['layer_type_strategy']
         config.layer_name_strategy = state['layer_name_strategy']
-
-        config.model_compression = state['model_compression']
-        config.layer_type_compression = state['layer_type_compression']
-        config.layer_name_compression = state['layer_name_compression']
 
         config.trace_output = state['trace_output']
         config.pipeline_style = state['pipeline_style']

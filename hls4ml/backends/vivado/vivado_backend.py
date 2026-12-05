@@ -404,16 +404,11 @@ class VivadoBackend(FPGABackend):
     @layer_optimizer(Dense)
     def init_dense(self, layer):
         index_t = IntegerPrecisionType(width=1, signed=False)
-        compression = layer.model.config.get_compression(layer)
         if layer.model.config.is_resource_strategy(layer):
             n_in, n_out = self.get_layer_mult_size(layer)
             self.set_target_reuse_factor(layer)
             self.set_closest_reuse_factor(layer, n_in, n_out)
-            if compression:
-                layer.set_attr('strategy', 'compressed')
-                index_t = layer.get_weights('weight').type.index_precision
-            else:
-                layer.set_attr('strategy', 'resource')
+            layer.set_attr('strategy', 'resource')
         elif layer.model.config.get_strategy(layer).lower() == 'resource_unrolled':
             use_resource_instead = False
             if layer.get_attr('reuse_factor', 1) == 1:
@@ -998,7 +993,7 @@ class VivadoBackend(FPGABackend):
         pf = layer.attributes.get('parallelization_factor', recipe['L0'])
         layer.attributes['parallelization_factor'] = pf
 
-        layer.add_weights(compression=layer.model.config.get_compression(layer))
+        layer.add_weights()
         layer.add_bias()
 
         strategy: str | None = layer.model.config.get_strategy(layer)

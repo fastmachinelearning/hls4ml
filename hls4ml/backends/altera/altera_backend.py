@@ -260,16 +260,9 @@ class AlteraBackend(FPGABackend):
         layer.set_attr('rfpad', 0)
         layer.set_attr('bfpad', 0)
 
-        if layer.model.config.get_compression(layer):
-            layer.set_attr('strategy', 'compressed')
-        else:
-            n_in, n_out = self.get_layer_mult_size(layer)
-            self.set_closest_reuse_factor(layer, n_in, n_out)
-            layer.set_attr('strategy', 'resource')
-
-        if layer.model.config.is_resource_strategy(layer):
-            if layer.model.config.get_compression(layer):
-                index_t = layer.get_weights('weight').type.index_precision
+        n_in, n_out = self.get_layer_mult_size(layer)
+        self.set_closest_reuse_factor(layer, n_in, n_out)
+        layer.set_attr('strategy', 'resource')
 
         layer.set_attr('index_t', NamedType(f'layer{layer.index}_index', index_t))
 
@@ -397,7 +390,6 @@ class AlteraBackend(FPGABackend):
                     0 : layer.get_attr('n_in'), i * layer.get_attr('n_out') : (i + 1) * layer.get_attr('n_out')
                 ],
                 quantizer=layer.get_attr('weight_quantizer'),
-                compression=None,
             )
             layer.add_weights_variable(
                 name=f'recurrent_weight_{weight_types[i]}',
@@ -407,7 +399,6 @@ class AlteraBackend(FPGABackend):
                     0 : layer.get_attr('n_out'), i * layer.get_attr('n_out') : (i + 1) * layer.get_attr('n_out')
                 ],
                 quantizer=layer.get_attr('weight_quantizer'),
-                compression=None,
             )
             layer.add_weights_variable(
                 name=f'bias_{weight_types[i]}',
@@ -415,7 +406,6 @@ class AlteraBackend(FPGABackend):
                 precision=copy.deepcopy(layer.types['bias_t'].precision),
                 data=bias_data[i * layer.get_attr('n_out') : (i + 1) * (layer.get_attr('n_out'))],
                 quantizer=layer.get_attr('weight_quantizer'),
-                compression=None,
             )
 
     @layer_optimizer(SimpleRNN)
@@ -476,7 +466,7 @@ class AlteraBackend(FPGABackend):
         pf = layer.attributes.get('parallelization_factor', recipe['L0'])
         layer.attributes['parallelization_factor'] = pf
 
-        layer.add_weights(compression=layer.model.config.get_compression(layer))
+        layer.add_weights()
         layer.add_bias()
 
         strategy: str | None = layer.model.config.get_strategy(layer)

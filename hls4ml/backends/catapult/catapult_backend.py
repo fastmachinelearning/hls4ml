@@ -278,16 +278,11 @@ class CatapultBackend(FPGABackend):
     @layer_optimizer(Dense)
     def init_dense(self, layer):
         index_t = IntegerPrecisionType(width=1, signed=False)
-        compression = layer.model.config.get_compression(layer)
         if layer.model.config.is_resource_strategy(layer):
             n_in, n_out = self.get_layer_mult_size(layer)
             self.set_target_reuse_factor(layer)
             self.set_closest_reuse_factor(layer, n_in, n_out)
-            if compression:
-                layer.set_attr('strategy', 'compressed')
-                index_t = layer.get_weights('weight').type.index_precision
-            else:
-                layer.set_attr('strategy', 'resource')
+            layer.set_attr('strategy', 'resource')
         else:
             layer.set_attr('strategy', 'latency')
         layer.set_attr('index_t', NamedType(f'layer{layer.index}_index', index_t))

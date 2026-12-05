@@ -144,7 +144,6 @@ It looks like this:
        Dense:
          ReuseFactor: 2
          Strategy: Resource
-         Compression: True
 
 There are a number of configuration options that you have.  Let's go through them.  You have basic setup parameters:
 

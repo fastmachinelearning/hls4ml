@@ -17,7 +17,6 @@ from hls4ml.model.attributes import (
     WeightMapping,
 )
 from hls4ml.model.types import (
-    CompressedWeightVariable,
     ExponentPrecisionType,
     ExponentWeightVariable,
     FixedPrecisionType,
@@ -292,10 +291,8 @@ class Layer(Serializable):
 
         self.set_attr(out_name, out)
 
-    def add_weights(self, quantizer=None, compression=False):
-        self.add_weights_variable(
-            name='weight', var_name='w{index}', data='weight', quantizer=quantizer, compression=compression
-        )
+    def add_weights(self, quantizer=None):
+        self.add_weights_variable(name='weight', var_name='w{index}', data='weight', quantizer=quantizer)
 
     def add_bias(self, quantizer=None):
         data = self.get_attr('bias_data', None)
@@ -317,9 +314,7 @@ class Layer(Serializable):
             name='bias', var_name='b{index}', type_name=type_name, precision=precision, data=data, quantizer=quantizer
         )
 
-    def add_weights_variable(
-        self, name, var_name=None, type_name=None, precision=None, data=None, quantizer=None, compression=False
-    ):
+    def add_weights_variable(self, name, var_name=None, type_name=None, precision=None, data=None, quantizer=None):
         if var_name is None:
             var_name = name + '{index}'
 
@@ -349,18 +344,7 @@ class Layer(Serializable):
             elif isinstance(quantizer.hls_type, ExponentPrecisionType):
                 exponent_type = True
 
-        if compression:
-            # TODO reuse factor may not be available here
-            var = CompressedWeightVariable(
-                var_name,
-                type_name=type_name,
-                precision=precision,
-                quantizer=quantizer,
-                data=data,
-                reuse_factor=self.get_attr('reuse_factor', 1),
-                index=self.index,
-            )
-        elif exponent_type:
+        if exponent_type:
             var = ExponentWeightVariable(
                 var_name, type_name=type_name, precision=precision, quantizer=quantizer, data=data, index=self.index
             )
@@ -517,7 +501,7 @@ class Dense(Layer):
         shape = list(self.get_input_variable().shape)
         shape[-1] = self.attributes['n_out']
         self.add_output_variable(shape)
-        self.add_weights(quantizer=self.get_attr('weight_quantizer'), compression=self.model.config.get_compression(self))
+        self.add_weights(quantizer=self.get_attr('weight_quantizer'))
         self.add_bias(quantizer=self.get_attr('bias_quantizer'))
 
 
@@ -1996,7 +1980,7 @@ class EinsumDense(Layer):
     def initialize(self):
         out_shape = self.attributes['out_shape']
         self.add_output_variable(list(out_shape))
-        self.add_weights(compression=self.model.config.get_compression(self))
+        self.add_weights()
         self.add_bias()
 
 
