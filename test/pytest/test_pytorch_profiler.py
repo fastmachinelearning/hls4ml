@@ -157,3 +157,48 @@ def test_compare_pytorch_model(channels_last_conversion):
     diffs = [bar.get_height() for bar in fig.axes[0].patches]
     assert sorted(labels) == sorted(trace)
     assert max(diffs) < 1e-3
+
+
+class InplaceReluModel(torch.nn.Module):
+    def __init__(self) -> None:
+        super().__init__()
+        self.fc1 = nn.Linear(4, 8)
+        self.act = nn.ReLU(inplace=True)
+        self.fc2 = nn.Linear(8, 3)
+
+    def forward(self, x):
+        return self.fc2(self.act(self.fc1(x)))
+
+
+def test_get_ymodel_torch_inplace_op():
+    """An in-place op must not overwrite the recorded output of the layer before it."""
+    model = InplaceReluModel().eval()
+    X = np.random.rand(10, 4).astype(np.float32) * 2 - 1
+    ymodel = get_ymodel_torch(model, X)
+    expected = model.fc1(torch.tensor(X)).detach().numpy()
+    np.testing.assert_allclose(ymodel['fc1'], expected, rtol=1e-6)
+    assert (ymodel['fc1'] < 0).any()
+
+
+class BatchNormDropoutModel(torch.nn.Module):
+    def __init__(self) -> None:
+        super().__init__()
+        self.fc = nn.Linear(4, 6)
+        self.bn = nn.BatchNorm1d(6)
+        self.dropout = nn.Dropout(0.5)
+
+    def forward(self, x):
+        return self.dropout(self.bn(self.fc(x)))
+
+
+def test_get_ymodel_torch_dict_input_and_train_mode():
+    model = BatchNormDropoutModel()
+    model.train()
+    running_mean = model.bn.running_mean.clone()
+    X = np.random.rand(10, 4).astype(np.float32)
+    first = get_ymodel_torch(model, {'x': X})
+    second = get_ymodel_torch(model, X)
+    assert model.training
+    assert torch.equal(model.bn.running_mean, running_mean)
+    for name in first:
+        np.testing.assert_array_equal(first[name], second[name])

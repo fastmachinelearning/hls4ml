@@ -647,11 +647,13 @@ def get_ymodel_torch(torch_model, X):
 
     The model is traced with the same tracer that the PyTorch converter uses, so the keys are
     the names hls4ml gives the layers and can be compared directly with ``ModelGraph.trace()``.
+    The model is evaluated in eval mode, and its previous mode is restored afterwards.
 
     Args:
         torch_model (torch.nn.Module): A PyTorch model.
-        X (ndarray or list of ndarray): Test data on which to evaluate the model. For models with
-            multiple inputs, pass a list holding one array per input of ``forward()``.
+        X (ndarray, list of ndarray or dict): Test data on which to evaluate the model. For models with
+            multiple inputs, pass a list holding one array per input of ``forward()``, in order,
+            or a dict mapping the input names of ``forward()`` to arrays.
 
     Returns:
         dict: A dictionary in the form {"layer_name": output array of layer}.
@@ -659,18 +661,30 @@ def get_ymodel_torch(torch_model, X):
     from hls4ml.utils.torch import CustomFXTracer
 
     graph_module = torch.fx.GraphModule(torch_model, CustomFXTracer().trace(torch_model))
+    if isinstance(X, dict):
+        input_names = [node.name for node in graph_module.graph.nodes if node.op == 'placeholder']
+        missing = [name for name in input_names if name not in X]
+        if missing:
+            raise ValueError(f'No test data for model input(s) {missing}, expected the keys {input_names}')
+        X = [X[name] for name in input_names]
+    inputs = X if isinstance(X, (list, tuple)) else [X]
     ymodel = {}
 
     class _Recorder(torch.fx.Interpreter):
         def run_node(self, node):
             result = super().run_node(node)
             if node.op in ('call_module', 'call_function', 'call_method') and isinstance(result, torch.Tensor):
-                ymodel[node.name] = result.detach().cpu().numpy()
+                # Copy: the array shares memory with the tensor, which a later in-place op may change
+                ymodel[node.name] = result.detach().cpu().numpy().copy()
             return result
 
-    inputs = X if isinstance(X, (list, tuple)) else [X]
-    with torch.no_grad():
-        _Recorder(graph_module).run(*[torch.as_tensor(np.asarray(x), dtype=torch.float32) for x in inputs])
+    was_training = torch_model.training
+    torch_model.eval()
+    try:
+        with torch.no_grad():
+            _Recorder(graph_module).run(*[torch.as_tensor(np.asarray(x), dtype=torch.float32) for x in inputs])
+    finally:
+        torch_model.train(was_training)
     print('Done taking outputs for PyTorch model.')
     return ymodel
 
@@ -736,11 +750,26 @@ def _dist_diff(ymodel, ysim):
     return f
 
 
+def _channels_last_inputs(X):
+    """Move the channel axis of each input with more than two dimensions to the end."""
+
+    def move(x):
+        return np.ascontiguousarray(np.moveaxis(x, 1, -1)) if np.ndim(x) > 2 else x
+
+    if isinstance(X, dict):
+        return {name: move(x) for name, x in X.items()}
+    if isinstance(X, (list, tuple)):
+        return [move(x) for x in X]
+    return move(X)
+
+
 def compare(keras_model, hls_model, X, plot_type='dist_diff'):
     """Compare each layer's output in keras and hls model. Note that the hls_model should not be compiled before using this.
 
     Args:
-        keras_model: Original Keras or PyTorch model.
+        keras_model: Original Keras or PyTorch model. The parameter keeps its name for backward
+            compatibility. For PyTorch models, layers that return tuples, such as ``nn.LSTM`` and
+            ``nn.GRU``, are not supported yet.
         hls_model (ModelGraph): Converted ModelGraph, with "Trace:True" in the configuration file.
         X (ndarray, list of ndarray or dict): Input tensor for the model. For models with multiple inputs,
             pass a list holding one array per model input, ordered as
@@ -759,23 +788,23 @@ def compare(keras_model, hls_model, X, plot_type='dist_diff'):
     # Take in output from both models
     # Note that each y is a dictionary with structure {"layer_name": flattened output array}
     X_hls = X
-    if __torch_profiling_enabled__ and isinstance(keras_model, torch.nn.Module):
+    is_torch = __torch_profiling_enabled__ and isinstance(keras_model, torch.nn.Module)
+    if is_torch:
         ymodel = get_ymodel_torch(keras_model, X)
-        # hls4ml computes PyTorch layers channels-last unless the conversion is turned off,
-        # so move the channel axis of the reference outputs to match the trace.
-        channels_last = hls_model.config.config['HLSConfig']['Model'].get('ChannelsLastConversion', 'off')
-        if channels_last != 'off':
-            ymodel = {name: np.moveaxis(y, 1, -1) if y.ndim > 2 else y for name, y in ymodel.items()}
         # With 'internal', the converted model expects channels-last inputs.
-        if channels_last == 'internal':
-            X_hls = (
-                [np.ascontiguousarray(np.moveaxis(x, 1, -1)) if np.ndim(x) > 2 else x for x in X]
-                if isinstance(X, list)
-                else (np.ascontiguousarray(np.moveaxis(X, 1, -1)) if np.ndim(X) > 2 else X)
-            )
+        if hls_model.config.config['HLSConfig']['Model'].get('ChannelsLastConversion', 'off') == 'internal':
+            X_hls = _channels_last_inputs(X)
     else:
         ymodel = get_ymodel_keras(keras_model, X)
     _, ysim = hls_model.trace(_hlsmodel_inputs(hls_model, X_hls))
+    if is_torch:
+        # hls4ml computes most layers channels-last, so move the channel axis of a reference
+        # output to the end when that, and only that, gives the shape of the traced output.
+        for name, y in ymodel.items():
+            if name in ysim and y.ndim > 2:
+                sim_shape = np.shape(ysim[name])[1:]
+                if y.shape[1:] != sim_shape and np.moveaxis(y, 1, -1).shape[1:] == sim_shape:
+                    ymodel[name] = np.moveaxis(y, 1, -1)
 
     print('Plotting difference...')
     f = plt.figure()
