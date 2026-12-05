@@ -153,7 +153,7 @@ def parse_altera_report(hls_dir):
 
     report = {}
     for prj in prjList:
-        targetType = os.path.basename(prjList[0]).rsplit('.', 2)[1]
+        targetType = os.path.basename(prj).rsplit('.', 2)[1]
         report[targetType] = _parse_single_report(prj)
 
     return report
@@ -205,8 +205,8 @@ def _is_running_in_notebook():
             return False  # Terminal running IPython
         else:
             return False  # Other type (?)
-    except NameError:
-        return False  # Probably standard Python interpreter
+    except ImportError:
+        return False  # IPython is not installed
 
 
 _table_css = """

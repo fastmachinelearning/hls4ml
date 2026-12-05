@@ -99,19 +99,6 @@ template <class data_T, class res_T, typename CONFIG_T> void sigmoid(const data_
 
 enum class softmax_implementation { latency = 0, legacy = 1, stable = 2, argmax = 3 };
 
-template <class data_T, unsigned table_size> inline unsigned softmax_idx_from_real_val_negative(const data_T x) {
-    // Number of address bits for table
-    static constexpr int N = ceillog2<table_size>::val;
-
-    // Slice the top N bits of the input
-    [[intel::fpga_register]] ac_int<N, false> y = x.template slc<N>(x.width - N - 1);
-
-    // If x is the most negative value, the slice will be 0, so we need to set the 0-th bit to ensure correctness
-    if (x != 0 && y == 0)
-        y[0] = 1;
-    return y.to_uint();
-}
-
 template <class data_T, unsigned table_size> inline unsigned softmax_idx_from_real_val(const data_T x) {
     // Number of address bits for table
     static constexpr int N = ceillog2<table_size>::val;
@@ -139,8 +126,9 @@ template <class data_T, class res_T, typename CONFIG_T> void softmax_stable(cons
     [[intel::fpga_register]] typename CONFIG_T::accum_t exp_res[CONFIG_T::n_in];
     #pragma unroll
     for (unsigned i = 0; i < CONFIG_T::n_in; i++) {
-        exp_res[i] = CONFIG_T::exp_table[softmax_idx_from_real_val<typename CONFIG_T::inp_norm_t, CONFIG_T::exp_table_size>(
-            d_xi_xmax[i])]; // input_t, CONFIG_T
+        unsigned x = softmax_idx_from_real_val<typename CONFIG_T::inp_norm_t, CONFIG_T::exp_table_size>(d_xi_xmax[i]);
+        // The maximum is exactly exp(0) = 1, which keeps it strictly above anything else in the first bucket
+        exp_res[i] = (d_xi_xmax[i] == 0) ? typename CONFIG_T::exp_table_t(1) : CONFIG_T::exp_table[x];
     }
 
     // Explicitly sum previously calculated exponentials with an adder tree
@@ -162,7 +150,7 @@ template <class data_T, class res_T, typename CONFIG_T> void softmax_stable(cons
 template <class data_T, class res_T, typename CONFIG_T> void softmax_latency(const data_T &data, res_T &res) {
 
     // Calculate all the e^x's
-    [[intel::fpga_register]] typename CONFIG_T::exp_table_t exp_res[CONFIG_T::n_in];
+    [[intel::fpga_register]] typename CONFIG_T::accum_t exp_res[CONFIG_T::n_in];
     #pragma unroll
     for (unsigned i = 0; i < CONFIG_T::n_in; i++) {
         exp_res[i] =
@@ -170,13 +158,13 @@ template <class data_T, class res_T, typename CONFIG_T> void softmax_latency(con
     }
 
     // Explicitly sum the results with an adder tree.
-    Op_add<typename CONFIG_T::exp_table_t> op_add;
-    [[intel::fpga_register]] typename CONFIG_T::exp_table_t exp_sum =
-        reduce<typename CONFIG_T::exp_table_t, CONFIG_T::n_in, Op_add<typename CONFIG_T::exp_table_t>>(exp_res, op_add);
+    Op_add<typename CONFIG_T::accum_t> op_add;
+    [[intel::fpga_register]] typename CONFIG_T::inv_inp_t exp_sum =
+        reduce<typename CONFIG_T::accum_t, CONFIG_T::n_in, Op_add<typename CONFIG_T::accum_t>>(exp_res, op_add);
 
     // Multiply previously calculated exponetials with the reciprocal of the sum
     [[intel::fpga_register]] typename CONFIG_T::inv_table_t inv_exp_sum =
-        CONFIG_T::invert_table[softmax_idx_from_real_val<typename CONFIG_T::exp_table_t, CONFIG_T::inv_table_size>(exp_sum)];
+        CONFIG_T::invert_table[softmax_idx_from_real_val<typename CONFIG_T::inv_inp_t, CONFIG_T::inv_table_size>(exp_sum)];
     #pragma unroll
     for (unsigned i = 0; i < CONFIG_T::n_in; i++) {
         res[i] = exp_res[i] * inv_exp_sum;
@@ -189,12 +177,12 @@ template <class data_T, class res_T, typename CONFIG_T> void softmax_legacy(cons
 New_loop:
     #pragma unroll
     for (int ii = 0; ii < CONFIG_T::n_in; ii++) {
-        data_round[ii] = (data[ii] * CONFIG_T::table_size / 16).to_int();
+        data_round[ii] = (data[ii] * CONFIG_T::exp_table_size / 16).to_int();
     }
 NN_Outer:
     #pragma unroll
     for (int ii = 0; ii < CONFIG_T::n_in; ii++) {
-        typename CONFIG_T::exp_table_t exp_res_temp = 0;
+        typename CONFIG_T::accum_t exp_res_temp = 0;
     NN_Inner:
         #pragma unroll
         for (int jj = 0; jj < CONFIG_T::n_in; jj++) {
@@ -202,22 +190,22 @@ NN_Outer:
                 exp_res_temp += 1;
             } else {
                 int _data_cache = (data_round[jj] - data_round[ii]);
-                int index = _data_cache + 8 * CONFIG_T::table_size / 16;
+                int index = _data_cache + 8 * CONFIG_T::exp_table_size / 16;
 
                 if (index < 0)
                     index = 0;
-                if (index > CONFIG_T::table_size - 1)
-                    index = CONFIG_T::table_size - 1;
+                if (index > CONFIG_T::exp_table_size - 1)
+                    index = CONFIG_T::exp_table_size - 1;
 
                 typename CONFIG_T::exp_table_t temp_exp = CONFIG_T::exp_table[index];
                 exp_res_temp += temp_exp;
             }
         }
-        int exp_res_index = (exp_res_temp * CONFIG_T::table_size / 64).to_int();
+        int exp_res_index = (exp_res_temp * CONFIG_T::inv_table_size / 64).to_int();
         if (exp_res_index < 0)
             exp_res_index = 0;
-        if (exp_res_index > CONFIG_T::table_size - 1)
-            exp_res_index = CONFIG_T::table_size - 1;
+        if (exp_res_index > CONFIG_T::inv_table_size - 1)
+            exp_res_index = CONFIG_T::inv_table_size - 1;
         res[ii] = CONFIG_T::invert_table[exp_res_index];
     }
 }
@@ -519,16 +507,18 @@ template <class data_T, class res_T, typename CONFIG_T> void binary_tanh(const d
 //       Ternary TanH Activation
 // *************************************************
 template <class data_T, class res_T, typename CONFIG_T> void ternary_tanh(const data_T &data, res_T &res) {
+    // As in QKeras: 1 at or above 0.5, -1 at or below -0.5
+    const ac_fixed<2, 1, true> half = 0.5;
     #pragma unroll
     for (int ii = 0; ii < CONFIG_T::n_in; ii++) {
-        auto datareg = 2 * data[ii];
+        auto datareg = data[ii];
         typename res_T::value_type cache;
-        if (datareg > 1)
+        if (datareg >= half)
             cache = 1;
-        else if (datareg > -1 && datareg <= 1)
-            cache = 0;
-        else
+        else if (datareg <= -half)
             cache = -1;
+        else
+            cache = 0;
 
         res[ii] = cache;
     }

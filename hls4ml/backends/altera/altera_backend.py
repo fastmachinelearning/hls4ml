@@ -1,3 +1,4 @@
+import copy
 import subprocess
 from pathlib import Path
 from warnings import warn
@@ -37,7 +38,7 @@ class AlteraBackend(FPGABackend):
         self._register_flows()
 
     def _register_layer_attributes(self):
-        # Add RNN-specific recurrent_reuse_factor attribute
+        # Add RNN-specific table_size and table attributes
         rnn_layers = [
             SimpleRNN,
             LSTM,
@@ -46,7 +47,6 @@ class AlteraBackend(FPGABackend):
 
         for layer in rnn_layers:
             attrs = self.attribute_map.get(layer, [])
-            attrs.append(ConfigurableAttribute('recurrent_reuse_factor', default=1, description=descriptions.reuse_factor))
             attrs.append(ConfigurableAttribute('table_size', default=1024, description=descriptions.table_size))
             attrs.append(TypeAttribute('table', default=FixedPrecisionType(18, 8), description=descriptions.table_type))
             self.attribute_map[layer] = attrs
@@ -82,6 +82,11 @@ class AlteraBackend(FPGABackend):
             'altera:quantize_dense_output',
             'fuse_consecutive_batch_normalization',
             'altera:xnor_pooling',
+            'insert_zero_padding_before_binary_conv',
+            'binary_zero_padding',
+            'update_quantized_tanh_thresholds',
+            'validate_binary_input',
+            'narrow_po2_exponents',
         ]
         quantization_flow = register_flow('quantization', quantization_passes, requires=[init_flow], backend=self.name)
 
@@ -146,7 +151,14 @@ class AlteraBackend(FPGABackend):
         return self._writer_flow
 
     def create_initial_config(
-        self, part='Agilex7', clock_period=5, hyperopt_handshake=False, io_type='io_parallel', write_tar=False, **_
+        self,
+        part='Agilex7',
+        clock_period=5,
+        hyperopt_handshake=False,
+        io_type='io_parallel',
+        namespace=None,
+        write_tar=False,
+        **_,
     ):
         """Create initial configuration of the Altera backend.
 
@@ -156,6 +168,8 @@ class AlteraBackend(FPGABackend):
             hyperopt_handshake (bool, optional): Should hyper-optimized handshaking be used? Defaults to False
             io_type (str, optional): Type of implementation used. One of
                 'io_parallel' or 'io_stream'. Defaults to 'io_parallel'.
+            namespace (str, optional): Namespace for the kernel and pipe declarations. If None, the project name is
+                used, with the stamp appended if the project name is the default 'myproject'. Defaults to None.
             write_tar (bool, optional): If True, compresses the output directory into a .tar.gz file. Defaults to False.
 
         Returns:
@@ -170,7 +184,7 @@ class AlteraBackend(FPGABackend):
         config['IOType'] = io_type
         config['HLSConfig'] = {}
         config['WriterConfig'] = {
-            # TODO:  add namespace
+            'Namespace': namespace,
             'WriteTar': write_tar,
         }
 
@@ -195,7 +209,7 @@ class AlteraBackend(FPGABackend):
 
     def build(self, model, build_type='fpga_emu', run=False):
         """
-        Builds the project using Intel DPC++ (altera) compiler.
+        Builds the project using the Altera DPC++ compiler toolchain.
 
         Args:
             model (ModelGraph): The model to build
@@ -210,8 +224,8 @@ class AlteraBackend(FPGABackend):
         builddir.mkdir(exist_ok=True)
         try:
             subprocess.run('which ahls', shell=True, cwd=builddir, check=True)
-        except subprocess.CalledProcessError:
-            raise RuntimeError('Could not find ahls. Please configure the Altera HLS IP Gen toolchain appropriately')
+        except subprocess.CalledProcessError as e:
+            raise RuntimeError('Could not find ahls. Please configure the Altera HLS IP Gen toolchain appropriately') from e
         subprocess.run('cmake ..', shell=True, cwd=builddir, check=True)
         subprocess.run(f'make {build_type}', shell=True, cwd=builddir, check=True)
 
@@ -264,6 +278,7 @@ class AlteraBackend(FPGABackend):
             assert len(layer.get_input_variable().shape) == 1, (
                 'Softmax with io_parallel strategy cannot be used on multidimensional tensors.'
             )
+        self.validate_softmax_axis(layer)
 
     @layer_optimizer(Embedding)
     def init_embed(self, layer):
@@ -272,6 +287,7 @@ class AlteraBackend(FPGABackend):
 
     @layer_optimizer(GRU)
     def init_gru(self, layer):
+        self._warn_removed_reuse_factors(layer, ['recurrent_reuse_factor'])
         reuse_factor = layer.model.config.get_reuse_factor(layer)
         layer.set_attr('recurrent_reuse_factor', reuse_factor)
 
@@ -359,6 +375,7 @@ class AlteraBackend(FPGABackend):
 
     @layer_optimizer(LSTM)
     def init_lstm(self, layer):
+        self._warn_removed_reuse_factors(layer, ['recurrent_reuse_factor'])
         reuse_factor = layer.model.config.get_reuse_factor(layer)
         layer.set_attr('recurrent_reuse_factor', reuse_factor)
 
@@ -379,6 +396,7 @@ class AlteraBackend(FPGABackend):
             layer.add_weights_variable(
                 name=f'weight_{weight_types[i]}',
                 var_name=f'kernel_{weight_types[i]}_{{index}}',
+                precision=copy.deepcopy(layer.types['weight_t'].precision),
                 data=weights_data[
                     0 : layer.get_attr('n_in'), i * layer.get_attr('n_out') : (i + 1) * layer.get_attr('n_out')
                 ],
@@ -388,6 +406,7 @@ class AlteraBackend(FPGABackend):
             layer.add_weights_variable(
                 name=f'recurrent_weight_{weight_types[i]}',
                 var_name=f'recurrent_kernel_{weight_types[i]}_{{index}}',
+                precision=copy.deepcopy(layer.types['recurrent_weight_t'].precision),
                 data=rec_weights_data[
                     0 : layer.get_attr('n_out'), i * layer.get_attr('n_out') : (i + 1) * layer.get_attr('n_out')
                 ],
@@ -397,6 +416,7 @@ class AlteraBackend(FPGABackend):
             layer.add_weights_variable(
                 name=f'bias_{weight_types[i]}',
                 var_name=f'bias_{weight_types[i]}_{{index}}',
+                precision=copy.deepcopy(layer.types['bias_t'].precision),
                 data=bias_data[i * layer.get_attr('n_out') : (i + 1) * (layer.get_attr('n_out'))],
                 quantizer=layer.get_attr('weight_quantizer'),
                 compression=None,
@@ -404,6 +424,7 @@ class AlteraBackend(FPGABackend):
 
     @layer_optimizer(SimpleRNN)
     def init_simple_rnn(self, layer):
+        self._warn_removed_reuse_factors(layer, ['recurrent_reuse_factor'])
         reuse_factor = layer.model.config.get_reuse_factor(layer)
         layer.set_attr('recurrent_reuse_factor', reuse_factor)
 

@@ -1,3 +1,5 @@
+import warnings
+
 import numpy as np
 
 from hls4ml.model.types import (
@@ -97,20 +99,16 @@ class ACFixedPrecisionDefinition(PrecisionDefinition):
             self.saturation_bits,
         ]
         if args[0] == 1:
-            # Currently Altera ac_fixed requires at least two bits for both signed and unsigned cases
-            # Should be fixed in the future once Altera supports 1-bit unsigned ac_fixed
-            # We convert the precision in lossless manner but this is not possible for 1 bit signed types
-            if args[2] == 'true':
-                print(
-                    f'Warning: Current variable is 1-bit signed (ac_fixed<1,{args[1]},{args[2]}>)'
-                    'Current Altera HLS backend does not support 1 bit types therefore conversion '
-                    'of signed 1 bit type to 2 bits will be lossy when widened to 2 bits.'
-                )
-
-            # Widen by assigning the extra bit as the sign bit
+            # Currently Altera ac_fixed requires at least two bits for both signed and unsigned cases.
+            # Adding an integer bit keeps the step and every representable value, but a cast of an
+            # out-of-range value saturates or wraps at the 2-bit range instead of the 1-bit one.
+            warnings.warn(
+                f'ac_fixed<1,{args[1]},{args[2]}> is widened to ac_fixed<2,{args[1] + 1},{args[2]}>; '
+                'out-of-range values are no longer saturated or wrapped to the 1-bit range.',
+                stacklevel=2,
+            )
             args[0] = 2
             args[1] += 1
-            args[2] = 'true'
 
         if args[3] == 'AC_TRN' and args[4] == 'AC_WRAP':
             # This is the default, so we won't write the full definition for brevity
@@ -383,6 +381,40 @@ class StreamVariableConverter:
         tensor_var.__class__ = type(
             self.prefix + 'StreamVariable', (type(tensor_var), self.definition_cls), {'_wrapped': tensor_cls_fqn}
         )
+        return tensor_var
+
+
+# endregion
+
+# region ScalarStreamVariable
+
+
+class ScalarStreamVariableConverter:
+    """Convert a tensor variable into a stream that carries one value at a time.
+
+    Unlike ``StreamVariableConverter``, which packs the whole last dimension into each read, this keeps
+    the type of the variable, so each read returns a single value. A layer can then start on the first
+    value the layer before it produces, and each stream keeps the precision of the layer that writes it.
+    """
+
+    def __init__(self, type_converter, prefix, definition_cls):
+        self.type_converter = type_converter
+        self.prefix = prefix
+        self.definition_cls = definition_cls
+
+    def convert(self, tensor_var, depth=0):
+        if isinstance(tensor_var, self.definition_cls):  # Already converted
+            return tensor_var
+
+        tensor_var.pragma = ('stream', depth if depth > 0 else 2)
+        tensor_var.type = self.type_converter.convert(tensor_var.type)
+
+        tensor_cls_fqn = tensor_var.__class__.__module__ + '.' + tensor_var.__class__.__qualname__
+
+        tensor_var.__class__ = type(
+            self.prefix + 'ScalarStreamVariable', (type(tensor_var), self.definition_cls), {'_wrapped': tensor_cls_fqn}
+        )
+
         return tensor_var
 
 

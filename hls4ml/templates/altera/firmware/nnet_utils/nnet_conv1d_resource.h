@@ -76,7 +76,7 @@ ColLoop:
 //       1D Convolution for 3x1 kernels from Winograd's algoirithm
 // ****************************************************************
 
-// Explicity transofrmed input (B'dB) needed for Winograd convolution, as explained by Lavin & Gray (2015)
+// Explicitly transformed input (B'dB) needed for Winograd convolution, as explained by Lavin & Gray (2015)
 template <typename data_T, typename res_T>
 inline void winograd_transform_input_tile_3x1_kernel(const data_T I[4], res_T D[4]) {
     D[0] = I[0] - I[2];
@@ -226,7 +226,7 @@ void conv_1d_resource_cl(const data_T &data, res_T &res, const typename CONFIG_T
         (CONFIG_T::implementation == nnet::conv1d_implementation::combination ||
          CONFIG_T::implementation == nnet::conv1d_implementation::winograd);
 
-    if (CONFIG_T::filt_width == 3 && winograd_conditions) {
+    if constexpr (CONFIG_T::filt_width == 3 && winograd_conditions) {
         winograd_conv1d_3x1_kernel_cl<data_T, res_T, CONFIG_T>(data, res, weights, biases);
     } else {
         conv_1d_im2col_cl<data_T, res_T, CONFIG_T>(data, res, weights, biases);

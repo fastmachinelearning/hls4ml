@@ -120,8 +120,8 @@ void softmax_latency(hls::stream<data_T> &data, hls::stream<res_T> &res) {
     if (!initialized) {
         // Note we are exponentiating the inputs, which have type data_T
         init_exp_table<typename data_T::value_type, CONFIG_T>(exp_table);
-        // Note we are inverting the summed exponentials, which have type accum_t
-        init_invert_table<typename CONFIG_T::accum_t, CONFIG_T>(invert_table);
+        // Note we are inverting the summed exponentials, cast to inv_inp_t
+        init_invert_table<typename CONFIG_T::inv_inp_t, CONFIG_T>(invert_table);
         initialized = true;
     }
 
@@ -182,7 +182,7 @@ void softmax_stable(hls::stream<data_T> &data, hls::stream<res_T> &res) {
         // Note we are exponentiating the inputs, which have type data_T
         init_exp_table<typename CONFIG_T::inp_norm_t, CONFIG_T>(exp_table, true);
         // Note we are inverting the exponentials, which have type exp_table_t
-        init_invert_table<typename CONFIG_T::inv_inp_t, CONFIG_T>(invert_table);
+        init_invert_table<typename CONFIG_T::inv_inp_t, CONFIG_T>(invert_table, true);
         initialized = true;
     }
 
@@ -219,7 +219,8 @@ SoftmaxArrayLoop:
         for (unsigned j = 0; j < data_T::size; j++) {
             #pragma HLS UNROLL
             unsigned x = softmax_idx_from_real_val<typename CONFIG_T::inp_norm_t, CONFIG_T::exp_table_size>(d_xi_xmax[j]);
-            exp_res[j] = exp_table[x];
+            // The maximum is exactly exp(0) = 1, which keeps it strictly above anything else in the first bucket
+            exp_res[j] = (d_xi_xmax[j] == 0) ? typename CONFIG_T::exp_table_t(1) : exp_table[x];
         }
 
         // Explicitly sum the results with an adder tree.
@@ -288,8 +289,8 @@ SoftmaxInitLoop:
                 if (i == j) {
                     exp_diff_res = 1;
                 } else {
-                    auto data_round = (data_cache[j] - data_cache[i]) * CONFIG_T::table_size / 16;
-                    int index = data_round + 8 * CONFIG_T::table_size / 16;
+                    auto data_round = (data_cache[j] - data_cache[i]) * CONFIG_T::exp_table_size / 16;
+                    int index = data_round + 8 * CONFIG_T::exp_table_size / 16;
                     if (index < 0)
                         index = 0;
                     if (index > CONFIG_T::exp_table_size - 1)
@@ -308,7 +309,7 @@ SoftmaxInitLoop:
         for (unsigned j = 0; j < res_T::size; j++) {
             #pragma HLS UNROLL
 
-            int exp_res_index = exp_res[j] * CONFIG_T::table_size / 64;
+            int exp_res_index = exp_res[j] * CONFIG_T::inv_table_size / 64;
             if (exp_res_index < 0)
                 exp_res_index = 0;
             if (exp_res_index > CONFIG_T::inv_table_size - 1)
@@ -513,6 +514,34 @@ LeakyReLUActLoop:
                 out_data[j] = in_data[j];
             else
                 out_data[j] = alpha * in_data[j];
+        }
+        res.write(out_data);
+    }
+}
+
+// *************************************************
+//       Clipped RELU Activation
+// *************************************************
+
+template <class data_T, class param_T, class res_T, typename CONFIG_T>
+void clippedrelu(hls::stream<data_T> &data, param_T max_val, hls::stream<res_T> &res) {
+ClippedReLUActLoop:
+    for (int i = 0; i < CONFIG_T::n_in / res_T::size; i++) {
+        #pragma HLS PIPELINE
+
+        data_T in_data = data.read();
+        res_T out_data;
+        PRAGMA_DATA_PACK(out_data)
+
+    ClippedReLUPackLoop:
+        for (int j = 0; j < res_T::size; j++) {
+            #pragma HLS UNROLL
+            if (in_data[j] < 0)
+                out_data[j] = 0;
+            else if (in_data[j] > max_val)
+                out_data[j] = max_val;
+            else
+                out_data[j] = in_data[j];
         }
         res.write(out_data);
     }
@@ -779,6 +808,8 @@ PReLUActLoop:
 // *************************************************
 template <class data_T, class res_T, typename CONFIG_T>
 void ternary_tanh(hls::stream<data_T> &data, hls::stream<res_T> &res) {
+    // As in QKeras: 1 at or above 0.5, -1 at or below -0.5
+    const ap_fixed<2, 1> half = 0.5;
 PReLUActLoop:
     for (int i = 0; i < CONFIG_T::n_in / res_T::size; i++) {
         #pragma HLS PIPELINE
@@ -790,9 +821,9 @@ PReLUActLoop:
     PReLUPackLoop:
         for (int j = 0; j < res_T::size; j++) {
             #pragma HLS UNROLL
-            if (in_data[j] > 1)
+            if (in_data[j] >= half)
                 out_data[j] = (typename res_T::value_type)1;
-            else if (in_data[j] <= -1)
+            else if (in_data[j] <= -half)
                 out_data[j] = (typename res_T::value_type) - 1;
             else
                 out_data[j] = (typename res_T::value_type)0;

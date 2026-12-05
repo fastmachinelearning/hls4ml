@@ -2,9 +2,9 @@
     "report": {
         "HLS": {
             "total": {
-                "alut": 413,
-                "reg": 299,
-                "ram": 6,
+                "alut": 369,
+                "reg": 202,
+                "ram": 4,
                 "dsp": 0,
                 "mlab": 2
             },
@@ -19,7 +19,7 @@
         "Loop": {
             "worstFrequency": "200.0",
             "worstII": "1",
-            "worstLatency": "7.0"
+            "worstLatency": "4.0"
         }
     }
 }

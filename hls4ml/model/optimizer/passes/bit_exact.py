@@ -71,11 +71,12 @@ def get_input_layers(layer: Layer) -> list[Layer]:
     inp_names = layer.inputs
     ret = []
     for name in inp_names:
+        graph_name = name
         if name not in model.graph.keys():  # in stream_io, <name>_cpt\d+ may be used instead of <name>
             matched = rm_cpy.match(name)
             assert matched, f'Layer {layer.name} has input {name} which is not in the model (keys: {model.graph.keys()})'
-            name = matched.group('name')
-        ret.append(model.graph[name])
+            graph_name = matched.group('name')
+        ret.append(model.graph[graph_name])
     return ret
 
 
@@ -343,7 +344,7 @@ def _(layer: FixedPointQuantizer):
     _i = np.minimum(i, li)
     _f = np.minimum(f, lf)
 
-    # Compansate for round-up/downs that may need extra bits for representing (ufixed<2,0> -> ufixed<2,1,RND>, 0.75->1.0)
+    # Compensate for round-up/downs that may need extra bits for representing (ufixed<2,0> -> ufixed<2,1,RND>, 0.75->1.0)
     if layer.RND != 'TRN':
         _i += ((lf > f) & (i > li)).astype(np.int16)
     else:
@@ -352,7 +353,7 @@ def _(layer: FixedPointQuantizer):
     if layer.SAT in ('SAT', 'SAT_SM'):
         k, i, f = _k, _i, _f
     else:
-        # Perserve repr boundaries unless overflow never happens
+        # Preserve repr boundaries unless overflow never happens
         mask = (2.0**i - 2.0**-f >= 2.0**li - 2.0**-lf) & (k >= lk)
         i = np.where(mask, _i, i)
         f = np.where(mask, _f, f)
@@ -1146,7 +1147,7 @@ class BitExact(ModelOptimizerPass):
             return False
 
         if self.has_fixed_quantizer(model):
-            # For HGQ-proxy model, no explicit linear layers will be reqired.
+            # For HGQ-proxy model, no explicit linear layers will be required.
             for k in list(model.graph.keys()):
                 v = model.graph[k]
                 if isinstance(v, Activation) and v.attributes.get('activation') == 'linear':

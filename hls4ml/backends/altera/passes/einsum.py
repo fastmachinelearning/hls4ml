@@ -1,10 +1,10 @@
 from math import ceil
 
-from hls4ml.backends.altera.altera_template import StreamFunctionCallTemplate, TaskSequenceTemplate
 from hls4ml.backends.backend import get_backend
 from hls4ml.backends.template import FunctionCallTemplate, LayerConfigTemplate
 from hls4ml.model.layers import Einsum
 from hls4ml.utils.transpose_utils import transpose_config_gen
+from hls4ml.backends.altera.altera_template import StreamFunctionCallTemplate, TaskSequenceTemplate
 
 from .reshaping_templates import transpose_config_template
 
@@ -66,7 +66,6 @@ class EinsumConfigTemplate(LayerConfigTemplate):
         default_params = self._default_config_params(node)
 
         strategy = node.attributes['strategy']
-
         assert strategy.lower() == 'latency', 'EinsumDense layer only supports Latency strategy for now'
 
         # EinsumDense config

@@ -2,11 +2,11 @@
     "report": {
         "HLS": {
             "total": {
-                "alut": 8592,
-                "reg": 8799,
+                "alut": 8528,
+                "reg": 8789,
                 "ram": 0,
                 "dsp": 0,
-                "mlab": 438
+                "mlab": 147
             },
             "available": {
                 "alut": "974400",
@@ -19,7 +19,7 @@
         "Loop": {
             "worstFrequency": "200.0",
             "worstII": "1",
-            "worstLatency": "3.0"
+            "worstLatency": "2.0"
         }
     }
 }

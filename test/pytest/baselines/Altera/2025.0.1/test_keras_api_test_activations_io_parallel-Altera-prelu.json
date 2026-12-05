@@ -2,11 +2,11 @@
     "report": {
         "HLS": {
             "total": {
-                "alut": 3656,
-                "reg": 1131,
+                "alut": 4765,
+                "reg": 10457,
                 "ram": 0,
                 "dsp": 0,
-                "mlab": 52
+                "mlab": 53
             },
             "available": {
                 "alut": "974400",

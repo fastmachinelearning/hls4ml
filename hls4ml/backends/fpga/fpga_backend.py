@@ -3,6 +3,7 @@ import re
 import subprocess
 from bisect import bisect_left
 from collections.abc import Iterable
+from warnings import warn
 
 import numpy as np
 
@@ -17,7 +18,9 @@ from hls4ml.model.layers import (
     Bidirectional,
     Conv,
     Conv1D,
+    Conv1DTranspose,
     Conv2D,
+    Conv2DTranspose,
     Dense,
     Dot,
     Embedding,
@@ -49,6 +52,7 @@ from hls4ml.model.types import (
     XnorPrecisionType,
 )
 from hls4ml.utils import attribute_descriptions as descriptions
+from hls4ml.utils.string_utils import convert_to_pascal_case
 from hls4ml.writer import get_writer
 
 
@@ -64,6 +68,8 @@ class FPGABackend(Backend):
             Dense,
             Conv1D,
             Conv2D,
+            Conv1DTranspose,
+            Conv2DTranspose,
             Pooling1D,
             Pooling2D,
             GlobalPooling1D,
@@ -146,7 +152,7 @@ class FPGABackend(Backend):
                 default=UnspecifiedPrecisionType(),
                 description='The internal width used for the exp table lookup (only in stable)',
             ),
-            TypeAttribute('accum', description=descriptions.accum_type),
+            TypeAttribute('accum', default=UnspecifiedPrecisionType(), description=descriptions.accum_type),
         ]
         self.attribute_map[Softmax] = softmax_attrs
 
@@ -226,6 +232,13 @@ class FPGABackend(Backend):
             n_out = layer.get_attr('n_filt')
             return n_in, n_out
 
+        if 'SimpleRNN' in layer.class_name:
+            n_in = layer.get_attr('n_in')
+            n_out = layer.get_attr('n_out')
+            n_in_recr = layer.get_attr('n_out')
+            n_out_recr = n_out
+            return n_in, n_out, n_in_recr, n_out_recr
+
         if 'LSTM' in layer.class_name:
             n_in = layer.get_attr('n_in')
             n_out = layer.get_attr('n_out') * 4
@@ -243,8 +256,9 @@ class FPGABackend(Backend):
         if 'Bidirectional' in layer.class_name:
             result = []
             for d in ['forward', 'backward']:
+                n_gates = 4 if 'LSTM' in layer.get_attr(f'{d}_class_name') else 3
                 n_in = layer.get_attr('n_in')
-                n_out = layer.get_attr(f'{d}_n_states') * 3
+                n_out = layer.get_attr(f'{d}_n_states') * n_gates
                 n_in_recr = layer.get_attr(f'{d}_n_states')
                 n_out_recr = n_out
                 result.append((n_in, n_out, n_in_recr, n_out_recr))
@@ -293,6 +307,16 @@ class FPGABackend(Backend):
         else:
             return before
 
+    def _warn_removed_reuse_factors(self, layer, attributes):
+        """Warn about reuse factor settings that are no longer used but are still in the config."""
+
+        for attribute in attributes:
+            if attribute in layer.attributes:
+                warn(
+                    f'{convert_to_pascal_case(attribute)} of layer "{layer.name}" ({layer.class_name}) is no longer used. '
+                    'The ReuseFactor of the layer applies to all of its multiplications.'
+                )
+
     def set_closest_reuse_factor(self, layer, n_in, n_out, attribute='reuse_factor', include_max_rf=True):
         assert attribute is not None, 'Reuse factor attribute cannot be None'
 
@@ -327,7 +351,7 @@ class FPGABackend(Backend):
 
             if targ_cycles < shuffle_cycles * kernel_multiplies:  # 6 clock min (6 * out_height * out_width)
                 print(
-                    'Latency can not be achieved with current target {}. Mininum {}.'.format(
+                    'Latency cannot be achieved with current target {}. Minimum {}.'.format(
                         targ_cycles, shuffle_cycles * kernel_multiplies + 1
                     )
                 )
@@ -336,6 +360,27 @@ class FPGABackend(Backend):
                 rf = targ_cycles - shuffle_cycles * kernel_multiplies  # subtract data shuffling overhead
 
             layer.set_attr('reuse_factor', float(rf) / kernel_multiplies)
+
+    def validate_softmax_axis(self, layer):
+        """Check that softmax is along a supported axis, and canonicalize the last axis to -1.
+
+        With io_stream, only softmax along the last axis is supported. With io_parallel, Vivado and Vitis also
+        support other axes, as described by n_outer and n_inner; a different axis with n_outer and n_inner
+        describing the last axis is rejected. Altera currently only supports softmax along the last axis.
+        """
+        shape = layer.get_input_variable().shape
+        axis = layer.get_attr('axis', -1)
+        # 'axis' counts the batch dimension, the input shape does not
+        last_axis = axis in (-1, len(shape))
+        n_slice = int(np.prod(shape)) // layer.get_attr('n_outer', 1) // layer.get_attr('n_inner', 1)
+        last_axis_slices = layer.get_attr('n_inner', 1) == 1 and n_slice == shape[-1]
+        if layer.model.config.get_config_value('IOType') == 'io_stream':
+            if not (last_axis and last_axis_slices):
+                raise ValueError(f'Softmax layer {layer.name}: io_stream only supports softmax along the last axis.')
+        elif last_axis_slices and not last_axis:
+            raise ValueError(f'Softmax layer {layer.name}: softmax along axis {axis} is not supported.')
+        if axis == len(shape):
+            layer.set_attr('axis', -1)
 
     def get_valid_conv_partition_splits(self, out_height, out_width):
         """Generate valid partition splits of a Conv1D/2D layer.
@@ -504,7 +549,10 @@ class FPGABackend(Backend):
         )
         product = 'mult'
         if isinstance(weight_T, ExponentPrecisionType):
-            product = 'weight_exponential'
+            if isinstance(data_T, XnorPrecisionType):
+                product = 'data_binary_weight_exponential'
+            else:
+                product = 'weight_exponential'
         else:
             # if binary
             if isinstance(weight_T, XnorPrecisionType) and isinstance(data_T, XnorPrecisionType):
@@ -982,6 +1030,145 @@ class FPGABackend(Backend):
                         val = f'data[{int(v - 1)}]'
                     buffer_stmts.append(f'buffer[{pixel_idx}][{j}] = {val:>10};')
                 generated_code += indent * 3 + ' '.join(buffer_stmts) + '\n'
+            generated_code += '\n' + indent * 2 + '}\n'
+
+        generated_code += indent + '}\n'
+        generated_code += '};\n'
+
+        return generated_code
+
+    def generate_conv_transpose_line_buffer_fn(
+        self, layer_idx, n_partitions, in_shape, slot_shifts, first_block, n_blocks, binary_input=False
+    ):
+        """Generate a C++ function that collects the inputs of each block of a transposed convolution.
+
+        Block ``(bh, bw)`` of the output reads, for each kernel element, the input at ``(first_block[0] + bh - shift[0],
+        first_block[1] + bw - shift[1])``, or zero outside the input. Blocks are numbered in row-major order and split
+        into ``n_partitions`` consecutive parts, as in ``generate_conv2d_line_buffer_fn``. For a binary input, in which
+        zero stands for -1, the function also sets a flag for each kernel element that tells whether it reads inside the
+        input.
+
+        Args:
+            layer_idx (int): Index of layer ('index' attribute).
+            n_partitions (int): Number of partitions to divide the blocks into.
+            in_shape (tuple): Input height, width and channels; height 1 for 1D.
+            slot_shifts (tuple): Input offset (height, width) of each kernel element, in buffer order.
+            first_block (tuple): First block (height, width) that is not cropped.
+            n_blocks (tuple): Number of blocks (height, width).
+            binary_input (bool): Whether the input is binary.
+
+        Returns:
+            str: Generated C++ function
+        """
+
+        in_H, in_W, in_C = in_shape
+        buffers = []
+        for bh in range(n_blocks[0]):
+            for bw in range(n_blocks[1]):
+                row = []
+                for shift_h, shift_w in slot_shifts:
+                    h = first_block[0] + bh - shift_h
+                    w = first_block[1] + bw - shift_w
+                    inside = 0 <= h < in_H and 0 <= w < in_W
+                    row.extend((h * in_W + w) * in_C + c if inside else None for c in range(in_C))
+                buffers.append(row)
+
+        generated_code = (
+            'template<class data_T, typename CONFIG_T>\n'
+            'class fill_buffer_{index} : public nnet::FillConvTransposeBuffer<data_T, CONFIG_T> {{\n'
+            '    public:\n'
+            '    static void fill_buffer(\n'
+            '        data_T data[CONFIG_T::in_height * CONFIG_T::in_width * CONFIG_T::n_chan],\n'
+            '        data_T buffer[CONFIG_T::n_pixels][CONFIG_T::n_buf],\n'
+            '        bool valid[CONFIG_T::n_pixels][CONFIG_T::n_buf / CONFIG_T::n_chan],\n'
+            '        const unsigned partition\n'
+            '    ) {{\n'
+        ).format(index=layer_idx)
+        indent = '    '
+
+        assert len(buffers) % n_partitions == 0, 'The number of partitions must divide the number of blocks'
+        # The last part is the else branch, so every path writes the whole buffer and nothing is carried over
+        n_pixels = len(buffers) // n_partitions
+        for partition_idx in range(n_partitions):
+            if partition_idx == 0:
+                cond = f'if (partition == {partition_idx:>3})'
+            elif partition_idx < n_partitions - 1:
+                cond = f'else if (partition == {partition_idx:>3})'
+            else:
+                cond = 'else'
+            generated_code += indent * 2 + cond + ' {\n'
+            for pixel_idx, row in enumerate(buffers[partition_idx * n_pixels : (partition_idx + 1) * n_pixels]):
+                buffer_stmts = []
+                for j, v in enumerate(row):
+                    val = '0' if v is None else f'data[{v}]'
+                    buffer_stmts.append(f'buffer[{pixel_idx}][{j}] = {val:>10};')
+                generated_code += indent * 3 + ' '.join(buffer_stmts) + '\n'
+                if binary_input:
+                    valid_stmts = [
+                        f'valid[{pixel_idx}][{j}] = {int(row[j * in_C] is not None)};' for j in range(len(slot_shifts))
+                    ]
+                    generated_code += indent * 3 + ' '.join(valid_stmts) + '\n'
+            generated_code += indent * 2 + '}\n'
+
+        generated_code += indent + '}\n'
+        generated_code += '};\n'
+
+        return generated_code
+
+    def generate_conv_transpose_place_fn(self, layer_idx, n_partitions, out_shape, strides, crop, first_block, n_blocks):
+        """Generate a C++ function that writes the results of each block of a transposed convolution.
+
+        Group ``(gh, gw)`` of block ``(bh, bw)`` is output position ``((first_block[0] + bh) * strides[0] + gh - crop[0],
+        (first_block[1] + bw) * strides[1] + gw - crop[1])``; positions outside the output are left out. Blocks are
+        split into partitions as in ``generate_conv_transpose_line_buffer_fn``.
+
+        Args:
+            layer_idx (int): Index of layer ('index' attribute).
+            n_partitions (int): Number of partitions to divide the blocks into.
+            out_shape (tuple): Output height, width and filters; height 1 for 1D.
+            strides (tuple): Stride (height, width).
+            crop (tuple): Positions removed from the top and the left of the full output.
+            first_block (tuple): First block (height, width) that is not cropped.
+            n_blocks (tuple): Number of blocks (height, width).
+
+        Returns:
+            str: Generated C++ function
+        """
+
+        out_H, out_W, n_filt = out_shape
+        blocks = []
+        for bh in range(n_blocks[0]):
+            for bw in range(n_blocks[1]):
+                writes = []
+                for gh in range(strides[0]):
+                    h = (first_block[0] + bh) * strides[0] + gh - crop[0]
+                    for gw in range(strides[1]):
+                        w = (first_block[1] + bw) * strides[1] + gw - crop[1]
+                        if 0 <= h < out_H and 0 <= w < out_W:
+                            group = gh * strides[1] + gw
+                            writes.extend(((h * out_W + w) * n_filt + f, group * n_filt + f) for f in range(n_filt))
+                blocks.append(writes)
+
+        generated_code = (
+            'template<class data_T, class res_T, typename CONFIG_T>\n'
+            'class place_block_{index} : public nnet::PlaceConvTransposeBlock<data_T, res_T, CONFIG_T> {{\n'
+            '    public:\n'
+            '    static void place(\n'
+            '        typename CONFIG_T::accum_t acc[CONFIG_T::n_pixels]'
+            '[CONFIG_T::stride_height * CONFIG_T::stride_width * CONFIG_T::n_filt],\n'
+            '        res_T res[CONFIG_T::out_height * CONFIG_T::out_width * CONFIG_T::n_filt],\n'
+            '        const unsigned partition\n'
+            '    ) {{\n'
+        ).format(index=layer_idx)
+        indent = '    '
+
+        assert len(blocks) % n_partitions == 0, 'The number of partitions must divide the number of blocks'
+        n_pixels = len(blocks) // n_partitions
+        for partition_idx in range(n_partitions):
+            generated_code += indent * 2 + f'if (partition == {partition_idx:>3}) {{\n'
+            for pixel_idx, writes in enumerate(blocks[partition_idx * n_pixels : (partition_idx + 1) * n_pixels]):
+                stmts = [f'res[{r}] = (res_T)acc[{pixel_idx}][{a}];' for r, a in writes]
+                generated_code += indent * 3 + ' '.join(stmts) + '\n'
             generated_code += '\n' + indent * 2 + '}\n'
 
         generated_code += indent + '}\n'

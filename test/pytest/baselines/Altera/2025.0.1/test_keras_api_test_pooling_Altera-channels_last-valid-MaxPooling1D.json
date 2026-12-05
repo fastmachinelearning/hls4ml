@@ -2,8 +2,8 @@
     "report": {
         "HLS": {
             "total": {
-                "alut": 6373,
-                "reg": 8919,
+                "alut": 6362,
+                "reg": 8963,
                 "ram": 0,
                 "dsp": 0,
                 "mlab": 0

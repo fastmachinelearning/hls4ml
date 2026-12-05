@@ -149,9 +149,13 @@ template <class data_T, typename CONFIG_T>
 void init_exp_table(typename CONFIG_T::exp_table_t table_out[CONFIG_T::exp_table_size], bool negative = false) {
     // The template data_T is the data type used to address the table
     for (unsigned i = 0; i < CONFIG_T::exp_table_size; i++) {
-        // Slicing bits for address is going to round towards 0, so take the central value
         float x = softmax_real_val_from_idx<data_T, CONFIG_T::exp_table_size>(i) * CONFIG_T::exp_scale;
         if (negative) {
+            // Slicing bits for the address rounds towards 0, so take the central value of the bucket;
+            // x_bar == 0 is handled exactly by the caller
+            static constexpr int N = ceillog2(CONFIG_T::exp_table_size);
+            if (N < data_T::width)
+                x += std::ldexp(1.0f, data_T::iwidth - N - 1) * CONFIG_T::exp_scale;
             // for normalized inputs, we keep the normalization values positive (x_bar = x_max - x)
             // so we need to negate the input (exp(-x_bar) = exp(x - x_max))
             x = -x;
@@ -162,10 +166,16 @@ void init_exp_table(typename CONFIG_T::exp_table_t table_out[CONFIG_T::exp_table
 }
 
 template <class data_T, typename CONFIG_T>
-void init_invert_table(typename CONFIG_T::inv_table_t table_out[CONFIG_T::inv_table_size]) {
+void init_invert_table(typename CONFIG_T::inv_table_t table_out[CONFIG_T::inv_table_size], bool midpoint = false) {
     // The template data_T is the data type used to address the table
     for (unsigned i = 0; i < CONFIG_T::inv_table_size; i++) {
         float x = softmax_real_val_from_idx<data_T, CONFIG_T::inv_table_size>(i);
+        if (midpoint) {
+            // Take the central value of the bucket, except for a sum of exactly 1 (only the maximum contributes)
+            static constexpr int N = ceillog2(CONFIG_T::inv_table_size);
+            if (N < data_T::width && x != 1.0f)
+                x += std::ldexp(1.0f, data_T::iwidth - N - 1);
+        }
         typename CONFIG_T::inv_table_t inv_x = 1 / x;
         table_out[i] = inv_x;
     }
@@ -188,8 +198,8 @@ void softmax_latency(data_T data[CONFIG_T::n_slice], res_T res[CONFIG_T::n_slice
     if (!initialized) {
         // Note we are exponentiating the inputs, which have type data_T
         init_exp_table<data_T, CONFIG_T>(exp_table);
-        // Note we are inverting the exponentials, which have type exp_table_t
-        init_invert_table<typename CONFIG_T::accum_t, CONFIG_T>(invert_table);
+        // Note we are inverting the summed exponentials, cast to inv_inp_t
+        init_invert_table<typename CONFIG_T::inv_inp_t, CONFIG_T>(invert_table);
         initialized = true;
     }
 
@@ -205,7 +215,7 @@ void softmax_latency(data_T data[CONFIG_T::n_slice], res_T res[CONFIG_T::n_slice
     // Explicitly sum the results with an adder tree.
     // Rounding & Saturation mode, which improve accuracy, prevent Vivado from expression balancing
     Op_add<typename CONFIG_T::accum_t> op_add;
-    typename CONFIG_T::accum_t exp_sum =
+    typename CONFIG_T::inv_inp_t exp_sum =
         reduce<typename CONFIG_T::accum_t, CONFIG_T::n_slice, Op_add<typename CONFIG_T::accum_t>>(exp_res, op_add);
 
     typename CONFIG_T::inv_table_t inv_exp_sum =
@@ -234,7 +244,7 @@ void softmax_stable(data_T data[CONFIG_T::n_slice], res_T res[CONFIG_T::n_slice]
         // Note we are exponentiating the inputs, which have type data_T
         init_exp_table<typename CONFIG_T::inp_norm_t, CONFIG_T>(exp_table, true);
         // Note we are inverting the exponentials, which have type exp_table_t
-        init_invert_table<typename CONFIG_T::inv_inp_t, CONFIG_T>(invert_table);
+        init_invert_table<typename CONFIG_T::inv_inp_t, CONFIG_T>(invert_table, true);
         initialized = true;
     }
 
@@ -254,7 +264,8 @@ void softmax_stable(data_T data[CONFIG_T::n_slice], res_T res[CONFIG_T::n_slice]
     for (unsigned i = 0; i < CONFIG_T::n_slice; i++) {
         #pragma HLS unroll
         unsigned x = softmax_idx_from_real_val<typename CONFIG_T::inp_norm_t, CONFIG_T::exp_table_size>(d_xi_xmax[i]);
-        exp_res[i] = exp_table[x];
+        // The maximum is exactly exp(0) = 1, which keeps it strictly above anything else in the first bucket
+        exp_res[i] = (d_xi_xmax[i] == 0) ? typename CONFIG_T::exp_table_t(1) : exp_table[x];
     }
 
     // Explicitly sum the results with an adder tree.
@@ -536,6 +547,25 @@ void leaky_relu(data_T data[CONFIG_T::n_in], param_T alpha, res_T res[CONFIG_T::
             res[ii] = datareg;
         else
             res[ii] = alpha * datareg;
+    }
+}
+
+// *************************************************
+//       Clipped RELU Activation
+// *************************************************
+template <class data_T, class param_T, class res_T, typename CONFIG_T>
+void clippedrelu(data_T data[CONFIG_T::n_in], param_T max_val, res_T res[CONFIG_T::n_in]) {
+    #pragma HLS PIPELINE
+
+    data_T datareg;
+    for (int ii = 0; ii < CONFIG_T::n_in; ii++) {
+        datareg = data[ii];
+        if (datareg < 0)
+            res[ii] = 0;
+        else if (datareg > max_val)
+            res[ii] = max_val;
+        else
+            res[ii] = datareg;
     }
 }
 
@@ -824,16 +854,18 @@ template <class data_T, class res_T, typename CONFIG_T>
 void ternary_tanh(data_T data[CONFIG_T::n_in], res_T res[CONFIG_T::n_in]) {
     #pragma HLS PIPELINE
 
+    // As in QKeras: 1 at or above 0.5, -1 at or below -0.5
+    const ap_fixed<2, 1> half = 0.5;
     data_T datareg;
     res_T cache;
     for (int ii = 0; ii < CONFIG_T::n_in; ii++) {
-        datareg = 2 * data[ii];
-        if (datareg > 1)
+        datareg = data[ii];
+        if (datareg >= half)
             cache = 1;
-        else if (datareg > -1 && datareg <= 1)
-            cache = 0;
-        else
+        else if (datareg <= -half)
             cache = -1;
+        else
+            cache = 0;
 
         res[ii] = (res_T)cache;
     }

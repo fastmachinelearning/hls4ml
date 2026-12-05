@@ -380,7 +380,8 @@ template <class data_pipe, class res_pipe, typename CONFIG_T> void softmax_laten
     constexpr unsigned pipeline = input_arr_size / multiplier_limit;
 
     // Calculate all the e^x's
-    [[intel::fpga_register]] typename CONFIG_T::exp_table_t exp_res[input_arr_size];
+    [[intel::fpga_register]]
+    typename CONFIG_T::accum_t exp_res[std::tuple_size<typename ExtractPipeType<data_pipe>::value_type>{}];
 
 SoftmaxExpLoop:
     [[intel::initiation_interval(pipeline)]] for (unsigned i = 0; i < CONFIG_T::n_in / input_arr_size; i++) {
@@ -389,21 +390,22 @@ SoftmaxExpLoop:
 
     SoftmaxExpPackLoop:
         #pragma unroll
-        for (unsigned j = 0; j < std::tuple_size<input_arr_t>{}; j++) {
+        for (unsigned j = 0; j < std::tuple_size<typename ExtractPipeType<data_pipe>::value_type>{}; j++) {
             exp_res[j] =
-                CONFIG_T::exp_table[softmax_idx_from_real_val<typename input_arr_t::value_type, CONFIG_T::exp_table_size>(
-                    in_pack[j])];
+                CONFIG_T::exp_table[softmax_idx_from_real_val<typename ExtractPipeType<data_pipe>::value_type::value_type,
+                                                              CONFIG_T::exp_table_size>(in_pack[j])];
         }
 
         // Explicitly sum the results with an adder tree.
         // Rounding & Saturation mode, which improve accuracy, prevent Vivado from expression balancing
-        Op_add<typename CONFIG_T::exp_table_t> op_add;
-        [[intel::fpga_register]] typename CONFIG_T::exp_table_t exp_sum =
-            reduce<typename CONFIG_T::exp_table_t, CONFIG_T::n_in, Op_add<typename CONFIG_T::exp_table_t>>(exp_res, op_add);
+        Op_add<typename CONFIG_T::accum_t> op_add;
+        [[intel::fpga_register]] typename CONFIG_T::inv_inp_t exp_sum =
+            reduce<typename CONFIG_T::accum_t, std::tuple_size<typename ExtractPipeType<data_pipe>::value_type>{},
+                   Op_add<typename CONFIG_T::accum_t>>(exp_res, op_add);
 
         // Multiply previously calculated exponetials with the reciprocal of the sum
         [[intel::fpga_register]] typename CONFIG_T::inv_table_t inv_exp_sum =
-            CONFIG_T::invert_table[softmax_idx_from_real_val<typename CONFIG_T::exp_table_t, CONFIG_T::inv_table_size>(
+            CONFIG_T::invert_table[softmax_idx_from_real_val<typename CONFIG_T::inv_inp_t, CONFIG_T::inv_table_size>(
                 exp_sum)];
 
     SoftmaxInvPackLoop:
@@ -418,13 +420,12 @@ SoftmaxExpLoop:
 
 template <class data_pipe, class res_pipe, typename CONFIG_T> void softmax_legacy_stream() {
 
-    using data_arr_T = typename ExtractPipeType<data_pipe>::value_type;
-    using res_arr_T = typename ExtractPipeType<res_pipe>::value_type;
-
     // Index into the lookup table based on data for exponentials
-    [[intel::fpga_register]] typename CONFIG_T::table_t exp_res[std::tuple_size<data_arr_T>{}];
-    [[intel::fpga_register]] typename CONFIG_T::table_t exp_diff_res;
-    [[intel::fpga_register]] typename data_arr_T::value_type data_cache[std::tuple_size<data_arr_T>{}];
+    [[intel::fpga_register]]
+    typename CONFIG_T::accum_t exp_res[std::tuple_size<typename ExtractPipeType<data_pipe>::value_type>{}];
+    [[intel::fpga_register]] typename CONFIG_T::exp_table_t exp_diff_res;
+    [[intel::fpga_register]] typename ExtractPipeType<data_pipe>::value_type::value_type
+        data_cache[std::tuple_size<typename ExtractPipeType<data_pipe>::value_type>{}];
 
 SoftmaxInitLoop:
     [[intel::initiation_interval(1)]] for (unsigned s = 0; s < CONFIG_T::n_in / std::tuple_size<data_arr_T>{}; s++) {
@@ -447,12 +448,12 @@ SoftmaxInitLoop:
                 if (i == j) {
                     exp_diff_res = 1;
                 } else {
-                    int data_round = ((data_cache[j] - data_cache[i]) * CONFIG_T::table_size / 16).to_int();
-                    int index = data_round + 8 * CONFIG_T::table_size / 16;
+                    int data_round = ((data_cache[j] - data_cache[i]) * CONFIG_T::exp_table_size / 16).to_int();
+                    int index = data_round + 8 * CONFIG_T::exp_table_size / 16;
                     if (index < 0)
                         index = 0;
-                    if (index > CONFIG_T::table_size - 1)
-                        index = CONFIG_T::table_size - 1;
+                    if (index > CONFIG_T::exp_table_size - 1)
+                        index = CONFIG_T::exp_table_size - 1;
                     exp_diff_res = CONFIG_T::exp_table[index];
                 }
                 exp_res[i] += exp_diff_res;
@@ -461,12 +462,15 @@ SoftmaxInitLoop:
 
     SoftmaxInvPackLoop:
         #pragma unroll
-        for (unsigned j = 0; j < std::tuple_size<res_arr_T>{}; j++) {
-            int exp_res_index = (exp_res[j] * CONFIG_T::table_size / 64).to_int();
+        for (unsigned j = 0; j < std::tuple_size<typename ExtractPipeType<res_pipe>::value_type>{}; j++) {
+            int exp_res_index = (exp_res[j] * CONFIG_T::inv_table_size / 64).to_int();
             if (exp_res_index < 0)
                 exp_res_index = 0;
-            if (exp_res_index > CONFIG_T::table_size - 1)
-                exp_res_index = CONFIG_T::table_size - 1;
+            if (exp_res_index > CONFIG_T::inv_table_size - 1)
+                exp_res_index = CONFIG_T::inv_table_size - 1;
+            out_pack[j] = static_cast<typename ExtractPipeType<res_pipe>::value_type::value_type>(
+                CONFIG_T::invert_table[exp_res_index]);
+        }
 
             out_pack[j] = static_cast<typename res_arr_T::value_type>(CONFIG_T::invert_table[exp_res_index]);
         }
@@ -510,7 +514,7 @@ template <class data_pipe, class res_pipe, typename CONFIG_T> void softmax_strea
     } else if constexpr (CONFIG_T::implementation == softmax_implementation::argmax) {
         softmax_argmax_stream<data_pipe, res_pipe, CONFIG_T>();
     } else if constexpr (CONFIG_T::implementation == softmax_implementation::legacy) {
-        softmax_argmax_stream<data_pipe, res_pipe, CONFIG_T>();
+        softmax_legacy_stream<data_pipe, res_pipe, CONFIG_T>();
     } else { // Default to stable
         softmax_stable_stream<data_pipe, res_pipe, CONFIG_T>();
     }
@@ -751,6 +755,8 @@ BinaryTanHActLoop:
 //       Ternary TanH Activation
 // *************************************************
 template <class data_pipe, class res_pipe, typename CONFIG_T> void ternary_tanh_stream() {
+    // As in QKeras: 1 at or above 0.5, -1 at or below -0.5
+    const ac_fixed<2, 1, true> half = 0.5;
 TernaryTanHActLoop:
     [[intel::initiation_interval(
         1)]] for (int i = 0; i < CONFIG_T::n_in / std::tuple_size<typename ExtractPipeType<res_pipe>::value_type>{}; i++) {
@@ -761,9 +767,9 @@ TernaryTanHActLoop:
     TernaryTanHPackLoop:
         #pragma unroll
         for (int j = 0; j < std::tuple_size<typename ExtractPipeType<res_pipe>::value_type>{}; j++) {
-            if (in_data[j] > 1)
+            if (in_data[j] >= half)
                 out_data[j] = static_cast<typename ExtractPipeType<res_pipe>::value_type::value_type>(1);
-            else if (in_data[j] <= -1)
+            else if (in_data[j] <= -half)
                 out_data[j] = static_cast<typename ExtractPipeType<res_pipe>::value_type::value_type>(-1);
             else
                 out_data[j] = static_cast<typename ExtractPipeType<res_pipe>::value_type::value_type>(0);

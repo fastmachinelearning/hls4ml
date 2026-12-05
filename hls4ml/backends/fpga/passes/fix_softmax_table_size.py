@@ -19,24 +19,35 @@ class FixSoftmaxTableSize(OptimizerPass):
         exp_table_size = node.get_attr('exp_table_size', table_size)
         inv_table_size = node.get_attr('inv_table_size', table_size)
 
-        implemenation = node.get_attr('implementation')
+        implementation = node.get_attr('implementation')
 
-        if implemenation == 'stable':
+        if implementation == 'stable':
+            if node.get_attr('_bit_exact', False) and max(exp_table_size, inv_table_size) > table_size:
+                # Bit-exact (HGQ) tables address every value of their input type; shrinking them breaks bit-exactness
+                warnings.warn(
+                    f'Softmax layer {node.name}: bit-exact tables ({exp_table_size}, {inv_table_size} entries) '
+                    f'exceed TableSize={table_size}; keeping them to stay bit-exact.',
+                    stacklevel=1,
+                )
+
             inp_norm_bw = node.get_attr('inp_norm_t').precision.width
-            node.set_attr('exp_table_size', min(2**inp_norm_bw, min(table_size, exp_table_size)))
+            node.set_attr('exp_table_size', min(2**inp_norm_bw, exp_table_size))
 
             inv_inp_bw = node.get_attr('inv_inp_t').precision.width
-            node.set_attr('inv_table_size', min(2**inv_inp_bw, min(table_size, inv_table_size)))
+            node.set_attr('inv_table_size', min(2**inv_inp_bw, inv_table_size))
 
-        elif implemenation == 'latency':
+        elif implementation == 'latency':
             input_bw = inp_layer.get_attr('result_t').precision.width
             node.set_attr('exp_table_size', min(2**input_bw, exp_table_size))
 
-            accum_bw = node.get_attr('accum_t').precision.width
-            node.set_attr('inv_table_size', min(2**accum_bw, inv_table_size))
+            inv_inp_bw = node.get_attr('inv_inp_t').precision.width
+            node.set_attr('inv_table_size', min(2**inv_inp_bw, inv_table_size))
 
-        # One could try shrinking the size of legacy, but ignore it for now.
-        # Argmax doesn't use tables so the size is irrelevant in that case.
+        else:
+            # One could try shrinking the size of legacy, but ignore it for now.
+            # Argmax doesn't use tables so the size is irrelevant in that case.
+            node.set_attr('exp_table_size', exp_table_size)
+            node.set_attr('inv_table_size', inv_table_size)
 
         node.set_attr('table_sizes_checked', True)
 

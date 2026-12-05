@@ -1,8 +1,10 @@
-import copy
 import glob
 import math
 import os
+
+import copy
 import shutil
+
 import tarfile
 from collections import OrderedDict
 from shutil import copyfile
@@ -11,6 +13,7 @@ import numpy as np
 import yaml
 
 from hls4ml.backends import get_backend
+from hls4ml.model.layers import Softmax
 from hls4ml.utils.fixed_point_utils import FixedPointEmulator, ceil_log2, uint_to_binary
 from hls4ml.utils.string_utils import convert_to_pascal_case
 from hls4ml.writer.writers import Writer
@@ -86,6 +89,27 @@ class AlteraWriter(Writer):
             h_file.write('}};\n')
             h_file.write('\n#endif\n')
 
+    def _get_namespace(self, model):
+        """Namespace for the kernel and pipe declarations. Without an explicit namespace, the project name is used,
+        with the stamp appended for the default project name so that such models can be loaded into the same process.
+        """
+        namespace = model.config.get_writer_config().get('Namespace', None)
+        if namespace is not None:
+            return namespace
+        project_name = model.config.get_project_name()
+        if project_name == 'myproject':
+            return f'{project_name}_{model.config.get_config_value("Stamp")}'
+        return project_name
+
+    @staticmethod
+    def _get_interface_pipe_size(var):
+        """Minimum capacity of an interface pipe. In io_stream, the host writes a whole input before reading any
+        output, so the pipes must be able to buffer the full stream. In io_parallel, no buffering is needed.
+        """
+        if isinstance(var.pragma, tuple) and var.pragma[0] == 'stream':
+            return var.pragma[1]
+        return 0
+
     def write_project_dir(self, model):
         """Write the base project directory
 
@@ -102,21 +126,9 @@ class AlteraWriter(Writer):
             model (ModelGraph): the hls4ml model.
         """
         project_name = model.config.get_project_name()
+        namespace = self._get_namespace(model)
 
         filedir = os.path.dirname(os.path.abspath(__file__))
-
-        autoreg_model: bool = model.config.get_config_value('HLSConfig').setdefault('Autoregressive', None) is not None
-        # TODO - To be used later.
-        # inp_pos_stream: bool = (
-        #    model.config.get_config_value('HLSConfig')['Autoregressive'].setdefault('InpPosStream', False)
-        #    if autoreg_model
-        #    else False
-        # )
-        maxInvoc = model.config.get_config_value('HLSConfig').setdefault('MaxInvoc', None)
-        invoc_props = (
-            (',ts_invoc_props>' if shutil.which('ahls') else f',{maxInvoc},{maxInvoc}>') if maxInvoc is not None else '>'
-        )
-
         with (
             open(os.path.join(filedir, '../templates/altera/firmware/myproject.cpp')) as f,
             open(f'{model.config.get_output_dir()}/src/firmware/{project_name}.cpp', 'w') as fout,
@@ -132,127 +144,23 @@ class AlteraWriter(Writer):
             indent = '    '
 
             for line in f.readlines():
+                if 'mynamespace' in line:
+                    newline = line.replace('mynamespace', namespace)
                 # Add headers to weights and biases
-                if 'myproject' in line:
+                elif 'myproject' in line:
                     newline = line.replace('myproject', project_name)
                 elif 'MyProject' in line:
                     newline = line.replace('MyProject', convert_to_pascal_case(project_name))
-
-                # Wrap myproject around a unique stamp to prevent pipe name collision
-                elif '// hls-fpga-machine-learning lib stamp' in line:
-                    libstamp = f'{model.config.get_project_name()}_{model.config.get_config_value("Stamp")}'
-                    newline = line
-                    newline = f'namespace {libstamp} {{'
-
-                # Wrap myproject around a unique stamp to prevent pipe name collision
-                elif '// hls-fpga-machine-learning namespace end' in line:
-                    libstamp = f'{model.config.get_project_name()}_{model.config.get_config_value("Stamp")}'
-                    newline = line
-                    newline = f'}} // namespace {libstamp}\n'
 
                 # Altera pipes need to be declared and passed as template parameters
                 elif '// hls-fpga-machine-learning insert inter-task pipes' in line:
                     newline = line
                     if io_type == 'io_stream':
-                        if autoreg_model:
-                            opt_names = [layer.name for layer in model_outputs]
-                            backend_name = 'altera' if shutil.which('ahls') else 'intel'
-                            pipe_template = (
-                                'class {pipe_id};\nusing {pipe_name} = '
-                                f'sycl::ext::{backend_name}::experimental::pipe<'
-                                '{pipe_id}, {pipe_var_type}, {pipe_depth}>;\n'
-                            )
-
                         for layer in model.get_layers():
-                            if autoreg_model:
-                                layer_out_var = layer.get_output_variable()
-                                layer_pipe_name = layer_out_var.pipe_name
-                                layer_pipe_id = layer_out_var.pipe_id
-                                layer_pipe_depth = layer_out_var.pragma[1]
-                                layer_pipe_var_type = layer_out_var.type.name
-                                layer_unit_precision = layer_out_var.type.precision
-                                layer_pipe_var_unit_type_decl = (
-                                    f'using unit_{layer_pipe_var_type} = '
-                                    f'ac_fixed<{layer_unit_precision.width}, {layer_unit_precision.integer}, '
-                                    f'{"true" if layer_unit_precision.signed else "false"}>;\n'
-                                )
-                                layer_pipe_var_unit_type = f'nnet::array<unit_{layer_pipe_var_type}, 1>'
-                                layer_pipe_var_unit_data_packet_type = f'nnet::DataPacket<{layer_pipe_var_unit_type}>'
-                                layer_data_packet_type = f'nnet::DataPacket<{layer_pipe_var_type}>'
-
-                                if layer.inputs == ['input']:
-                                    newline += layer_pipe_var_unit_type_decl
-                                    newline += pipe_template.format(
-                                        pipe_name='SW_' + layer_pipe_name,
-                                        pipe_id='SW_' + layer_pipe_id,
-                                        pipe_depth=layer_pipe_depth,
-                                        pipe_var_type=layer_pipe_var_unit_data_packet_type,
-                                    )
-
-                                    """
-                                    # TODO - DETERMINE SEPERATE TYPE FOR POS?
-                                    if inp_pos_stream:
-                                        newline +=  pipe_template.format(
-                                            pipe_name='SW_POS_' + layer_pipe_name,
-                                            pipe_id='SW_POS_' + layer_pipe_id,
-                                            pipe_depth=layer_pipe_depth,
-                                            pipe_var_type=layer_pipe_var_unit_data_packet_type,
-                                        )
-                                    """
-
-                                    newline += pipe_template.format(
-                                        pipe_name='FB_' + layer_pipe_name,
-                                        pipe_id='FB_' + layer_pipe_id,
-                                        pipe_depth=layer_pipe_depth,
-                                        pipe_var_type=layer_pipe_var_unit_type,
-                                    )
-
-                                    """
-                                    newline +=  pipe_template.format(
-                                        pipe_name= f'SwitchControl{idx}',
-                                        pipe_id= f'SwitchControl{idx}ID',
-                                        pipe_depth=layer_pipe_depth,
-                                        pipe_var_type='nnet::PipeSignal',
-                                    )
-                                    """
-
-                                elif layer_out_var.name in opt_names:
-                                    # If the layer performs early argmax, update the return type
-                                    if model.graph[layer.name].get_attr('argmax') == 'true':
-                                        layer_data_packet_type = f'nnet::DataPacket<unit_{layer_pipe_var_type}>'
-
-                                    newline += pipe_template.format(
-                                        pipe_name='SW_' + layer_pipe_name,
-                                        pipe_id='SW_' + layer_pipe_id,
-                                        pipe_depth=layer_pipe_depth,
-                                        pipe_var_type=layer_data_packet_type,
-                                    )
-
-                                vars = layer.get_variables()
-                                for var in vars:
-                                    if var not in model_inputs and var not in model_outputs:
-                                        # Convert to DataPacket type for autoregressive model
-                                        tmp = copy.deepcopy(var)
-                                        tmp.type.name = f'nnet::DataPacket<{var.type.name}>'
-                                        newline += tmp.declare_cpp()
-
-                            else:
-                                vars = layer.get_variables()
-                                for var in vars:
-                                    if var not in model_inputs and var not in model_outputs:
-                                        newline += var.declare_cpp()
-
-                            newline += '\n'
-
-                elif (
-                    '// hls-fpga-machine-learning insert invocation props' in line
-                    and maxInvoc is not None
-                    and shutil.which('ahls')
-                ):
-                    newline = line
-                    newline += indent + 'using ts_invoc_props = decltype(sycl::ext::altera::experimental::properties{\n'
-                    newline += indent + indent + f'sycl::ext::altera::experimental::invocation_capacity<{maxInvoc}>,\n'
-                    newline += indent + indent + f'sycl::ext::altera::experimental::response_capacity<{maxInvoc}>' + '});\n'
+                            vars = layer.get_variables()
+                            for var in vars:
+                                if var not in model_inputs and var not in model_outputs:
+                                    newline += var.declare_cpp()
 
                 # Read in inputs
                 elif '// hls-fpga-machine-learning read in' in line:
@@ -262,47 +170,26 @@ class AlteraWriter(Writer):
                             newline += indent + f'auto {inp.name} = {inp.pipe_name}::read();\n'
                     # for streaming we don't need to read it in
 
+                # Insert weights
+                elif '// hls-fpga-machine-learning insert weights' in line:
+                    newline = line
+                    for layer in model.get_layers():
+                        for w in layer.get_weights():
+                            if w not in model_brams:
+                                newline += f'#include "weights/{w.name}.h"\n'
+
                 # Insert task sequences
                 elif '// hls-fpga-machine-learning declare task sequences' in line:
                     newline = line
                     if io_type == 'io_stream':  # only need this for io_stream
-                        if autoreg_model:
-                            assert len(model_inputs) == len(model_outputs), (
-                                'Output is not feeding back the correct number of inputs.'
-                            )
-
-                            for idx, inp in enumerate(model_inputs):
-                                name = inp.pipe_name
-                                in_ts = (
-                                    f'task_sequence<nnet::input_switch<{name}, {"FB_" + name}, {"SW_" + name}, ',
-                                    f'switch_config>{invoc_props} inp_sw{idx};',
-                                )
-                                newline += '    ' + in_ts + '\n'
-
                         for layer in model.get_layers():
                             ts = layer.get_attr('task_sequence_cpp')
                             if ts:
                                 newline += '    ' + ts + '\n'
 
-                        if autoreg_model:
-                            for idx, out in enumerate(model_outputs):
-                                name = out.pipe_name
-                                out_ts = (
-                                    f'task_sequence<nnet::output_switch<{name}, '
-                                    f'{"FB_" + model_inputs[idx].pipe_name}, '
-                                    f'{"SW_" + name}, switch_config>{invoc_props} out_sw{idx};'
-                                )
-                                newline += '    ' + out_ts + '\n'
-
                 # Neural net instantiation
                 elif '// hls-fpga-machine-learning insert layers' in line:
                     newline = line + '\n'
-
-                    # Add input swich next to host if model is tagged as autoregressive
-                    if autoreg_model:
-                        for idx in range(len(model_inputs)):
-                            newline += '    ' + f'inp_sw{idx}.async();' + '\n'
-
                     for layer in model.get_layers():
                         if io_type != 'io_stream':
                             vars = layer.get_variables()
@@ -326,11 +213,6 @@ class AlteraWriter(Writer):
                                     )
                                 newline += '#endif\n'
 
-                    # Add output swich next to host if model is tagged as autoregressive
-                    if autoreg_model:
-                        for idx in range(len(model_outputs)):
-                            newline += '    ' + f'out_sw{idx}.async();' + '\n'
-
                 # Write the output
                 elif '// hls-fpga-machine-learning return' in line:
                     newline = line
@@ -353,11 +235,7 @@ class AlteraWriter(Writer):
         """
 
         project_name = model.config.get_project_name()
-        autoreg_model: bool = model.config.get_config_value('HLSConfig').setdefault('Autoregressive', None) is not None
-        argmax = False
-        if autoreg_model:
-            argmax: bool = model.config.get_config_value('HLSConfig')['Autoregressive'].setdefault('Argmax', False)
-            # max_iterations = model.config.get_config_value('HLSConfig')['Autoregressive'].setdefault('MaxIterations', 0)
+        namespace = self._get_namespace(model)
 
         filedir = os.path.dirname(os.path.abspath(__file__))
         with (
@@ -377,63 +255,26 @@ class AlteraWriter(Writer):
                 if 'MYPROJECT' in line:
                     newline = line.replace('MYPROJECT', format(project_name.upper()))
 
+                elif 'mynamespace' in line:
+                    newline = line.replace('mynamespace', namespace)
+
                 elif 'myproject' in line:
                     newline = line.replace('myproject', project_name)
 
                 elif 'MyProject' in line:
                     newline = line.replace('MyProject', convert_to_pascal_case(project_name))
 
-                # Wrap myproject around a unique stamp to prevent pipe name collision
-                elif '// hls-fpga-machine-learning lib stamp' in line:
-                    libstamp = f'{model.config.get_project_name()}_{model.config.get_config_value("Stamp")}'
-                    newline = line
-                    newline = f'namespace {libstamp} {{'
-
-                # Wrap myproject around a unique stamp to prevent pipe name collision
-                elif '// hls-fpga-machine-learning namespace end' in line:
-                    libstamp = f'{model.config.get_project_name()}_{model.config.get_config_value("Stamp")}'
-                    newline = line
-                    newline = f'}} // namespace {libstamp}\n\n'
-                    newline += f'using namespace {libstamp};\n'
-
                 # Declarations for the inputs. May need modification when io_stream is supported
                 elif '// hls-fpga-machine-learning insert inputs' in line:
                     newline = line
                     for inp in model_inputs:
-                        # Autoreg model is per-token stream so pipes are narrowed until embedding layer,
-                        # so we scale the input
-                        if autoreg_model:
-                            inp_arr = copy.deepcopy(inp)
-                            inp_arr.type.name = f'arr_{inp_arr.type.name}'
-                            newline += inp_arr.declare_cpp(
-                                pipe_min_size=inp.pragma[1] if inp.pragma[0] == 'stream' else 16
-                            )  # max_iterations+16)
-                        else:
-                            newline += inp.declare_cpp(pipe_min_size=inp.pragma[1] if inp.pragma[0] == 'stream' else 16)
-
-                # Insert weights
-                elif '// hls-fpga-machine-learning insert weights' in line:
-                    newline = line
-                    for layer in model.get_layers():
-                        for w in layer.get_weights():
-                            # if w not in model_brams:
-                            newline += f'#include "weights/{w.name}.h"\n'
+                        newline += inp.declare_cpp(pipe_min_size=self._get_interface_pipe_size(inp))
 
                 # and declareations for the outputs
                 elif '// hls-fpga-machine-learning insert outputs' in line:
                     newline = line
                     for out in model_outputs:
-                        if autoreg_model:
-                            out_dp = copy.deepcopy(out)
-                            if argmax:
-                                out_dp.type.name = f'nnet::DataPacket<unit_{out_dp.type.name}>'
-                            else:
-                                out_dp.type.name = f'nnet::DataPacket<{out_dp.type.name}>'
-                            newline += out_dp.declare_cpp(
-                                pipe_min_size=out_dp.pragma[1] if out_dp.pragma[0] == 'stream' else 16
-                            )
-                        else:
-                            newline += out.declare_cpp(pipe_min_size=out.pragma[1] if out.pragma[0] == 'stream' else 16)
+                        newline += out.declare_cpp(pipe_min_size=self._get_interface_pipe_size(out))
 
                 # Simply copy line, if no inserts are required
                 else:
@@ -447,13 +288,6 @@ class AlteraWriter(Writer):
         Args:
             model (ModelGraph): the hls4ml model.
         """
-
-        model_outputs = {layer.name: layer.type for layer in model.get_output_variables()}
-        autoreg_model: bool = model.config.get_config_value('HLSConfig').setdefault('Autoregressive', None) is not None
-        argmax = False
-        if autoreg_model:
-            argmax: bool = model.config.get_config_value('HLSConfig')['Autoregressive'].setdefault('Argmax', False)
-
         filedir = os.path.dirname(os.path.abspath(__file__))
         with (
             open(os.path.join(filedir, '../templates/altera/firmware/defines.h')) as f,
@@ -461,36 +295,15 @@ class AlteraWriter(Writer):
         ):
             for line in f.readlines():
                 if '// hls-fpga-machine-learning insert layer-precision' in line:
-                    layer_io_names = []
                     newline = line
                     all_precision = OrderedDict()
                     for layer in model.get_layers():
-                        layer_io_names += layer.inputs + layer.outputs
                         layer_precision = layer.get_layer_precision()
-
-                        if argmax and (layer.get_output_variable().name in model_outputs.keys()):
-                            layer_type = model_outputs[layer.get_output_variable().name]
-                            lay_prec = layer_type.precision
-                            # TODO - Maybe fix precision here to have smth better?
-                            newline += (
-                                f'typedef nnet::array<ac_fixed<{lay_prec.width},{lay_prec.width - 1},'
-                                f'{"true" if lay_prec.signed else "false"}>, 1> unit_{layer_type.name};\n'
-                            )
-
                         for type_name, type_var in layer_precision.items():
                             # Ensure that layer's types doesn't override existing types
                             # This can happen in case of InplaceVariable types
                             if type_name not in all_precision:
                                 all_precision[type_name] = type_var
-
-                            if autoreg_model:
-                                inp_vars = {var.type.name: var.shape[-1] for var in model.get_input_variables()}
-                                if type_name in inp_vars.keys():
-                                    tmp_var = copy.deepcopy(type_var)
-                                    tmp_var.name = f'arr_{tmp_var.name}'
-                                    tmp_var.n_elem = inp_vars[type_name]
-                                    all_precision['arr_' + type_name] = tmp_var
-
                     for used_type in all_precision.values():
                         newline += used_type.definition_cpp()
 
@@ -504,10 +317,6 @@ class AlteraWriter(Writer):
         Args:
             model (ModelGraph): the hls4ml model.
         """
-
-        io_type = model.config.get_config_value('IOType')
-        autoreg_model: bool = model.config.get_config_value('HLSConfig').setdefault('Autoregressive', None) is not None
-
         filedir = os.path.dirname(os.path.abspath(__file__))
         with (
             open(os.path.join(filedir, '../templates/altera/firmware/parameters.h')) as f,
@@ -516,76 +325,13 @@ class AlteraWriter(Writer):
             for line in f.readlines():
                 if '// hls-fpga-machine-learning insert includes' in line:
                     newline = line
-
-                    # Include the pipe switches for autoregressive model
-                    if autoreg_model and io_type == 'io_stream':
-                        newline += '#include "nnet_utils/nnet_dma_helpers.h"\n'
-
                     for include in sorted(
                         set(sum((layer.get_attr('include_header', []) for layer in model.get_layers()), []))
                     ):
                         newline += '#include "%s"\n' % include
 
-                    # Extra required include for host RW
-                    if model.config.get_config_value('HLSConfig').setdefault('HostRW', 0):
-                        newline += '#include "nnet_utils/nnet_data_movement.h"\n'
-
                 elif '// hls-fpga-machine-learning insert layer-config' in line:
                     newline = line
-
-                    if autoreg_model:
-                        autoreg = model.config.get_config_value('HLSConfig')['Autoregressive']
-
-                        assert type(autoreg) is dict, (
-                            'Wrong type passed to autoregressive config, '
-                            "it must be a dictionary with 'SwitchStateID' and 'StopStateID' arguments."
-                        )
-
-                        switch_id = model.config.get_config_value('HLSConfig')['Autoregressive'].setdefault(
-                            'SwitchStateID', None
-                        )
-                        stop_id = model.config.get_config_value('HLSConfig')['Autoregressive'].setdefault(
-                            'StopStateID', None
-                        )
-                        max_iterations = model.config.get_config_value('HLSConfig')['Autoregressive'].setdefault(
-                            'MaxIterations', None
-                        )
-                        argmax = (
-                            model.config.get_config_value('HLSConfig')['Autoregressive'].setdefault('Argmax', False)
-                            if autoreg_model
-                            else False
-                        )
-                        argmax_cpp = 'true' if (argmax is True) else 'false'
-
-                        # We check if we have performed an 'early argmax' on the previous layer
-                        # so we don't need to in the output switch
-                        # This was done to optimise hardware and avoid carrying potentially
-                        # long and large data inside the FIFO pipes to the next layer.
-
-                        # TODO - Adjust this to seperate process for each switch config
-
-                        for out_node in model.outputs:
-                            if model.graph[out_node].get_attr('argmax') == 'true':
-                                argmax_cpp = 'false'  # Revert argmax if it was performed on the previus layer
-
-                        assert (switch_id is not None) and (stop_id is not None), (
-                            'Switch/Stop conditions are undefined, '
-                            "pass those as dictionary arguments: 'SwitchStateID' and 'StopStateID'"
-                        )
-
-                        MAX_ITER = 1024
-                        if max_iterations is None:
-                            print(f'Warning: Max Iterations is not set, default value of {MAX_ITER} used.')
-                            max_iterations = MAX_ITER
-
-                        indent = ' ' * (len(line) - len(line.lstrip(' ')))
-                        newline += 'struct switch_config {\n'
-                        newline += indent + f'static constexpr unsigned switch_signal = {switch_id};\n'
-                        newline += indent + f'static constexpr unsigned stop_signal = {stop_id};\n'
-                        newline += indent + f'static constexpr size_t max_iterations = {max_iterations};\n'
-                        newline += indent + f'static constexpr bool argmax = {argmax_cpp};\n'
-                        newline += '};\n\n'
-
                     for layer in model.get_layers():
                         config = layer.get_attr('config_cpp', None)
                         if config:
@@ -594,12 +340,7 @@ class AlteraWriter(Writer):
                 elif '// hls-fpga-machine-learning insert softmax tables' in line:
                     newline = line
                     for layer in model.get_layers():
-                        if (
-                            layer.get_attr('activation') == 'softmax'
-                            or layer.get_attr('recurrent_activation') == 'softmax'
-                            or layer.get_attr('activation') == 'softmax_multidim'
-                            or layer.get_attr('recurrent_activation') == 'softmax_multidim'
-                        ):  # and 'implementation' in layer.attributes: TODO - CHECK THIS CONDITION
+                        if isinstance(layer, Softmax):
                             newline += f'#include "nnet_utils/activation_tables/{layer.name}_exp_table.h"\n'
                             newline += f'#include "nnet_utils/activation_tables/{layer.name}_inv_table.h"\n'
 
@@ -664,10 +405,6 @@ class AlteraWriter(Writer):
                     output_predictions, f'{model.config.get_output_dir()}/tb_data/tb_output_predictions.dat'
                 )
 
-        host_rw_model: bool = model.config.get_config_value('HLSConfig').setdefault('HostRW', 0)
-        memory_type = 'malloc_shared' if host_rw_model else 'malloc_host'
-        libstamp = f'{model.config.get_project_name()}_{model.config.get_config_value("Stamp")}'
-
         with (
             open(os.path.join(filedir, '../templates/altera/myproject_test.cpp')) as f,
             open(f'{model.config.get_output_dir()}/src/{project_name}_test.cpp', 'w') as fout,
@@ -680,217 +417,31 @@ class AlteraWriter(Writer):
                 elif 'MyProject' in line:
                     newline = line.replace('MyProject', convert_to_pascal_case(project_name))
 
-                elif '// hls-fpga-machine-learning create host mems' in line and host_rw_model:
-                    newline = line
-
-                    for idx, inp in enumerate(model_inputs):
-                        inp_type = inp.definition_cpp().split(' ')[0]
-                        num = idx if idx >= 1 else ''
-                        newline += indent + f'using {inp.name}_item_t = typename {inp_type}::value_type;\n'
-                        newline += (
-                            indent
-                            + f'{inp.name}_item_t* {inp.name}_vals = '
-                            + f'sycl::{memory_type}<{inp.name}_item_t>({inp.size_cpp()}, q);\n'
-                        )
-                        newline += indent + f'if ({inp.name}_vals == nullptr)' + '{\n'
-                        newline += (
-                            indent + indent + f'std::cerr << "ERROR: host allocation failed for {inp.name} (input{num})";\n'
-                        )
-                        newline += indent + indent + 'fout.close();\n'
-                        newline += indent + indent + 'return 1;\n'
-                        newline += indent + '}\n'
-                        newline += (
-                            indent
-                            + f'std::fill({inp.name}_vals, {inp.name}_vals + {inp.size_cpp()}, {inp.name}_item_t{{}});\n\n'
-                        )
-
-                    for idx, out in enumerate(model_outputs):
-                        out_buffer_size = str(out.pragma[1] * np.prod(out.shape))
-                        out_type = out.definition_cpp().split(' ')[0]
-                        num = idx if idx >= 1 else ''
-                        newline += indent + f'using output{num}_item_t = typename {out_type}::value_type;\n'
-                        newline += (
-                            indent
-                            + f'output{num}_item_t* output{num}_vals = '
-                            + f'sycl::{memory_type}<output{num}_item_t>({out_buffer_size}, q);\n'
-                        )
-                        newline += indent + f'if (output{num}_vals == nullptr)' + '{\n'
-                        newline += (
-                            indent + indent + f'std::cerr << "ERROR: host allocation failed for {out.name} (output{num})";\n'
-                        )
-                        newline += indent + indent + 'fout.close();\n'
-                        newline += indent + indent + 'return 1;\n'
-                        newline += indent + '}\n'
-
-                elif '// hls-fpga-machine-learning read inputs' in line and host_rw_model:
-                    newline = line
-                    for idx, inp in enumerate(model_inputs):
-                        num = idx if idx >= 1 else ''
-                        newline += (
-                            indent + f'read_input<{inp.name}_item_t>("{inp.name}", '
-                            f'"{inp.name}_vals.tb", {inp.size_cpp()}, {inp.name}_vals);\n'
-                        )
-
-                    # For debugging
-                    newline += indent + 'std::cout << "Filled arrays are:" << std::endl;\n'
-                    for inp in model_inputs:
-                        size = math.prod([int(it) for it in inp.size_cpp().split('*')])
-                        newline += indent + f'std::cout << "{inp.name} (input{num}): ";\n'
-                        newline += indent + f'for(int j = 0; j < {size - 1}; j++) std::cout << {inp.name}_vals[j] << ",";\n'
-                        newline += indent + f'std::cout << {inp.name}_vals[{size - 1}] << std::endl;\n'
-
-                elif '// hls-fpga-machine-learning launch kernels' in line and host_rw_model:  # TODO: TRY WITH 2+ INPUTS
-                    newline = line
-                    inp_names = ','.join([f'{inp.name}_vals' for inp in model_inputs])
-                    out_names = ','.join([f'output{idx if idx >= 1 else ""}_vals' for idx, out in enumerate(model_outputs)])
-                    out_t = ','.join([f'output{idx if idx >= 1 else ""}_item_t' for idx, out in enumerate(model_outputs)])
-                    out_pipe_names = ','.join([out.pipe_name for out in model_outputs])
-                    out_sizes = ','.join([str(np.prod(out.shape)) for out in model_outputs])
-
-                    if len(model_inputs) > 99:
-                        for idx, inp in enumerate(model_inputs):
-                            num = idx if idx >= 1 else ''
-                            newline += (
-                                indent + f'using {inp.name}_pair = nnet::SrcPipePair<{inp.name}_item_t, {inp.pipe_name}>;\n'
-                            )
-
-                        pairs = ','.join([f'{inp.name}_pair' for idx, inp in enumerate(model_inputs)])
-                        if len(model_inputs) > 1:
-                            newline += (
-                                indent
-                                + f'q.single_task(nnet::DMA_convert_data<{pairs}>'
-                                + '{'
-                                + inp_names
-                                + f', {inp.size_cpp()}'
-                                + '});\n'
-                            )
-                    else:
-                        # Assumes size == 1, will adjust this as an alternative "kernel-per-input" model
-                        for inp in model_inputs:
-                            newline += (
-                                indent
-                                + f'q.single_task(nnet::DMA_convert_data_single<{inp.name}_item_t, '
-                                + f'{libstamp}::{inp.pipe_name}>'
-                                + '{'
-                                + f'{inp.name}_vals'
-                                + ', 1'  # {inp.size_cpp()}'
-                                + '});\n'
-                            )
-
-                    newline += indent + 'q.single_task(Myproject{});\n'
-                    newline += (
-                        indent
-                        + 'constexpr unsigned packing = '
-                        + f'{out_sizes}/std::tuple_size<typename nnet::ExtractPipeType<{libstamp}::{out_pipe_names}>'
-                        + '::value_type>{};\n'
-                    )  # TODO: EXTREMELY DODGY FOR OUT SIZE > 1
-                    newline += (
-                        indent
-                        + 'q.single_task(nnet::DMA_convert_data_back<'
-                        + out_pipe_names
-                        + ', '
-                        + out_t
-                        + ', uint32_t, std::size_t>{'
-                        + out_names
-                        + ', ttft_flag, tx_counter, packing}).wait();\n'
-                    )
-
-                elif '// hls-fpga-machine-learning write out to file' in line and host_rw_model:
-                    newline = line
-                    for idx, out in enumerate(model_outputs):
-                        num = idx if idx >= 1 else ''
-                        newline += (
-                            indent
-                            + f'constexpr unsigned output{num}_pipeOutSize = '
-                            + f'std::tuple_size<typename nnet::ExtractPipeType<{libstamp}::{out.pipe_name}>'
-                            + '::value_type>{};\n'
-                        )
-                        newline += (
-                            indent
-                            + 'for (int i = 0; i < static_cast<int>(num_tokens); i++) '
-                            + '{\n'  # indent + f'for (int i = 0; i < {out_total_item_size}; i++) ' + '{\n'
-                        )  # TODO: ADJUST FOR NUMBER OF EXPECTED TOKENS BASED ON IF WE ARE DOING AUTOREG MODEL OR NOT
-                        newline += indent + indent + f'for (int j = 0; j < output{num}_pipeOutSize; j++) ' + '{\n'
-                        newline += (
-                            indent + indent + indent + f'fout << output{num}_vals[i * output{num}_pipeOutSize + j] << " ";\n'
-                        )
-                        newline += indent + indent + '}\n'
-                        newline += indent + indent + 'fout << std::endl;\n'
-                        newline += indent + '}\n'
-
-                # Free memory only if we have the host reads flag
-                elif '// hls-fpga-machine-learning free host mem' in line and host_rw_model:
-                    newline = line
-                    for idx, inp in enumerate(model_inputs):
-                        num = idx if idx >= 1 else ''
-                        newline += indent + f'sycl::free({inp.name}_vals, q);\n'
-                    for idx in range(len(model_outputs)):
-                        num = idx if idx >= 1 else ''
-                        newline += indent + f'sycl::free(output{num}_vals, q);\n'
-
                 elif '// hls-fpga-machine-learning insert bram' in line:
                     newline = line
                     for bram in model_brams:
                         newline += f'#include "firmware/weights/{bram.name}.h"\n'
-
                 elif '// hls-fpga-machine-learning insert zero' in line:
                     newline = line
-                    for inp in model_inputs:
-                        newline += indent + f'float {inp.name}_vals[{inp.size_cpp()}]; \n'
-                        newline += indent + f'for (int j = 0 ; j < {inp.size_cpp()} ; j++) {{\n'
-                        newline += indent + f'    {inp.name}_vals[j] = 0.0; \n'
-                        newline += indent + '}\n'
-                        newline += (
-                            indent
-                            + f'nnet::convert_data<float, {libstamp}::{inp.pipe_name}, '
-                            + f'{inp.size_cpp()}>(q, {inp.name}_vals);\n'
-                        )
-
+                    inp = model_inputs[0]
+                    newline += indent + f'float vals[{inp.size_cpp()}]; \n'
+                    newline += indent + f'for (int j = 0 ; j < {inp.size_cpp()} ; j++) {{\n'
+                    newline += indent + '    vals[j] = 0.0; \n'
+                    newline += indent + '}\n'
+                    newline += indent + f'nnet::convert_data<float, {inp.pipe_name}, {inp.size_cpp()}>(q, vals);\n'
                 elif '// hls-fpga-machine-learning insert data' in line:
                     newline = line
-                    for inp in model_inputs:
-                        newline += indent + f'float {inp.name}_vals[{inp.size_cpp()}]; \n'
-                        newline += indent + f'for (int j = 0 ; j < {inp.size_cpp()} ; j++) {{\n'
-                        newline += indent + f'    {inp.name}_vals[j] = in[j]; \n'
-                        newline += indent + '}\n'
-                        newline += (
-                            indent
-                            + f'nnet::convert_data<float, {libstamp}::{inp.pipe_name}, '
-                            + f'{inp.size_cpp()}>(q, {inp.name}_vals);\n'
-                        )
-
+                    inp = model_inputs[0]
+                    newline += indent + f'float vals[{inp.size_cpp()}]; \n'
+                    newline += indent + f'for (int j = 0 ; j < {inp.size_cpp()} ; j++) {{\n'
+                    newline += indent + '    vals[j] = in[j]; \n'
+                    newline += indent + '}\n'
+                    newline += indent + f'nnet::convert_data<float, {inp.pipe_name}, {inp.size_cpp()}>(q, vals);\n'
                 elif '// hls-fpga-machine-learning convert output' in line:
                     newline = line
-                    for out in model_outputs:
-                        newline += indent + f'float {out.name}_vals[{out.size_cpp()}];\n'
-                        newline += (
-                            indent
-                            + f'nnet::convert_data_back<{libstamp}::{out.pipe_name}, '
-                            + f'float, {out.size_cpp()}>(q, {out.name}_vals);\n\n'
-                        )
-
-                        newline += (
-                            indent + f'fout << "OUTPUT: {out.name}, ITERATION: " << iteration << ", VALS: " << std::endl;\n'
-                        )
-                        newline += indent + f'for (auto outval : {out.name}_vals)' + '{\n'
-                        newline += indent + indent + 'fout << outval << " ";\n'
-                        newline += indent + '}\n'
-                        newline += indent + 'fout << std::endl;\n\n'
-
-                        newline += indent + f'std::cout << "OUTPUT: {out.name}, ITERATION: " << iteration << ", VALS: ";\n'
-                        newline += indent + f'for (auto outval : {out.name}_vals)' + '{\n'
-                        newline += indent + indent + 'std::cout << outval << " ";\n'
-                        newline += indent + '}\n'
-                        newline += indent + 'std::cout << std::endl;\n\n'
-
-                elif '// hls-fpga-machine-learning insert quantized' in line:
-                    newline = line
-                    newline += indent + f'std::cout << "OUTPUT: {out.name}, ITERATION: " << iteration << ", VALS: ";\n'
-                    newline += indent + f'for (auto outval : {out.name}_vals)' + '{\n'
-                    newline += indent + indent + 'std::cout << outval << " ";\n'
-                    newline += indent + '}\n'
-                    newline += indent + 'std::cout << std::endl;\n\n'
-
+                    out = model_outputs[0]
+                    newline += indent + f'float outputs[{out.size_cpp()}];\n'
+                    newline += indent + f'nnet::convert_data_back<{out.pipe_name}, float, {out.size_cpp()}>(q, outputs);\n'
                 else:
                     newline = line
 
@@ -909,12 +460,10 @@ class AlteraWriter(Writer):
         model_brams = [var for var in model.get_weight_variables() if var.storage.lower() == 'bram']
         # model brambs aren't actually supported yet
 
+        # io_type = model.config.get_config_value('IOType')
         indent = '    '
+
         filedir = os.path.dirname(os.path.abspath(__file__))
-        libstamp = f'{model.config.get_project_name()}_{model.config.get_config_value("Stamp")}'
-
-        host_rw_model: bool = model.config.get_config_value('HLSConfig').setdefault('HostRW', 0)
-
         with (
             open(os.path.join(filedir, '../templates/altera/myproject_bridge.cpp')) as f,
             open(f'{model.config.get_output_dir()}/src/{project_name}_bridge.cpp', 'w') as fout,
@@ -940,62 +489,16 @@ class AlteraWriter(Writer):
 
                 elif '// hls-fpga-machine-learning insert header' in line:
                     dtype = line.split('#', 1)[1].strip()
-
-                    if not host_rw_model:
-                        inputs_str = ', '.join([f'{dtype} {i.name}[{i.size_cpp()}]' for i in model_inputs])
-                        outputs_str = ', '.join([f'{dtype} {o.name}[{o.size_cpp()}]' for o in model_outputs])
-                    else:
-                        inputs_str = ', '.join([f'{dtype} {i.name}_vals[{i.size_cpp()}]' for i in model_inputs])
-                        outputs_str = ', '.join(
-                            [
-                                f'{dtype} output{idx if idx >= 1 else ""}_vals[{o.size_cpp()}]'
-                                for idx, o in enumerate(model_outputs)
-                            ]
-                        )
+                    inputs_str = ', '.join([f'{dtype} {i.name}[{i.size_cpp()}]' for i in model_inputs])
+                    outputs_str = ', '.join([f'{dtype} {o.name}[{o.size_cpp()}]' for o in model_outputs])
 
                     newline = ''
                     newline += indent + inputs_str + ',\n'
                     newline += indent + outputs_str + '\n'
 
                 elif '// hls-fpga-machine-learning insert wrapper' in line:
-                    if not host_rw_model:
-                        dtype = line.split('#', 1)[1].strip()
-                        newline = ''
-                        for i in model_inputs:
-                            newline += (
-                                indent
-                                + f'nnet::convert_data<{dtype}, {libstamp}::{i.pipe_name}, {i.size_cpp()}>(q, {i.name});\n'
-                            )
-                    else:
-                        dtype = line.split('#', 1)[1].strip()
-                        newline = ''
-
-                        # TODO - MULTI INPUTS ARE INOP FOR THE TIME BEING THIS WILL BE FIXED
-                        """if len(model_inputs) > 1:
-                            for inp in model_inputs:
-                                newline += indent + f'using {inp.name}_pair = nnet::SrcPipePair<{dtype}, {inp.pipe_name}>;\n'
-                            pairs = ','.join([f'{inp.name}_pair' for idx, inp in enumerate(model_inputs)])
-                            inp_names = ','.join([f'{inp.name}_vals' for inp in model_inputs])
-                            newline += (
-                                indent
-                                + f'q.single_task(nnet::DMA_convert_data<{pairs}>'
-                                + '{'
-                                + inp_names
-                                + f', {model_inputs[0].size_cpp()}'
-                                + '});\n'
-                            )
-                        else:"""
-
-                        inp_size = model_inputs[0].size_cpp()
-                        for inp in model_inputs:
-                            newline += (
-                                indent
-                                + f'q.single_task(nnet::DMA_convert_data_single<{dtype}, {libstamp}::{inp.pipe_name}>'
-                                + '{'
-                                + f'{inp.name}_vals'
-                                + f', {inp_size}'
-                                + '});\n'
-                            )
+                    dtype = line.split('#', 1)[1].strip()
+                    newline = ''
 
                     newline += (
                         indent
@@ -1003,38 +506,15 @@ class AlteraWriter(Writer):
                         + f'({convert_to_pascal_case(project_name)}{{}});\n'
                     )
 
-                    if not host_rw_model:
-                        for o in model_outputs:
-                            newline += (
-                                indent + f'nnet::convert_data_back<{o.pipe_name}, {dtype}, {o.size_cpp()}>(q, {o.name});\n'
-                            )
-                        newline += '\n'
-                        newline += indent + 'q.wait();\n'
-                    else:
-                        for out in model_outputs:
-                            out_names = ','.join(
-                                [f'output{idx if idx >= 1 else ""}_vals' for idx, out in enumerate(model_outputs)]
-                            )
-                            out_pipe_names = ','.join([out.pipe_name for out in model_outputs])
-                            out_sizes = ','.join([out.size_cpp() for out in model_outputs])
-                            newline += (
-                                indent
-                                + f'constexpr unsigned packing = {out_sizes}'
-                                + f'/std::tuple_size<typename nnet::ExtractPipeType<{libstamp}::{out_pipe_names}>'
-                                + '::value_type>'
-                                + '{'
-                                + '};\n'
-                            )
-                            newline += (
-                                indent
-                                + f'q.single_task(nnet::DMA_convert_data_back_bridge_ver<{libstamp}::'
-                                + out_pipe_names
-                                + ', '
-                                + dtype
-                                + '>{'
-                                + out_names
-                                + ', packing}).wait();\n'
-                            )
+                    for i in model_inputs:
+                        newline += indent + f'nnet::convert_data<{dtype}, {i.pipe_name}, {i.size_cpp()}>(q, {i.name});\n'
+
+                    for o in model_outputs:
+                        newline += (
+                            indent + f'nnet::convert_data_back<{o.pipe_name}, {dtype}, {o.size_cpp()}>(q, {o.name});\n'
+                        )
+                    newline += '\n'
+                    newline += indent + 'q.wait();\n'
 
                 elif '// hls-fpga-machine-learning insert trace_outputs' in line:
                     newline = ''
@@ -1060,45 +540,26 @@ class AlteraWriter(Writer):
             model (ModelGraph): the hls4ml model.
         """
 
-        autoreg_model: bool = model.config.get_config_value('HLSConfig').setdefault('Autoregressive', None) is not None
-        host_rw_model: bool = model.config.get_config_value('HLSConfig').setdefault('HostRW', 0)
-
         # Makefile
         filedir = os.path.dirname(os.path.abspath(__file__))
         device = model.config.get_config_value('Part')
         period = model.config.get_config_value('ClockPeriod')
         hyper = model.config.get_config_value('HyperoptHandshake')
-        first_seen = False
         with (
             open(os.path.join(filedir, '../templates/altera/CMakeLists.txt')) as f,
             open(f'{model.config.get_output_dir()}/CMakeLists.txt', 'w') as fout,
         ):
-            for line in f.readlines():
-                line = line.replace('myproject', model.config.get_project_name())
+            for template_line in f.readlines():
+                line = template_line.replace('myproject', model.config.get_project_name())
                 line = line.replace('mystamp', model.config.get_config_value('Stamp'))
 
                 if 'set(FPGA_DEVICE' in line:
                     line = f'    set(FPGA_DEVICE "{device}")\n'
 
-                if 'set(USER_FPGA_FLAGS' in line and not first_seen:
-                    first_seen = True
+                if 'set(USER_FPGA_FLAGS' in line:
                     line += f'set(USER_FPGA_FLAGS -Xsclock={period}ns; ${{USER_FPGA_FLAGS}})\n'
-                    if not autoreg_model:
-                        if not hyper:
-                            line += 'set(USER_FPGA_FLAGS -Xsoptimize=latency; ${USER_FPGA_FLAGS})\n'
-                    elif autoreg_model:
-                        line += f'set(USER_FPGA_FLAGS -Xsclock={period}ns; ${{USER_FPGA_FLAGS}})\n'
-                        line += 'set(USER_FPGA_FLAGS -Xsfast-loop-orchestration=on; ${USER_FPGA_FLAGS})\n'
-
-                if 'project(' in line:
-                    line = line.replace('myproject', model.config.get_project_name())
-                    if autoreg_model:
-                        line += '\nadd_compile_definitions(AUTOREG)\n'
-                    if host_rw_model:
-                        line += 'add_compile_definitions(HOST_READS)\n'
-                        line += (
-                            'add_compile_definitions(USM_MEMORY)\n'  # TODO - Make this a conditional for usm/non-usm BSPs
-                        )
+                    if not hyper:
+                        line += 'set(USER_FPGA_FLAGS -Xsoptimize=latency; ${USER_FPGA_FLAGS})\n'
 
                 fout.write(line)
 
@@ -1271,15 +732,10 @@ class AlteraWriter(Writer):
 
     def __write_softmax_tables(self, model, path):
         for layer in model.get_layers():
-            activations = (layer.get_attr('activation'), layer.get_attr('recurrent_activation'))
-            is_softmax = any(activation in ('softmax', 'softmax_multidim') for activation in activations)
-
-            if not is_softmax:  # or 'implementation' not in layer.attributes:
+            if not isinstance(layer, Softmax):
                 continue
 
             implementation = layer.get_attr('implementation')
-            if implementation not in ('stable', 'latency', 'legacy'):
-                continue
 
             for table_kind in ('exp', 'inv'):
                 table_name = f'{layer.name}_{table_kind}_table'
@@ -1305,7 +761,7 @@ class AlteraWriter(Writer):
                         if N > fp_bits:
                             raise Exception('Table size is bigger than what precision allows')
 
-                        maxval = 2**fp_integer - 1
+                        table_max = layer.get_attr(f'{table_kind}_table_t').precision.max
                         half_prec = 2.0 ** (fp_integer - N - 1) if N < fp_bits else 0.0
 
                         if table_kind == 'exp':
@@ -1316,23 +772,20 @@ class AlteraWriter(Writer):
                             )
 
                         for i in range(table_size):
-                            # Norm type is always > 1, so force unsigned regardless of the quantiser's signedness,
-                            # but keep the width
-                            f = FixedPointEmulator(fp_bits, fp_integer, signed=False)
-                            f.set_msb_bits(uint_to_binary(i, N))
-                            x = f.to_float()
+                            # The index is the top N bits of the (non-negative) input
+                            x = i * 2.0 ** (fp_integer - N)
 
                             if table_kind == 'exp':
-                                if half_prec and x > 0:  # x > 0 preserves (x_max - x) == 0 => exp(0) = 1
-                                    x += half_prec
+                                # Bucket midpoint; (x_max - x) == 0 is handled exactly by the kernel
+                                x += half_prec
                                 real_val = math.exp(-(x * scale))
                             else:
-                                if half_prec and x != 1.0:  # preserve the special case where x = exp(0) => x = 0
+                                # No midpoint for a sum of exactly 1, when only the maximum contributes
+                                if half_prec and x != 1.0:
                                     x += half_prec
-                                real_val = 1.0 / x if x > 0 else maxval
+                                real_val = 1.0 / x if x > 0 else table_max
 
-                            if real_val > maxval:
-                                real_val = maxval
+                            real_val = min(real_val, table_max)
 
                             h_file.write(sep + str(real_val))
                             sep = ', '
@@ -1341,8 +794,7 @@ class AlteraWriter(Writer):
                         if table_kind == 'exp':
                             ac_type = layer.get_input_variable().type
                         else:
-                            # Note: keyed off exp_table_t, not inv_table_t/inv_inp_t
-                            ac_type = layer.get_attr('exp_table_t')
+                            ac_type = layer.get_attr('inv_inp_t')
 
                         fp_bits = ac_type.precision.integer + ac_type.precision.fractional
                         fp_integer = ac_type.precision.integer
@@ -1354,6 +806,10 @@ class AlteraWriter(Writer):
                             real_val = f.exp_float() if table_kind == 'exp' else f.inv_float()
                             h_file.write(sep + str(real_val))
                             sep = ', '
+
+                    elif implementation == 'argmax':
+                        # Dummy values, argmax does not use the tables but the config still references them
+                        h_file.write(', '.join(['0'] * table_size))
 
                     else:  # legacy
                         for i in range(table_size):

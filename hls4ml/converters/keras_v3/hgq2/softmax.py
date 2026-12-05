@@ -3,7 +3,6 @@ from collections.abc import Sequence
 from math import prod
 
 import numpy as np
-from keras import ops
 
 from hls4ml.model.types import FixedPrecisionType, RoundingMode, SaturationMode
 
@@ -36,7 +35,7 @@ def fixed_quantizer_to_hls4ml_t(q: 'FixedPointQuantizerBase', take_max=False, fo
         i = int(i.max())
         f = int(f.max())
 
-    k, b, I = k, k + i + f, k + i  # noqa: E741
+    k, b, I = k, k + i + f, k + i
     b = max(1, b)
     round_mode = q.round_mode
     if round_mode.startswith('S_'):
@@ -50,6 +49,7 @@ def hgq_reference_kif(q: 'FixedPointQuantizerBase') -> tuple[int, int, int]:
     """
     This is a helper for checking the quantisation of HGQ against Keras during optimisation passes.
     """
+    from keras import ops
 
     k, i, f = q.kif
     return (
@@ -121,12 +121,7 @@ class QSoftmaxHandler(QLayerHandler):
         else:
             raise ValueError(f'Too many inputs for softmax layer {layer.name}: expected 1 or 2, got {len(in_tensors)}')
 
-        # For multidim implementation assume first input is the tensor we are operating on
         activation = 'softmax'
-        # import pdb; pdb.set_trace()
-        # if len(in_tensors[0].shape[1:]) > 1:
-        #    if (1 not in in_tensors[0].shape[1:]) or (len(in_tensors[0].shape[1:]) > 2):
-        #        activation = 'softmax_multidim'
 
         config = {}
         config.update(self.default_config)
