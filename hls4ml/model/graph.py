@@ -15,7 +15,7 @@ import numpy.ctypeslib as npc
 from hls4ml.backends import get_backend
 from hls4ml.model.flow import get_flow
 from hls4ml.model.layers import Layer, layer_map
-from hls4ml.model.optimizer import get_available_passes, optimize_model
+from hls4ml.model.optimizer import optimize_model
 from hls4ml.model.types import Serializable
 from hls4ml.utils.string_utils import convert_to_snake_case
 
@@ -196,20 +196,6 @@ class HLSConfig(Serializable):
         if self.flows is None:
             self.flows = [self.backend.get_default_flow()]
 
-        # TODO this is now effectively broken
-        self.optimizers = hls_config.get('Optimizers')
-        if 'SkipOptimizers' in hls_config:
-            if self.optimizers is not None:
-                raise Exception('Invalid optimizer configuration, please use either "Optimizers" or "SkipOptimizers".')
-            skip_optimizers = hls_config.get('SkipOptimizers')
-            selected_optimizers = get_available_passes()
-            for opt in skip_optimizers:
-                try:
-                    selected_optimizers.remove(opt)
-                except ValueError:
-                    pass
-            self.optimizers = selected_optimizers
-
         model_cfg = hls_config.get('Model')
         if model_cfg is not None:
             precision_cfg = model_cfg.get('Precision')
@@ -285,7 +271,6 @@ class HLSConfig(Serializable):
         state['pipeline_ii'] = self.pipeline_ii
         state['writer_config'] = self.writer_config.copy()
         state['flows'] = self.flows.copy()
-        state['optimizers'] = self.optimizers.copy() if self.optimizers is not None else None
         state['model_bf'] = self.model_bf
 
         return state
@@ -315,7 +300,6 @@ class HLSConfig(Serializable):
         config.pipeline_ii = state['pipeline_ii']
         config.writer_config = state['writer_config']
         config.flows = state['flows']
-        config.optimizers = state['optimizers']
         config.model_bf = state['model_bf']
 
         return config
