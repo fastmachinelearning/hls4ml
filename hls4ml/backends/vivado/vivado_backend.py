@@ -484,10 +484,7 @@ class VivadoBackend(FPGABackend):
 
         out_width = layer.get_output_variable().shape[0]
 
-        # Not overriding user parallelization factor, if already set and user has not specified a value
-        user_pf = layer.model.config.get_layer_config_value(layer, 'ParallelizationFactor', None)
-        layer_pf = layer.get_attr('parallelization_factor', None)
-        chosen_pf = user_pf or layer_pf or 1
+        chosen_pf = layer.get_attr('parallelization_factor')
         valid_pf = self.get_valid_conv_partition_splits(1, out_width)
         if chosen_pf not in valid_pf:
             closest_pf = self.get_closest_reuse_factor(valid_pf, chosen_pf)
@@ -538,8 +535,7 @@ class VivadoBackend(FPGABackend):
 
         n_blocks_h = layer.get_attr('n_blocks_height', 1)
         n_blocks_w = layer.get_attr('n_blocks_width')
-        user_pf = layer.model.config.get_layer_config_value(layer, 'ParallelizationFactor', None)
-        chosen_pf = user_pf or layer.get_attr('parallelization_factor', None) or 1
+        chosen_pf = layer.get_attr('parallelization_factor')
         valid_pf = self.get_valid_conv_partition_splits(n_blocks_h, n_blocks_w)
         if chosen_pf not in valid_pf:
             closest_pf = self.get_closest_reuse_factor(valid_pf, chosen_pf)
@@ -597,7 +593,7 @@ class VivadoBackend(FPGABackend):
             layer.set_attr('strategy', 'latency')
 
         out_width = layer.get_output_variable().shape[0]
-        chosen_pf = layer.model.config.get_layer_config_value(layer, 'ParallelizationFactor', 1)
+        chosen_pf = layer.get_attr('parallelization_factor', 1)
         valid_pf = self.get_valid_conv_partition_splits(1, out_width)
         if chosen_pf not in valid_pf:
             closest_pf = self.get_closest_reuse_factor(valid_pf, chosen_pf)
@@ -629,7 +625,7 @@ class VivadoBackend(FPGABackend):
             layer.set_attr('strategy', 'latency')
 
         out_width = layer.get_output_variable().shape[0]
-        chosen_pf = layer.model.config.get_layer_config_value(layer, 'ParallelizationFactor', 1)
+        chosen_pf = layer.get_attr('parallelization_factor')
         valid_pf = self.get_valid_conv_partition_splits(1, out_width)
         if chosen_pf not in valid_pf:
             closest_pf = self.get_closest_reuse_factor(valid_pf, chosen_pf)
@@ -685,15 +681,7 @@ class VivadoBackend(FPGABackend):
         out_height = layer.get_output_variable().shape[0]
         out_width = layer.get_output_variable().shape[1]
 
-        # Not overriding user parallelization factor, if already set and user has not specified a value
-        user_pf = layer.model.config.get_layer_config_value(layer, 'ParallelizationFactor', None)
-        layer_pf = layer.get_attr('parallelization_factor', None)
-        chosen_pf = user_pf or layer_pf or 1
-        if user_pf is not None and layer_pf is not None:
-            if user_pf != layer_pf:
-                warn(
-                    f'For layer {layer.name}, parallelization factor of {layer_pf} is defined in the proxy-model, but is overridden by the user to {user_pf}.'  # noqa: E501
-                )
+        chosen_pf = layer.get_attr('parallelization_factor')
 
         valid_pf = self.get_valid_conv_partition_splits(out_height, out_width)
         if chosen_pf not in valid_pf:
@@ -719,7 +707,7 @@ class VivadoBackend(FPGABackend):
 
         out_height = layer.get_output_variable().shape[0]
         out_width = layer.get_output_variable().shape[1]
-        chosen_pf = layer.model.config.get_layer_config_value(layer, 'ParallelizationFactor', 1)
+        chosen_pf = layer.get_attr('parallelization_factor', 1)
         valid_pf = self.get_valid_conv_partition_splits(out_height, out_width)
         if chosen_pf not in valid_pf:
             closest_pf = self.get_closest_reuse_factor(valid_pf, chosen_pf)
@@ -753,7 +741,7 @@ class VivadoBackend(FPGABackend):
 
         out_height = layer.get_output_variable().shape[0]
         out_width = layer.get_output_variable().shape[1]
-        chosen_pf = layer.model.config.get_layer_config_value(layer, 'ParallelizationFactor', 1)
+        chosen_pf = layer.get_attr('parallelization_factor')
         valid_pf = self.get_valid_conv_partition_splits(out_height, out_width)
         if chosen_pf not in valid_pf:
             closest_pf = self.get_closest_reuse_factor(valid_pf, chosen_pf)

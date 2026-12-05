@@ -83,23 +83,6 @@ class HLSConfig(Serializable):
     def get_output_dir(self):
         return self.get_config_value('OutputDir')
 
-    def get_layer_config_value(self, layer, key, default=None):
-        hls_config = self.config['HLSConfig']
-
-        name_config = hls_config.get('LayerName', {}).get(layer.name, None)
-        if name_config is not None:
-            return name_config.get(key, default)
-
-        type_config = hls_config.get('LayerType', {}).get(layer.class_name, None)
-        if type_config is not None:
-            return type_config.get(key, default)
-
-        model_config = hls_config.get('Model', None)
-        if model_config is not None:
-            return model_config.get(key, default)
-
-        return default
-
     def get_layer_config(self, layer):
         hls_config = self.config['HLSConfig']
         layer_config = {}
