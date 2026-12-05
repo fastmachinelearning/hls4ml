@@ -109,7 +109,15 @@ class Layer(Serializable):
 
             self._set_accum_t()
 
-            layer_config = self.model.config.get_layer_config(self)
+            # A setting given for the whole model applies to every layer that has it and does not have a value yet. A setting
+            # given for the layer type or the layer name overrides it.
+            model_config = self.model.config.get_config_value('HLSConfig').get('Model') or {}
+            layer_config = {
+                attr.config_name: model_config[attr.config_name]
+                for attr in self.expected_attributes
+                if attr.configurable and attr.name not in self.attributes and attr.config_name in model_config
+            }
+            layer_config.update(self.model.config.get_layer_config(self))
             for key, value in layer_config.items():
                 config_key = convert_to_snake_case(key)
                 config_value = value
