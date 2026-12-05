@@ -83,5 +83,6 @@ class OptimizePointwiseConv(OptimizerPass):
         )
         # Set strategy to ensure lowercase string is passed to the template
         pw_node.set_attr('strategy', node.get_attr('strategy'))
+        pw_node.set_attr('conv_implementation', node.get_attr('conv_implementation'))
         model.replace_node(node, pw_node)
         return True

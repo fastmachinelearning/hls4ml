@@ -501,8 +501,6 @@ class VivadoBackend(FPGABackend):
         layer.set_attr('n_partitions', out_width // closest_pf)
         layer.set_attr('parallelization_factor', closest_pf)
 
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
-
     @layer_optimizer(Conv1DTranspose)
     def init_conv1d_transpose(self, layer):
         self._init_conv_transpose(layer)
@@ -612,8 +610,6 @@ class VivadoBackend(FPGABackend):
             closest_pf = chosen_pf
         layer.set_attr('n_partitions', out_width // closest_pf)
 
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
-
         # Set the output type of the depthwise phase
         dw_out_precision, _ = layer.model.config.get_precision(layer, 'dw_output')
         dw_out_name = layer.name + '_dw_out_t'
@@ -645,8 +641,6 @@ class VivadoBackend(FPGABackend):
         else:
             closest_pf = chosen_pf
         layer.set_attr('n_partitions', out_width // closest_pf)
-
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
 
     @layer_optimizer(Conv2D)
     def init_conv2d(self, layer):
@@ -714,8 +708,6 @@ class VivadoBackend(FPGABackend):
         layer.set_attr('n_partitions', out_height * out_width // closest_pf)
         layer.set_attr('parallelization_factor', closest_pf)
 
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
-
     @layer_optimizer(SeparableConv2D)
     def init_sepconv2d(self, layer):
         if layer.model.config.is_resource_strategy(layer):
@@ -740,7 +732,6 @@ class VivadoBackend(FPGABackend):
             closest_pf = chosen_pf
 
         layer.set_attr('n_partitions', out_height * out_width // closest_pf)
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
 
         # Set the output type of the depthwise phase
         dw_out_precision, _ = layer.model.config.get_precision(layer, 'dw_output')
@@ -774,16 +765,6 @@ class VivadoBackend(FPGABackend):
         else:
             closest_pf = chosen_pf
         layer.set_attr('n_partitions', out_height * out_width // closest_pf)
-
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
-
-    @layer_optimizer(Pooling1D)
-    def init_pooling1d(self, layer):
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
-
-    @layer_optimizer(Pooling2D)
-    def init_pooling2d(self, layer):
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
 
     @layer_optimizer(Embedding)
     def init_embed(self, layer):

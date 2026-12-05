@@ -137,7 +137,6 @@ class CatapultBackend(FPGABackend):
             'catapult:generate_conv_streaming_instructions',
             'catapult:apply_resource_strategy',
             'catapult:generate_conv_im2col',
-            'catapult:apply_winograd_kernel_transformation',
         ]
         catapult_types_flow = register_flow('specific_types', catapult_types, requires=[init_flow], backend=self.name)
 
@@ -321,8 +320,6 @@ class CatapultBackend(FPGABackend):
             closest_pf = chosen_pf
         layer.set_attr('n_partitions', out_width // closest_pf)
 
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
-
         self._validate_conv_strategy(layer)
 
     @layer_optimizer(SeparableConv1D)
@@ -337,7 +334,6 @@ class CatapultBackend(FPGABackend):
         layer.set_attr(
             'n_partitions', 1
         )  # TODO Once we have SeparableConv implementation for io_parallel this should be set properly
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
 
         # Set the output type of the depthwise phase
         dw_out_precision, _ = layer.model.config.get_precision(layer, 'dw_output')
@@ -376,8 +372,6 @@ class CatapultBackend(FPGABackend):
             closest_pf = chosen_pf
         layer.set_attr('n_partitions', out_height * out_width // closest_pf)
 
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
-
         self._validate_conv_strategy(layer)
 
     @layer_optimizer(SeparableConv2D)
@@ -392,7 +386,6 @@ class CatapultBackend(FPGABackend):
         layer.set_attr(
             'n_partitions', 1
         )  # TODO Once we have SeparableConv implementation for io_parallel this should be set properly
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
 
         # Set the output type of the depthwise phase
         dw_out_precision, _ = layer.model.config.get_precision(layer, 'dw_output')
@@ -415,7 +408,6 @@ class CatapultBackend(FPGABackend):
         layer.set_attr(
             'n_partitions', 1
         )  # TODO Once we have SeparableConv implementation for io_parallel this should be set properly
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
 
         # Set the output type of the depthwise phase
         dw_out_precision, _ = layer.model.config.get_precision(layer, 'dw_output')
@@ -438,14 +430,10 @@ class CatapultBackend(FPGABackend):
         pool_size = layer.get_attr('pool_width')
         self._set_pooling_accum_t(layer, pool_size)
 
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
-
     @layer_optimizer(Pooling2D)
     def init_pooling2d(self, layer):
         pool_size = layer.get_attr('pool_height') * layer.get_attr('pool_width')
         self._set_pooling_accum_t(layer, pool_size)
-
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
 
     @layer_optimizer(GlobalPooling1D)
     def init_global_pooling1d(self, layer):

@@ -8,12 +8,12 @@ class ValidateConvImplementation(OptimizerPass):
         return 'Conv' in node.class_name
 
     def transform(self, model, node):
-        if node.get_attr('implementation', 'linebuffer') == 'encoded':
+        if node.get_attr('conv_implementation') == 'Encoded':
             print(
                 f'WARNING: "Encoded" implementation in "{node.name}" ({node.class_name}) is not supported in Vitis backend. '
                 'Switching to "LineBuffer" implementation.'
             )
-            node.set_attr('implementation', 'linebuffer')
+            node.set_attr('conv_implementation', 'LineBuffer')
 
 
 class ValidateResourceStrategy(OptimizerPass):

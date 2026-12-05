@@ -47,10 +47,6 @@ class HLSConfig(Serializable):
         self.layer_type_strategy = {}
         self.layer_name_strategy = {}
 
-        self.model_conv_implementation = 'LineBuffer'
-        self.layer_type_conv_implementation = {}
-        self.layer_name_conv_implementation = {}
-
         self.model_compression = False
         self.layer_type_compression = {}
         self.layer_name_compression = {}
@@ -187,15 +183,6 @@ class HLSConfig(Serializable):
 
         return strategy
 
-    def get_conv_implementation(self, layer):
-        conv_implementation = self.layer_name_conv_implementation.get(layer.name.lower())
-        if conv_implementation is None:
-            conv_implementation = self.layer_type_conv_implementation.get(layer.__class__.__name__.lower())
-        if conv_implementation is None:
-            conv_implementation = self.model_conv_implementation
-
-        return conv_implementation
-
     def is_resource_strategy(self, layer):
         return self.get_strategy(layer).lower() == 'resource'
 
@@ -228,10 +215,6 @@ class HLSConfig(Serializable):
         strategy = layer_cfg.get('Strategy')
         if strategy is not None:
             self.layer_name_strategy[layer_name.lower()] = convert_to_snake_case(strategy)
-
-        conv_implementation = layer_cfg.get('ConvImplementation')
-        if conv_implementation is not None:
-            self.layer_name_conv_implementation[layer_name.lower()] = conv_implementation
 
         compression = layer_cfg.get('Compression')
         if compression is not None:
@@ -274,7 +257,6 @@ class HLSConfig(Serializable):
             self.model_bf = model_cfg.get('BramFactor', np.inf)  # Weight threshold to be external BRAM
             self.model_rf = model_cfg.get('ReuseFactor')
             self.model_targ_cycles = model_cfg.get('TargetCycles')
-            self.model_conv_implementation = model_cfg.get('ConvImplementation', 'LineBuffer')
             self.model_strategy = convert_to_snake_case(model_cfg.get('Strategy', 'Latency'))
             self.model_compression = bool(model_cfg.get('Compression', 0))
             self.pipeline_style = model_cfg.get('PipelineStyle', 'auto')
@@ -301,10 +283,6 @@ class HLSConfig(Serializable):
                 strategy = layer_cfg.get('Strategy')
                 if strategy is not None:
                     self.layer_type_strategy[layer_type.lower()] = convert_to_snake_case(strategy)
-
-                conv_implementation = layer_cfg.get('ConvImplementation')
-                if conv_implementation is not None:
-                    self.layer_type_conv_implementation[layer_type.lower()] = conv_implementation
 
                 compression = layer_cfg.get('Compression')
                 if compression is not None:
@@ -341,10 +319,6 @@ class HLSConfig(Serializable):
         state['layer_type_strategy'] = self.layer_type_strategy.copy()
         state['layer_name_strategy'] = self.layer_name_strategy.copy()
 
-        state['model_conv_implementation'] = self.model_conv_implementation
-        state['layer_type_conv_implementation'] = self.layer_type_conv_implementation.copy()
-        state['layer_name_conv_implementation'] = self.layer_name_conv_implementation.copy()
-
         state['model_compression'] = self.model_compression
         state['layer_type_compression'] = self.layer_type_compression.copy()
         state['layer_name_compression'] = self.layer_name_compression.copy()
@@ -378,10 +352,6 @@ class HLSConfig(Serializable):
         config.model_strategy = state['model_strategy']
         config.layer_type_strategy = state['layer_type_strategy']
         config.layer_name_strategy = state['layer_name_strategy']
-
-        config.model_conv_implementation = state['model_conv_implementation']
-        config.layer_type_conv_implementation = state['layer_type_conv_implementation']
-        config.layer_name_conv_implementation = state['layer_name_conv_implementation']
 
         config.model_compression = state['model_compression']
         config.layer_type_compression = state['layer_type_compression']
