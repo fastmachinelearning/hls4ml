@@ -170,6 +170,8 @@ class Layer(Serializable):
                             attr_name, self.name, self.class_name, exp_attr.value_type, type(attr_value), attr_value
                         )
                     )
+                if isinstance(exp_attr, ChoiceAttribute):
+                    self.set_attr(attr_name, exp_attr.match(attr_value))
             else:
                 pass  # TODO layer contains attribute that is not expected. we can log this for debugging
 
