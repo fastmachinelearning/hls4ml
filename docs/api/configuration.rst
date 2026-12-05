@@ -200,6 +200,8 @@ Specify all ``Dense`` layers to use a different precision like this:
 
 In this case, all variables in any ``Dense`` layers will be represented with ``fixed<14,5>`` while any other layer types will use ``fixed<16,6>``.
 
+The names under ``LayerType`` are the names of the hls4ml layer classes, which can differ from the names in the original model. For example, ``Pooling2D`` covers both ``MaxPooling2D`` and ``AveragePooling2D`` layers, and ``Input`` covers the input layer. The configuration created with ``granularity='type'`` uses these names.
+
 A specific layer can be targeted like this:
 
 .. code-block:: yaml
@@ -233,6 +235,10 @@ More than one layer can have a configuration specified, e.g.:
           ...
        dense2:
           ...
+
+A setting can be given at more than one level. A value given for a layer name takes priority over a value given for its layer type, which takes priority over a value given for the whole ``Model``. A ``Model`` value applies to every layer that has the setting, so for example ``ConvImplementation`` under ``Model`` applies to all convolution and pooling layers that support it. Values that come from the model itself, such as the parallelization factor of an HGQ layer, take priority over ``Model`` values but not over values given for the layer type or name.
+
+The configurations created with ``granularity='type'`` and ``granularity='name'`` write the default value of each setting into every layer type or layer. These values hide a value added later under ``Model``, so change the setting in the per-type or per-layer entries instead.
 
 For more information on the optimization parameters and what they mean, you can visit the :doc:`Concepts <../api/concepts>` section.
 

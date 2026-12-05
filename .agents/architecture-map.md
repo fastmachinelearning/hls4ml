@@ -62,7 +62,11 @@ when the model arrives through another.
 `Layer.__init__` each key of the layer's config is converted from pascal case to snake case
 (`ReuseFactor` -> `reuse_factor`), and any key ending in `_t` whose value is a string is converted into a
 `NamedType` through the backend's `convert_precision_string`. So a user knob and a layer attribute are the
-same thing under two spellings.
+same thing under two spellings. The `LayerName` entry wins over the `LayerType` entry, which is looked up by
+the hls4ml class name (`layer.class_name`, e.g. `Pooling2D`, not the Keras name). A `Model` value fills only a
+configurable attribute the layer declares and does not have yet, so a value the parser set wins over it. A
+`ChoiceAttribute` value is matched without regard to case and stored in its declared spelling, so passes can
+compare it exactly. Read such settings with `layer.get_attr()`, not from the config.
 
 ## Flows and passes
 
