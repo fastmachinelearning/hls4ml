@@ -484,6 +484,22 @@ def parse_pytorch_model(config, verbose=True):
     if len(input_layers) == 0:
         input_layers = None
 
+    # A model returning a tuple/list exposes every returned tensor as a model output, in return order.
+    # This allows an intermediate layer (e.g. an RNN hidden state) to also be a model output.
+    # Otherwise, outputs are the layers that no other layer consumes.
+    returned = []
+    for node in traced_model.nodes:
+        if node.op == 'output':
+            returned = node.args[0] if isinstance(node.args[0], (tuple, list)) else []
+    layer_names = {layer['name'] for layer in layer_list}
+    returned_names = []
+    for ret in returned:
+        src = resolve_getitem_source(ret.name) if 'getitem' in ret.name else ret
+        returned_names.append(inputs_map.get(str(src), str(src)))
+    unique_layers = len(set(returned_names)) == len(returned_names)
+    if len(returned_names) > 1 and unique_layers and all(name in layer_names for name in returned_names):
+        return layer_list, input_layers, returned_names
+
     for layer in layer_list:
         if layer['class_name'] == 'InputLayer':
             continue
