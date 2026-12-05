@@ -151,7 +151,7 @@ class HLSConfig(Serializable):
     def get_target_cycles(self, layer):
         targ_cycles = self.layer_name_targ_cycles.get(layer.name.lower())
         if targ_cycles is None:
-            targ_cycles = self.layer_name_targ_cycles.get(layer.__class__.__name__.lower())
+            targ_cycles = self.layer_type_targ_cycles.get(layer.class_name.lower())
         if targ_cycles is None:
             targ_cycles = self.model_targ_cycles
 
