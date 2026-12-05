@@ -252,7 +252,7 @@ SoftsignActLoop:
                 absValue = in_data[j];
             }
             ac_int<16> index = (absValue * CONFIG_T::table_size / MAX_VALUE).to_int();
-            if (absValue > MAX_VALUE)
+            if (absValue >= MAX_VALUE)
                 index = CONFIG_T::table_size - 1;
             if (in_data[j] < 0) {
                 out_data[j] =
@@ -514,7 +514,7 @@ TanHActLoop:
                 absoluteValue = in_data[j];
 
             [[intel::fpga_register]] int index;
-            if (absoluteValue <= MAX_VALUE)
+            if (absoluteValue < MAX_VALUE)
                 index = (absoluteValue * (CONFIG_T::table_size / MAX_VALUE)).to_int();
             else
                 index = CONFIG_T::table_size - 1;
@@ -559,7 +559,7 @@ SigmoidActLoop:
                 absoluteValue = in_data[j];
 
             [[intel::fpga_register]] int index;
-            if (absoluteValue <= MAX_VALUE)
+            if (absoluteValue < MAX_VALUE)
                 index = (absoluteValue * (CONFIG_T::table_size / MAX_VALUE)).to_int();
             else
                 index = CONFIG_T::table_size - 1;

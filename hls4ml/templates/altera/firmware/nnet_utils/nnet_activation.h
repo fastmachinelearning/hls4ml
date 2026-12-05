@@ -82,7 +82,7 @@ template <class data_T, class res_T, typename CONFIG_T> void sigmoid(const data_
             absoluteValue = data[ii];
         }
         int index = (absoluteValue * (CONFIG_T::table_size / MAX_VALUE)).to_int();
-        if (absoluteValue > MAX_VALUE)
+        if (absoluteValue >= MAX_VALUE)
             index = CONFIG_T::table_size - 1;
         temp2 = static_cast<typename res_T::value_type>(sigmoid_table[index]);
         if (data[ii] < 0) {
@@ -259,7 +259,7 @@ template <class data_T, class res_T, typename CONFIG_T> void dense_tanh(const da
             temp = data[ii];
         }
         ac_int<16> index = (temp * (CONFIG_T::table_size / MAX_VALUE)).to_int();
-        if (temp > MAX_VALUE)
+        if (temp >= MAX_VALUE)
             index = CONFIG_T::table_size - 1;
         temp2 = static_cast<typename res_T::value_type>(tanh_table[index]);
         if (data[ii] < 0) {
@@ -365,7 +365,7 @@ template <class data_T, class res_T, typename CONFIG_T> void softsign(const data
             temp = data[ii];
         }
         ac_int<16> index = (temp * CONFIG_T::table_size / MAX_VALUE).to_int();
-        if (temp > MAX_VALUE)
+        if (temp >= MAX_VALUE)
             index = CONFIG_T::table_size - 1;
         temp2 = static_cast<typename res_T::value_type>(softsign_table[index]);
         if (data[ii] < 0) {
