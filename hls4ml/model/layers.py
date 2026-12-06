@@ -1,4 +1,3 @@
-import math
 import typing
 from copy import copy
 from warnings import warn
@@ -208,10 +207,6 @@ class Layer(Serializable):
                 # The model-wide default does not override the attribute's own default, which is applied later
                 if type_name != 'model_default_t' or type_attr.default is None:
                     self.set_attr(name + '_t', NamedType(type_name, precision))
-                    
-        # We skip if table is quantised by HGQ (_bit_exact property) since we want to match Keras and HGQ saturation
-        if name == 'inv_inp' and not self.get_attr('_bit_exact', False):
-            self.get_attr(f'{name}_t').integer = 1 + math.ceil(math.log2(max(self.get_input_variable().shape)))
 
     def get_input_node(self, input_name=None):
         if input_name is None:

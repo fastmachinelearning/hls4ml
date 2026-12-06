@@ -428,23 +428,25 @@ template <class data_pipe, class res_pipe, typename CONFIG_T> void softmax_legac
         data_cache[std::tuple_size<typename ExtractPipeType<data_pipe>::value_type>{}];
 
 SoftmaxInitLoop:
-    [[intel::initiation_interval(1)]] for (unsigned s = 0; s < CONFIG_T::n_in / std::tuple_size<data_arr_T>{}; s++) {
+    [[intel::initiation_interval(1)]] for (unsigned s = 0;
+                                           s < CONFIG_T::n_in /
+                                                   std::tuple_size<typename ExtractPipeType<data_pipe>::value_type>{};
+                                           s++) {
         auto in_pack = data_pipe::read();
-        typename ExtractPipeType<res_pipe>::value_type out_pack;
 
     SoftmaxInitPackLoop:
         #pragma unroll
-        for (unsigned j = 0; j < std::tuple_size<data_arr_T>{}; j++) {
+        for (unsigned j = 0; j < std::tuple_size<typename ExtractPipeType<data_pipe>::value_type>{}; j++) {
             data_cache[j] = in_pack[j];
             exp_res[j] = 0;
         }
 
     SoftmaxExpLoop:
         #pragma unroll
-        for (int i = 0; i < std::tuple_size<data_arr_T>{}; i++) {
+        for (int i = 0; i < std::tuple_size<typename ExtractPipeType<data_pipe>::value_type>{}; i++) {
         SoftmaxExpInner:
             #pragma unroll
-            for (int j = 0; j < std::tuple_size<data_arr_T>{}; j++) {
+            for (int j = 0; j < std::tuple_size<typename ExtractPipeType<data_pipe>::value_type>{}; j++) {
                 if (i == j) {
                     exp_diff_res = 1;
                 } else {
@@ -460,6 +462,7 @@ SoftmaxInitLoop:
             }
         }
 
+        typename ExtractPipeType<res_pipe>::value_type out_pack;
     SoftmaxInvPackLoop:
         #pragma unroll
         for (unsigned j = 0; j < std::tuple_size<typename ExtractPipeType<res_pipe>::value_type>{}; j++) {
@@ -472,38 +475,33 @@ SoftmaxInitLoop:
                 CONFIG_T::invert_table[exp_res_index]);
         }
 
-            out_pack[j] = static_cast<typename res_arr_T::value_type>(CONFIG_T::invert_table[exp_res_index]);
-        }
         res_pipe::write(out_pack);
     }
 }
 
 template <class data_pipe, class res_pipe, typename CONFIG_T> void softmax_argmax_stream() {
-
-    using data_arr_T = typename ExtractPipeType<data_pipe>::value_type;
-    using res_arr_T = typename ExtractPipeType<res_pipe>::value_type;
-
-    [[intel::initiation_interval(1)]] for (int i = 0; i < CONFIG_T::n_in / std::tuple_size<res_arr_T>{}; i++) {
-
+    [[intel::initiation_interval(
+        1)]] for (int i = 0; i < CONFIG_T::n_in / std::tuple_size<typename ExtractPipeType<res_pipe>::value_type>{}; i++) {
         auto in_data = data_pipe::read();
         typename ExtractPipeType<res_pipe>::value_type out_data;
 
         #pragma unroll
-        for (int i = 0; i < std::tuple_size<res_arr_T>{}; i++) {
-            out_data[i] = static_cast<typename res_arr_T::value_type>(0);
+        for (int i = 0; i < std::tuple_size<typename ExtractPipeType<res_pipe>::value_type>{}; i++) {
+            out_data[i] = static_cast<typename ExtractPipeType<res_pipe>::value_type::value_type>(0);
         }
 
-        [[intel::fpga_register]] typename data_arr_T::value_type maximum = in_data[0];
+        [[intel::fpga_register]] typename ExtractPipeType<data_pipe>::value_type::value_type maximum = in_data[0];
         [[intel::fpga_register]] int idx = 0;
 
-        [[intel::initiation_interval(1)]] for (int i = 1; i < std::tuple_size<res_arr_T>{}; i++) {
-
+        [[intel::initiation_interval(1)]] for (int i = 1;
+                                               i < std::tuple_size<typename ExtractPipeType<res_pipe>::value_type>{}; i++) {
             if (in_data[i] > maximum) {
                 maximum = in_data[i];
                 idx = i;
             }
         }
-        out_data[idx] = static_cast<typename res_arr_T::value_type>(1);
+
+        out_data[idx] = static_cast<typename ExtractPipeType<res_pipe>::value_type::value_type>(1);
         res_pipe::write(out_data);
     }
 }

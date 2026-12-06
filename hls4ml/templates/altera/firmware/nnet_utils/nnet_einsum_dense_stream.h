@@ -6,6 +6,7 @@
 #include "nnet_helpers.h"
 #include "nnet_mult.h"
 #include "nnet_transpose.h"
+#include <tuple>
 
 namespace nnet {
 
@@ -44,11 +45,12 @@ template <class data_pipe, class res_pipe, typename CONFIG_T> void einsum_dense_
     using Dense_out_T = typename ExtractPipeType<res_pipe>::value_type;
     using Dense_in_data_T = typename Dense_in_T::value_type;
     using Dense_concat_T = nnet::array<Dense_in_data_T, C>;
+    using Dense_heads_T = nnet::array<Dense_in_data_T, L1>;
 
     [[intel::fpga_register]] Dense_in_T dense_in;
     [[intel::fpga_register]] Dense_out_T dense_out;
     [[intel::fpga_register]] Dense_concat_T dense_in_concat;
-    //[[intel::fpga_register]] Dense_heads_T dense_out_head;
+    [[intel::fpga_register]] Dense_heads_T dense_out_head;
 
     for (unsigned l0 = 0; l0 < L0; l0++) {
 
@@ -74,11 +76,16 @@ template <class data_pipe, class res_pipe, typename CONFIG_T> void einsum_dense_
 
             // Call the dense_resource function with the reordered weights
             if constexpr (!CONFIG_T::opt_dense) {
+
+                nnet::dense_resource<Dense_in_T, Dense_heads_T, typename CONFIG_T::dense_conf>(dense_in, dense_out_head);
+
                 for (unsigned h = 0; h < CONFIG_T::n_head; h++) {
-                    nnet::dense_resource<Dense_in_T, Dense_out_T, typename CONFIG_T::dense_conf>(dense_in, dense_out,
-                                                                                                 HEAD_DIM_OUT * h);
+                    for (unsigned l = 0; l < HEAD_DIM_OUT; l++) {
+                        dense_out[l] = dense_out_head[HEAD_DIM_OUT * h + l];
+                    }
                     res_pipe::write(dense_out);
                 }
+
             } else {
                 nnet::dense_resource<Dense_concat_T, Dense_out_T, typename CONFIG_T::dense_conf>(dense_in_concat, dense_out);
                 res_pipe::write(dense_out);

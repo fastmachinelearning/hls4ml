@@ -1,3 +1,5 @@
+import warnings
+
 from hls4ml.model.layers import Layer, Softmax
 from hls4ml.model.optimizer import OptimizerPass
 
