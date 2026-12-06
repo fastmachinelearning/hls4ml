@@ -219,7 +219,6 @@ layers:
   SNNReadout:
   SimpleRNN:
     activation: *recurrent_activation
-    recurrent_activation: *recurrent_recurrent_activation
   Softmax:
   SparseActivation:
     io_type: *io_parallel_only

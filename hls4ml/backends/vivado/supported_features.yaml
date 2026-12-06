@@ -239,7 +239,6 @@ layers:
   SNNReadout:
   SimpleRNN:
     activation: *recurrent_activation
-    recurrent_activation: *recurrent_recurrent_activation
     fused: *fused
   Softmax:
   SparseActivation:
