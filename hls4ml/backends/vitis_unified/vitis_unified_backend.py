@@ -217,9 +217,6 @@ class VitisUnifiedBackend(VitisBackend):
         config['VitisUnifiedConfig']['InputDtype'] = input_type  # float, double or ap_fixed<a,b>
         config['VitisUnifiedConfig']['OutputDtype'] = output_type  # float, double or ap_fixed<a,b>
 
-        if io_type != 'io_stream':
-            raise Exception('io_type must be io_stream')
-
         return config
 
     def get_default_flow(self):

@@ -220,10 +220,6 @@ class XLSBackend(FPGABackend):
     def compile(self, model: ModelGraph) -> None:
         import xls
 
-        io_type = model.config.get_config_value('IOType')
-        if io_type != 'io_parallel':
-            raise NotImplementedError(f'XLS backend only supports IOType: io_parallel, but got: {io_type}')
-
         kernel_name = model.config.get_project_name()
         firmware_dir = Path(f'{model.config.get_output_dir()}') / 'firmware'
         path_no_ext = firmware_dir / kernel_name
