@@ -1,6 +1,5 @@
 import numpy as np
 
-from hls4ml.backends import Backend
 from hls4ml.backends.template import FunctionCallTemplate
 from hls4ml.model.layers import Layer
 from hls4ml.model.optimizer import OptimizerPass
@@ -112,9 +111,3 @@ class ProcessUnaryLUTCall(FunctionCallTemplate):
         params['table'] = node.get_weights('table').name
 
         return self.template.format(**params)
-
-
-def register_hgq_proxy_model(backend: Backend):
-    backend.register_pass('process_fixed_point_quantizer_layer', ProcessFixedPointQuantizerLayer)
-    backend.register_template(ProcessFixedPointQuantizerCall)
-    backend.register_template(ProcessUnaryLUTCall)

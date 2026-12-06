@@ -219,23 +219,30 @@ class SupportedFeatures:
         for name, entry in (data.get('model') or {}).items():
             features.model[name] = Limitation.from_dict(name, entry, f'{source}: model.{name}')
         for layer, entries in (data['layers'] or {}).items():
-            limitations = [
-                Limitation.from_dict(name, entry, f'{source}: layers.{layer}.{name}')
-                for name, entry in (entries or {}).items()
-            ]
-            features.add_layer(layer, limitations)
+            features.add_layer(layer, entries, source)
         return features
 
-    def add_layer(self, layer, limitations=None):
-        """Mark a layer as supported, replacing any entry it had.
+    def add_layer(self, layer, limitations=None, source='supported features'):
+        """Mark a layer as supported.
 
         Args:
             layer (str or type): The layer class, or its name.
-            limitations (list, optional): The ``Limitation`` instances of the layer. Defaults to ``None``, meaning
-                the layer is fully supported.
+            limitations (dict, optional): The limitations of the layer, in the form of a layer entry of a supported
+                features file: each key names a limitation and holds its ``description`` and ``when``. Defaults to
+                ``None``, meaning the layer is fully supported.
+            source (str, optional): Where the entry comes from, for error messages.
+
+        Raises:
+            ValueError: If the layer already has an entry, or a limitation does not follow the format.
         """
 
-        self.layers[self._layer_name(layer)] = {limitation.name: limitation for limitation in limitations or []}
+        layer = self._layer_name(layer)
+        if layer in self.layers:
+            raise ValueError(f'{source}: {layer} already has an entry')
+        self.layers[layer] = {
+            name: Limitation.from_dict(name, entry, f'{source}: layers.{layer}.{name}')
+            for name, entry in (limitations or {}).items()
+        }
 
     def get_limitations(self, layer):
         """Return the limitations of a supported layer.

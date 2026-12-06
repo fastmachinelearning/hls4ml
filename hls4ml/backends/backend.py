@@ -1,5 +1,6 @@
 import inspect
 import os
+import warnings
 from pathlib import Path
 
 from hls4ml.backends.supported_features import SupportedFeatures
@@ -153,16 +154,64 @@ class Backend:
             for f in flow:
                 update_flow(f, add_optimizers=[opt_name])
 
-    def register_template(self, template_cls):
-        """Register a template "optimizer".
+    def register_feature(self, layer_class, templates=(), limitations=None):
+        """Declare that the backend supports a layer, and register the templates that write the layer's code.
 
-        E.g., function call template or op configuration template.
+        Example::
+
+            backend.register_feature(
+                HReverse,
+                templates=[HReverseConfigTemplate, HReverseFunctionTemplate],
+                limitations={
+                    'io_stream': {
+                        'description': 'streaming input and output (io_stream)',
+                        'when': {'io_type': {'in': ['io_stream']}},
+                    },
+                },
+            )
+
+        Args:
+            layer_class (class): The layer class.
+            templates (list, optional): The template classes of the layer, such as its configuration template and its
+                function call template. Defaults to no templates.
+            limitations (dict, optional): The cases of the layer the backend does not support, in the form of a layer
+                entry of a supported features file: each key names a limitation and holds its ``description`` and
+                ``when``. Defaults to ``None``, meaning the layer is fully supported.
+
+        Raises:
+            ValueError: If the backend already has an entry for the layer, or a limitation does not follow the format.
+        """
+
+        if self.supported_features is not None:
+            self.supported_features.add_layer(layer_class, limitations, f'register_feature on the {self.name} backend')
+        for template_cls in templates:
+            self._add_template(template_cls)
+
+    def register_template(self, template_cls):
+        """Register a template "optimizer", such as a function call template or a configuration template.
+
+        Deprecated: use ``register_feature``, which also declares the layer as supported. The layers of the template
+        that have no entry in the supported features of the backend are marked as fully supported.
 
         Args:
             template_cls (class): Template to register.
         """
+
+        warnings.warn(
+            'register_template is deprecated and will be removed in a future version, use register_feature instead',
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        template = self._add_template(template_cls)
+        if self.supported_features is not None:
+            for layer_class in template.layer_class:
+                if layer_class not in self.supported_features:
+                    self.supported_features.add_layer(layer_class)
+
+    def _add_template(self, template_cls):
         template = template_cls()
         register_pass(template.get_name(), template, backend=self.name)
+        return template
 
 
 backend_map = {}

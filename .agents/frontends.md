@@ -29,8 +29,7 @@ with the **extension API**, which registers the same pieces at runtime without p
 ```python
 hls4ml.converters.register_keras_v2_layer_handler('KReverse', parse_reverse_layer)
 hls4ml.model.layers.register_layer('KReverse', HReverse)
-backend.register_template(HReverseConfigTemplate)
-backend.register_template(HReverseFunctionTemplate)
+backend.register_feature(HReverse, templates=[HReverseConfigTemplate, HReverseFunctionTemplate])
 backend.register_source('/path/to/nnet_reverse.h')
 ```
 

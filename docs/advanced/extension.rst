@@ -159,8 +159,8 @@ These two templates determine how to populate the config template based on the l
             return self.template.format(**params)
 
 Now, we need to tell hls4ml about the existence of this new layer by registering it.
-We also need to register the parser (a.k.a. the layer handler), the
-template passes, and the HLS implementation source code with the particular backend.
+We also need to register the parser (a.k.a. the layer handler), and with the particular backend, the layer as a
+supported feature together with its template passes, and the HLS implementation source code.
 In this case, the HLS code is valid for the Vivado backend.
 
 .. code-block:: Python
@@ -174,12 +174,32 @@ In this case, the HLS code is valid for the Vivado backend.
 
     backend = hls4ml.backends.get_backend('Vivado')
 
-    # Register template passes for the backend
-    backend.register_template(HReverseConfigTemplate)
-    backend.register_template(HReverseFunctionTemplate)
+    # Declare the layer as supported by the backend and register its template passes
+    backend.register_feature(HReverse, templates=[HReverseConfigTemplate, HReverseFunctionTemplate])
 
     # Register HLS implementation
     backend.register_source('/path/to/your/nnet_reverse.h')
+
+A backend refuses to convert a model with a layer it has no entry for, so ``register_feature`` is needed even for a
+layer without templates. If the backend supports only some cases of the layer, list the cases it does not support as
+``limitations``. Each one has a name, a ``description`` of the case, and the conditions under ``when`` that must all
+hold for it to apply. For example, to refuse the layer in ``io_stream``:
+
+.. code-block:: Python
+
+    backend.register_feature(
+        HReverse,
+        templates=[HReverseConfigTemplate, HReverseFunctionTemplate],
+        limitations={
+            'io_stream': {
+                'description': 'streaming input and output (io_stream)',
+                'when': {'io_type': {'in': ['io_stream']}},
+            },
+        },
+    )
+
+``register_template``, which registers only a template, is deprecated. It still works, and marks the layers of the
+template as fully supported.
 
 Finally, we can actually test the ``hls4ml`` custom layer compared to the Keras one.
 
