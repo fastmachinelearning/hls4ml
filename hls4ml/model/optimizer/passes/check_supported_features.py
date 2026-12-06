@@ -31,8 +31,6 @@ class CheckSupportedFeatures(ModelOptimizerPass):
     def transform(self, model):
         backend = model.config.backend
         features = backend.supported_features
-        if features is None:
-            return False
 
         problems = []
         lookup = partial(self._model_value, model)

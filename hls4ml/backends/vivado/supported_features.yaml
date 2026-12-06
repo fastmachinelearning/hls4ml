@@ -1,0 +1,263 @@
+# Layers and settings supported by the Vivado backend. A layer without an entry is not supported, a layer with an
+# empty entry is fully supported, and the limitations under a layer are the cases it does not support. The format is
+# described at https://fastmachinelearning.org/hls4ml/backend/supported_features.html
+
+layers:
+  Activation:
+    activation:
+      description: an activation function the backend does not implement
+      when:
+        activation: {not_in: [linear, relu, relu1, relu6, sigmoid, tanh, softplus, softsign, selu, elu, binary_tanh,
+                              ternary_tanh]}
+    clipped_relu_stream:
+      description: relu1 and relu6 with io_stream
+      when:
+        io_type: {in: [io_stream]}
+        activation: {in: [relu1, relu6]}
+  ApplyAlpha:
+  BatchNormalization:
+    channels_first:
+      description: data in the channels_first format with more than one dimension
+      when:
+        data_format: {in: [channels_first]}
+        n_filt: {not_in: [-1]}
+  Bidirectional:
+    io_type: &io_parallel_only
+      description: io types other than io_parallel
+      when:
+        io_type: {not_in: [io_parallel]}
+    merge_mode:
+      description: a merge mode other than concat
+      when:
+        merge_mode: {not_in: [concat]}
+    forward_activation:
+      description: an activation other than linear, relu, sigmoid and tanh
+      when:
+        forward_activation: {not_in: [linear, relu, sigmoid, tanh]}
+    forward_recurrent_activation:
+      description: a recurrent activation other than linear, relu, sigmoid and tanh
+      when:
+        forward_recurrent_activation: {not_in: [linear, relu, sigmoid, tanh]}
+    backward_activation:
+      description: an activation other than linear, relu, sigmoid and tanh
+      when:
+        backward_activation: {not_in: [linear, relu, sigmoid, tanh]}
+    backward_recurrent_activation:
+      description: a recurrent activation other than linear, relu, sigmoid and tanh
+      when:
+        backward_recurrent_activation: {not_in: [linear, relu, sigmoid, tanh]}
+    fused: &fused
+      description: the Fused strategy, which only the Vitis backend provides
+      when:
+        strategy: {in: [fused]}
+  Concatenate:
+  Conv1D:
+    fused: *fused
+    da_reuse_factor: &da_reuse_factor
+      description: the distributed arithmetic strategy with a reuse factor other than 1
+      when:
+        strategy: {in: [distributed_arithmetic, da]}
+        reuse_factor: {not_in: [1]}
+    channels_first: &channels_first
+      description: data in the channels_first format
+      when:
+        data_format: {in: [channels_first]}
+    dilation: &dilation
+      description: dilation other than 1
+      when:
+        dilation: {not_in: [1]}
+  Conv1DTranspose:
+    channels_first: &transpose_channels_first
+      description: data in a format other than channels_last
+      when:
+        data_format: {not_in: [channels_last]}
+    strategy: &transpose_strategy
+      description: strategies other than Latency and Resource
+      when:
+        strategy: {not_in: [latency, resource]}
+  Conv2D:
+    fused: *fused
+    da_reuse_factor: *da_reuse_factor
+    channels_first: *channels_first
+    dilation: *dilation
+    encoded_kernel: &encoded_kernel
+      description: the Encoded implementation with io_stream and a kernel that is not square
+      when:
+        conv_implementation: {in: [encoded]}
+        io_type: {in: [io_stream]}
+        filt_height: {not_equal_to: filt_width}
+    encoded_strides: &encoded_strides
+      description: the Encoded implementation with io_stream and different strides along height and width
+      when:
+        conv_implementation: {in: [encoded]}
+        io_type: {in: [io_stream]}
+        stride_height: {not_equal_to: stride_width}
+  Conv2DBatchnorm:
+    fused: *fused
+    da_reuse_factor: *da_reuse_factor
+    channels_first: *channels_first
+    dilation: *dilation
+    encoded_kernel: *encoded_kernel
+    encoded_strides: *encoded_strides
+  Conv2DTranspose:
+    channels_first: *transpose_channels_first
+    strategy: *transpose_strategy
+  Cropping1D:
+  Cropping2D:
+    channels_first_stream: &channels_first_stream
+      description: io_stream with data in the channels_first format
+      when:
+        io_type: {in: [io_stream]}
+        data_format: {in: [channels_first]}
+  DACombinational:
+    io_type: *io_parallel_only
+  Dense:
+    fused: *fused
+    da_reuse_factor: *da_reuse_factor
+  DepthwiseConv1D:
+    fused: *fused
+    da_reuse_factor: *da_reuse_factor
+    channels_first: *channels_first
+    dilation: *dilation
+    resource: &depthwise_resource
+      description: the Resource strategy with io_parallel
+      when:
+        strategy: {in: [resource]}
+        io_type: {in: [io_parallel]}
+    depth_multiplier: &depth_multiplier
+      description: a depth multiplier other than 1
+      when:
+        depth_multiplier: {not_in: [1]}
+  DepthwiseConv2D:
+    fused: *fused
+    da_reuse_factor: *da_reuse_factor
+    channels_first: *channels_first
+    dilation: *dilation
+    resource: *depthwise_resource
+    depth_multiplier: *depth_multiplier
+    encoded_kernel: *encoded_kernel
+    encoded_strides: *encoded_strides
+  Dot:
+    io_type: &io_stream
+      description: io_stream
+      when:
+        io_type: {in: [io_stream]}
+  Einsum:
+    io_type: *io_parallel_only
+    resource: &einsum_resource
+      description: the Resource strategy
+      when:
+        strategy: {in: [resource]}
+    fused: *fused
+  EinsumDense:
+    io_type: *io_parallel_only
+    resource: *einsum_resource
+    fused: *fused
+  Embedding:
+  FixedPointQuantizer:
+    io_type: *io_parallel_only
+  GRU:
+    activation: &recurrent_activation
+      description: an activation other than linear, relu, sigmoid and tanh
+      when:
+        activation: {not_in: [linear, relu, sigmoid, tanh]}
+    recurrent_activation: &recurrent_recurrent_activation
+      description: a recurrent activation other than linear, relu, sigmoid and tanh
+      when:
+        recurrent_activation: {not_in: [linear, relu, sigmoid, tanh]}
+    fused: *fused
+  GarNet:
+    io_type: *io_parallel_only
+  GarNetStack:
+    io_type: *io_parallel_only
+  GlobalPooling1D:
+    channels_first: *channels_first
+  GlobalPooling2D:
+    channels_first: *channels_first
+  HardActivation:
+  IFNeuron:
+  Input:
+  LIFNeuron:
+  LSTM:
+    activation: *recurrent_activation
+    recurrent_activation: *recurrent_recurrent_activation
+    fused: *fused
+  LayerNormalization:
+    io_type: *io_parallel_only
+  Merge:
+  PReLU:
+  ParametrizedActivation:
+  Pooling1D:
+    channels_first: *channels_first
+    encoded_pool:
+      description: the Encoded implementation with io_stream and a pool width different from the stride width
+      when:
+        conv_implementation: {in: [encoded]}
+        io_type: {in: [io_stream]}
+        pool_width: {not_equal_to: stride_width}
+    pad_left: &pad_left
+      description: io_stream with padding on the left
+      when:
+        io_type: {in: [io_stream]}
+        pad_left: {not_in: [0]}
+    pad_right: &pad_right
+      description: io_stream with padding on the right
+      when:
+        io_type: {in: [io_stream]}
+        pad_right: {not_in: [0]}
+  Pooling2D:
+    channels_first_stream: *channels_first_stream
+    pool_height:
+      description: io_stream with a pool height different from the stride height
+      when:
+        io_type: {in: [io_stream]}
+        pool_height: {not_equal_to: stride_height}
+    pool_width:
+      description: io_stream with a pool width different from the stride width
+      when:
+        io_type: {in: [io_stream]}
+        pool_width: {not_equal_to: stride_width}
+    pad_top:
+      description: io_stream with padding at the top
+      when:
+        io_type: {in: [io_stream]}
+        pad_top: {not_in: [0]}
+    pad_bottom:
+      description: io_stream with padding at the bottom
+      when:
+        io_type: {in: [io_stream]}
+        pad_bottom: {not_in: [0]}
+    pad_left: *pad_left
+    pad_right: *pad_right
+  Reshape:
+  Resize:
+    bilinear:
+      description: bilinear interpolation
+      when:
+        algorithm: {in: [bilinear]}
+    channels_first: *channels_first
+  SNNReadout:
+  SimpleRNN:
+    activation: *recurrent_activation
+    recurrent_activation: *recurrent_recurrent_activation
+    fused: *fused
+  Softmax:
+  SparseActivation:
+    io_type: *io_parallel_only
+  SparseConv2D:
+    io_type: *io_parallel_only
+  SparseFlatten:
+    io_type: *io_parallel_only
+  SparseInputReduce:
+    io_type: *io_parallel_only
+  SparsePooling2D:
+    io_type: *io_parallel_only
+  TernaryTanh:
+  TimeDistributed:
+    io_type: *io_stream
+  Transpose:
+  UnaryLUT:
+  ZeroPadding1D:
+    channels_first_stream: *channels_first_stream
+  ZeroPadding2D:
+    channels_first_stream: *channels_first_stream

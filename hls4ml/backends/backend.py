@@ -25,15 +25,30 @@ class Backend:
 
     def _load_supported_features(self):
         """Load the features the backend supports from ``supported_features.yaml`` in the directory of the backend's
-        own class. A backend does not use the file of the backend class it extends.
+        own class. A backend class that supports the same cases as another can instead set ``supported_features_from``
+        to that class, to use its file. The setting is not inherited, and a backend does not use the file of the
+        backend class it extends.
+
+        Raises:
+            FileNotFoundError: If the backend has neither the file nor the setting.
+            ValueError: If the backend has both.
 
         Returns:
-            SupportedFeatures: The supported features, or ``None`` if the backend has no such file.
+            SupportedFeatures: The supported features.
         """
 
-        path = os.path.join(os.path.dirname(inspect.getfile(type(self))), 'supported_features.yaml')
+        cls = type(self)
+        path = os.path.join(os.path.dirname(inspect.getfile(cls)), 'supported_features.yaml')
+        while 'supported_features_from' in vars(cls):
+            if os.path.isfile(path):
+                raise ValueError(f'{cls.__name__} sets supported_features_from, so it cannot also have {path}')
+            cls = cls.supported_features_from
+            path = os.path.join(os.path.dirname(inspect.getfile(cls)), 'supported_features.yaml')
         if not os.path.isfile(path):
-            return None
+            raise FileNotFoundError(
+                f'The {self.name} backend has no supported features file, expected {path}. Add the file, or set '
+                f'supported_features_from in {cls.__name__} to the backend class whose file it should use'
+            )
         return SupportedFeatures.from_file(path)
 
     def _init_optimizers(self):
@@ -182,8 +197,7 @@ class Backend:
             ValueError: If the backend already has an entry for the layer, or a limitation does not follow the format.
         """
 
-        if self.supported_features is not None:
-            self.supported_features.add_layer(layer_class, limitations, f'register_feature on the {self.name} backend')
+        self.supported_features.add_layer(layer_class, limitations, f'register_feature on the {self.name} backend')
         for template_cls in templates:
             self._add_template(template_cls)
 
@@ -203,10 +217,9 @@ class Backend:
             stacklevel=2,
         )
         template = self._add_template(template_cls)
-        if self.supported_features is not None:
-            for layer_class in template.layer_class:
-                if layer_class not in self.supported_features:
-                    self.supported_features.add_layer(layer_class)
+        for layer_class in template.layer_class:
+            if layer_class not in self.supported_features:
+                self.supported_features.add_layer(layer_class)
 
     def _add_template(self, template_cls):
         template = template_cls()
