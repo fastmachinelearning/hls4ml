@@ -32,10 +32,10 @@ scope rules that decide how a feature is received:
   FPGA part belongs in `hls4ml/backends/<backend>/`.
 - **Do not change defaults for existing users.** New attributes need defaults; new strategies must be opt-in.
   A model that converted before must convert identically afterwards unless the change is explicitly a fix.
-- **Fail loudly on unsupported combinations.** The patterns in the tree are a validation pass that warns and
-  corrects the attribute (`backends/vitis/passes/feature_check.py`), or a check at the point the attribute is
-  set that raises naming the conflict — as `VivadoBackend.init_dense` does when a strategy is combined with a
-  reuse factor it cannot support.
+- **Fail loudly on unsupported combinations.** A case a backend does not support is a limitation in its
+  `supported_features.yaml`, which stops the conversion before any pass of the backend runs. Only checks that
+  depend on layer sizes, precision or how the layers are connected stay in code. See
+  "Refusing unsupported cases" in [**optimizer passes**](optimizer-passes.md).
 - **Every backend that shares the code path has to keep working.** Vitis inherits from Vivado, so a change in
   `backends/vivado/` affects both. Changes to `model/` affect all backends including Quartus, Altera,
   Catapult and Libero.

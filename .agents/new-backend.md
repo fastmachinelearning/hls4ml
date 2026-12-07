@@ -74,11 +74,13 @@ have accumulated most of their defects, and each rule below closes a failure tha
   `super().create_initial_config(..., **kwargs)`. A bare `**_` sink swallows the shared writer options
   (`namespace`, `write_tar`, ...) without a message — the user sets an option, nothing happens, and no
   test that only checks numbers will notice.
-- **Validation timing.** Validate at conversion, not at write time. Checks that need no graph (board,
-  interface, interface types) belong in `create_initial_config`; checks that need the graph (input and
-  output counts against the interface) belong in a pass in your default flow. Raise exceptions, not
-  asserts — asserts disappear under `python -O`. A configuration error that first appears in `compile()`
-  has already cost the user the whole conversion.
+- **Validation timing.** Validate at conversion, not at write time. The layers, io types and settings the
+  backend supports belong in its `supported_features.yaml` (see Registration below), including a fixed
+  number of model inputs or outputs. Checks of backend options that need no graph (board, interface,
+  interface types) belong in `create_initial_config`; checks that combine a backend option with the graph,
+  such as input and output counts that depend on the interface, belong in a pass in your default flow. Raise
+  exceptions, not asserts — asserts disappear under `python -O`. A configuration error that first appears in
+  `compile()` has already cost the user the whole conversion.
 - **`build()`.** Keep the keyword surface of the sibling backends; a flag you accept must either act or
   raise, never be ignored. Run tools with `subprocess` and check exit codes — `os.system` inside
   `try/except` never raises on a failing tool. Return the report dictionary that `hls4ml/report/` and the
@@ -104,6 +106,12 @@ Consequences to design around:
 
 - `backends/__init__.py`: `register_backend('YourName', YourBackend)`.
 - `writer/__init__.py`: register the writer.
+- `backends/<yourbackend>/supported_features.yaml`, next to the module that defines the backend class: the
+  layers the backend supports and the cases of each it does not. It is required — the backend cannot be
+  created without it — and it is not inherited from the backend class you extend. A layer missing from it is
+  refused. See `docs/backend/supported_features.rst` for the format. Only a backend that wraps another
+  without changing its kernels may skip the file and set `supported_features_from` to that backend's class
+  instead (as VivadoAccelerator and Coyote do); the setting is not inherited either.
 
 ## The backend class — minimum viable shape
 
@@ -112,9 +120,11 @@ Consequences to design around:
   backend legible to anyone who knows another one. `optimize`, `streaming` and `quantization` are optional
   additions; Libero registers only the five and is the smallest example to copy. A minimal backend may leave
   shared FPGA passes unwired — the warning about optimizers not in any flow is informational, not an error.
+  `init_layers` must require the core `check_support` flow, or the model is never checked against the table.
 - `create_initial_config`: defaults for part, io_type and clock, plus your own knobs.
 - `build()`: the synthesis entry point for your toolchain.
-- `init_<layer>` methods decorated with `@layer_optimizer`: set and validate the attributes your kernels need.
+- `init_<layer>` methods decorated with `@layer_optimizer`: set the attributes your kernels need. A case the
+  kernels cannot handle is a limitation in the table, not an error raised here.
   Watch for interactions with any wrapper your io_stream path uses — in the Vivado family the stream wrapper
   branches on `strategy` and will force-pipeline a kernel that reaches the wrong branch.
 
@@ -130,6 +140,9 @@ After forking, delete what the backend does not support and trim what remains:
   scripts you do use.
 - **Configuration structs:** emit only the fields the kernel reads. Fields inherited from a base config
   struct and never used mislead readers into thinking the kernel honours them.
+- **Supported features table:** keep only the layers whose kernels you ship, and add a limitation for each
+  case the kept kernels do not cover — an io type, a strategy, a data format. Test the cases you keep by
+  converting and running them; a table copied from another backend claims what that backend's kernels do.
 
 ## Contracts the rest of hls4ml imposes
 
