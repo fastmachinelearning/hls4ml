@@ -74,7 +74,8 @@ template <class data_T, class res_T, typename CONFIG_T> void sigmoid(const data_
 #include "activation_tables/sigmoid_table.tb"
     #pragma unroll
     for (int ii = 0; ii < CONFIG_T::n_in; ii++) {
-        [[intel::fpga_register]] typename data_T::value_type absoluteValue;
+        // The magnitude type has one more bit, so the most negative input does not wrap back to itself.
+        [[intel::fpga_register]] typename data_T::value_type::rt_unary::mag absoluteValue;
         [[intel::fpga_register]] typename res_T::value_type temp2;
         if (data[ii] < 0) {
             absoluteValue = -data[ii];
@@ -259,7 +260,7 @@ template <class data_T, class res_T, typename CONFIG_T> void dense_tanh(const da
             temp = data[ii];
         }
         ac_int<16> index = (temp * (CONFIG_T::table_size / MAX_VALUE)).to_int();
-        if (temp >= MAX_VALUE)
+        if (data[ii] >= MAX_VALUE || data[ii] <= -MAX_VALUE)
             index = CONFIG_T::table_size - 1;
         temp2 = static_cast<typename res_T::value_type>(tanh_table[index]);
         if (data[ii] < 0) {
@@ -365,7 +366,7 @@ template <class data_T, class res_T, typename CONFIG_T> void softsign(const data
             temp = data[ii];
         }
         ac_int<16> index = (temp * CONFIG_T::table_size / MAX_VALUE).to_int();
-        if (temp >= MAX_VALUE)
+        if (data[ii] >= MAX_VALUE || data[ii] <= -MAX_VALUE)
             index = CONFIG_T::table_size - 1;
         temp2 = static_cast<typename res_T::value_type>(softsign_table[index]);
         if (data[ii] < 0) {
