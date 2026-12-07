@@ -82,7 +82,7 @@ template <class data_T, class res_T, typename CONFIG_T> void sigmoid(const data_
             absoluteValue = data[ii];
         }
         int index = (absoluteValue * (CONFIG_T::table_size / MAX_VALUE)).to_int();
-        if (absoluteValue >= MAX_VALUE)
+        if (data[ii] >= MAX_VALUE || data[ii] <= -MAX_VALUE)
             index = CONFIG_T::table_size - 1;
         temp2 = static_cast<typename res_T::value_type>(sigmoid_table[index]);
         if (data[ii] < 0) {
