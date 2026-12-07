@@ -85,8 +85,8 @@ pub fn pooling_1d
                             fixed_point_util::max(max_or_sum, val)
                         },
                         PoolingOperation::AVERAGE => {
-                            if (ACCUM_NB >= SUM_NB && ACCUM_BE <= SUM_BE) {
-                                // ACCUM_T is wide enough, no need for rounding/overflow on each iteration
+                            if (ACCUM_BE <= SUM_BE && (ACCUM_NB as s32) + ACCUM_BE >= (SUM_NB as s32) + SUM_BE) {
+                                // ACCUM_T holds any partial sum exactly, so rounding/overflow never apply
                                 fixed_point_util::add_already_widened(val, max_or_sum)
                             } else {
                                 let val = fixed_point_util::resize<ACCUM_NB, ACCUM_BE, ACCUM_ROUNDING, ACCUM_OVERFLOW>(val);
@@ -204,8 +204,8 @@ pub fn pooling_2d
                                     fixed_point_util::max(max_or_sum, val)
                                 },
                                 PoolingOperation::AVERAGE => {
-                                    if (ACCUM_NB >= SUM_NB && ACCUM_BE <= SUM_BE) {
-                                        // ACCUM_T is wide enough, no need for rounding/overflow on each iteration
+                                    if (ACCUM_BE <= SUM_BE && (ACCUM_NB as s32) + ACCUM_BE >= (SUM_NB as s32) + SUM_BE) {
+                                        // ACCUM_T holds any partial sum exactly, so rounding/overflow never apply
                                         fixed_point_util::add_already_widened(val, max_or_sum)
                                     } else {
                                         let val = fixed_point_util::resize<ACCUM_NB, ACCUM_BE, ACCUM_ROUNDING, ACCUM_OVERFLOW>(val);

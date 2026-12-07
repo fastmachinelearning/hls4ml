@@ -217,11 +217,13 @@ pub fn dot
     y: FixedPoint<Y_NB, Y_BE>[DIM]
 )
 -> FixedPoint<OUT_NB, OUT_BE>[1] {
+    // ACCUM_T holds any partial sum exactly, so rounding/overflow never apply
+    const ACCUM_IS_EXACT = ACCUM_BE <= DOT_BE && (ACCUM_NB as s32) + ACCUM_BE >= (DOT_NB as s32) + DOT_BE;
+
     let acc = for (i, acc) in 0..DIM {
         let val_x = x[i];
         let val_y = y[i];
-        if (ACCUM_NB >= DOT_NB && ACCUM_BE <= DOT_BE) {
-            // ACCUM_T is wide enough, no need for rounding/overflow on each iteration
+        if (ACCUM_IS_EXACT) {
             fixed_point_util::fmadd_already_widened(val_x, val_y, acc)
         } else {
             let prod = fixed_point_util::resize<ACCUM_NB, ACCUM_BE, ACCUM_ROUNDING, ACCUM_OVERFLOW>(

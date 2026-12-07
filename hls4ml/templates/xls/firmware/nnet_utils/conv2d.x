@@ -54,6 +54,11 @@ pub fn conv2d_latency
     bias: FixedPoint<BIAS_NB, BIAS_BE>[OUT_FILTERS])
     -> FixedPoint<OUT_NB, OUT_BE>[OUT_DIM_2][OUT_DIM_1][OUT_DIM_0] {
 
+    // ACCUM_T holds the bias plus any partial sum exactly, so rounding/overflow never apply
+    const ACCUM_IS_EXACT = ACCUM_BE <= CONV_BE
+        && (ACCUM_NB as s32) + ACCUM_BE > (CONV_NB as s32) + CONV_BE
+        && (ACCUM_NB as s32) + ACCUM_BE > (BIAS_NB as s32) + BIAS_BE;
+
     for (out_i_0, out_3d) in 0..OUT_DIM_0 {
         let out_2d = for (out_i_1, out_2d) in 0..OUT_DIM_1 {
             let out_1d = for (out_i_2, out_1d) in 0..OUT_DIM_2 {
@@ -64,6 +69,9 @@ pub fn conv2d_latency
 
                 let in_i: s32 = ((out_i as s32) * (STRIDE_HEIGHT as s32)) - (PAD_TOP as s32);
                 let in_j: s32 = ((out_j as s32) * (STRIDE_WIDTH as s32)) - (PAD_LEFT as s32);
+                // As in the C++ reference, the accumulator starts at the bias cast to ACCUM_T
+                let bias_accum =
+                    fixed_point_util::resize<ACCUM_NB, ACCUM_BE, ACCUM_ROUNDING, ACCUM_OVERFLOW>(bias[filter_idx]);
                 // Compute convolution across channels:
                 // res[out_i, out_j, filt] = sum(x[in_i+di, in_j+dj, ch_idx] * w[di, dj, ch_idx, filt])
                 let conv_pixel = for (ch_idx, pixel_chans) in 0..IN_CHANNELS {
@@ -88,8 +96,7 @@ pub fn conv2d_latency
                                 }
                             };
                             let w = kernel[di][dj][ch_idx][filter_idx];
-                            if (ACCUM_NB >= CONV_NB && ACCUM_BE <= CONV_BE) {
-                                // ACCUM_T is wide enough, no need for rounding/overflow on each iteration
+                            if (ACCUM_IS_EXACT) {
                                 fixed_point_util::fmadd_already_widened(val, w, acc)
                             } else {
                                 let prod = fixed_point_util::resize<ACCUM_NB, ACCUM_BE, ACCUM_ROUNDING, ACCUM_OVERFLOW>(
@@ -101,18 +108,10 @@ pub fn conv2d_latency
                             }
                         }(pixel_ch)
                     }(pixel_chans)
-                }(zero!<FixedPoint<ACCUM_NB, ACCUM_BE>>());
-                // The C++ reference initializes the accumulator with the bias cast to ACCUM_T, so the
-                // bias goes through ACCUM_ROUNDING/ACCUM_OVERFLOW before the final cast to the output.
-                let bias_accum =
-                    fixed_point_util::resize<ACCUM_NB, ACCUM_BE, ACCUM_ROUNDING, ACCUM_OVERFLOW>(bias[filter_idx]);
-                let conv_pixel_with_bias =
-                    fixed_point_util::resize<ACCUM_NB, ACCUM_BE, ACCUM_ROUNDING, ACCUM_OVERFLOW>(
-                        fixed_point::add(conv_pixel, bias_accum)
-                    );
-                let conv_pixel_with_bias = fixed_point_util::resize<OUT_NB, OUT_BE, ROUNDING, OVERFLOW>(conv_pixel_with_bias);
+                }(bias_accum);
+                let conv_pixel = fixed_point_util::resize<OUT_NB, OUT_BE, ROUNDING, OVERFLOW>(conv_pixel);
 
-                update(out_1d, out_i_2, conv_pixel_with_bias)
+                update(out_1d, out_i_2, conv_pixel)
 
             }(zero!<FixedPoint<OUT_NB,OUT_BE>[OUT_DIM_2]>());
 
@@ -175,8 +174,8 @@ fn conv2d_latency_default<
     >(x, weights, bias)
 }
 
-// Same but with CHANNELS_FIRST, with ACCUM_T one bit wider and one fraction bit finer than the conv type:
-// still exact and still on the fmadd_already_widened path, but with a non-zero align shift.
+// Same but with CHANNELS_FIRST, with ACCUM_T one integer bit and one fraction bit wider than the conv type:
+// still exact and on the fmadd_already_widened path, but with a non-zero align shift.
 fn conv2d_latency_custom_accum_first<
     IN_NB: u32, IN_BE: s32,
     // Input Image
@@ -198,7 +197,7 @@ fn conv2d_latency_custom_accum_first<
     // Precision Inference CONV
     CONV_NB: u32 = {MUL_NB + std::clog2(KERN_HEIGHT * KERN_WIDTH * IN_CHANNELS)},
     CONV_BE: s32 = {MUL_BE},
-    ACCUM_NB: u32 = {CONV_NB + u32:1},
+    ACCUM_NB: u32 = {CONV_NB + u32:2},
     ACCUM_BE: s32 = {CONV_BE - s32:1},
     ACCUM_ROUNDING: RoundingMode = {ROUNDING},
     ACCUM_OVERFLOW: OverflowMode = {OVERFLOW},

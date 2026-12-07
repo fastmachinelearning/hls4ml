@@ -31,12 +31,19 @@ pub fn dense
         bias: FixedPoint<BIAS_NB, BIAS_BE>[OUT_DIM]
     ) -> FixedPoint<OUT_NB, OUT_BE>[OUT_DIM] {
 
+    // ACCUM_T holds the bias plus any partial sum exactly, so rounding/overflow never apply
+    const ACCUM_IS_EXACT = ACCUM_BE <= DOT_BE
+        && (ACCUM_NB as s32) + ACCUM_BE > (DOT_NB as s32) + DOT_BE
+        && (ACCUM_NB as s32) + ACCUM_BE > (BIAS_NB as s32) + BIAS_BE;
+
     for (i, z) in u32:0..OUT_DIM {
-        let vec_prod = for (k, acc) in 0..IN_DIM {
+        // As in the C++ reference, the accumulator starts at the bias cast to ACCUM_T
+        let bias_accum =
+            fixed_point_util::resize<ACCUM_NB, ACCUM_BE, ACCUM_ROUNDING, ACCUM_OVERFLOW>(bias[i]);
+        let sum = for (k, acc) in 0..IN_DIM {
             let val = x[k];
             let w = w[i][k];
-            if (ACCUM_NB >= DOT_NB && ACCUM_BE <= DOT_BE) {
-                // ACCUM_T is wide enough, no need for rounding/overflow on each iteration
+            if (ACCUM_IS_EXACT) {
                 fixed_point_util::fmadd_already_widened(val, w, acc)
             } else {
                 let prod = fixed_point_util::resize<ACCUM_NB, ACCUM_BE, ACCUM_ROUNDING, ACCUM_OVERFLOW>(
@@ -46,18 +53,9 @@ pub fn dense
                     fixed_point::add(prod, acc)
                 )
             }
-        }(zero!<FixedPoint<ACCUM_NB, ACCUM_BE>>());
+        }(bias_accum);
 
-        // The C++ reference initializes the accumulator with the bias cast to ACCUM_T, so the
-        // bias goes through ACCUM_ROUNDING/ACCUM_OVERFLOW before the final cast to the output.
-        let bias_accum =
-            fixed_point_util::resize<ACCUM_NB, ACCUM_BE, ACCUM_ROUNDING, ACCUM_OVERFLOW>(bias[i]);
-        let with_bias =
-            fixed_point_util::resize<ACCUM_NB, ACCUM_BE, ACCUM_ROUNDING, ACCUM_OVERFLOW>(
-                fixed_point::add(vec_prod, bias_accum)
-            );
-        let with_bias_out = fixed_point_util::resize<OUT_NB, OUT_BE, ROUNDING, OVERFLOW>(with_bias);
-        update(z, i, with_bias_out)
+        update(z, i, fixed_point_util::resize<OUT_NB, OUT_BE, ROUNDING, OVERFLOW>(sum))
     }(zero!<FixedPoint<OUT_NB, OUT_BE>[OUT_DIM]>())
 }
 

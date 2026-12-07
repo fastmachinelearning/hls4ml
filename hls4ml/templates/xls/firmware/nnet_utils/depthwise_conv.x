@@ -48,6 +48,11 @@ pub fn depthwise_conv_1d
 )
 -> FixedPoint<OUT_NB, OUT_BE>[OUT_DIM_1][OUT_DIM_0] {
 
+    // ACCUM_T holds the bias plus any partial sum exactly, so rounding/overflow never apply
+    const ACCUM_IS_EXACT = ACCUM_BE <= CONV_BE
+        && (ACCUM_NB as s32) + ACCUM_BE > (CONV_NB as s32) + CONV_BE
+        && (ACCUM_NB as s32) + ACCUM_BE > (BIAS_NB as s32) + BIAS_BE;
+
     for (out_i_0, out_2d) in 0..OUT_DIM_0 {
         let out_1d = for (out_i_1, out_1d) in 0..OUT_DIM_1 {
 
@@ -59,6 +64,9 @@ pub fn depthwise_conv_1d
 
             let in_pos: s32 = ((out_pos as s32) * (STRIDE as s32)) - (PAD_LEFT as s32);
 
+            // As in the C++ reference, the accumulator starts at the bias cast to ACCUM_T
+            let bias_accum =
+                fixed_point_util::resize<ACCUM_NB, ACCUM_BE, ACCUM_ROUNDING, ACCUM_OVERFLOW>(bias[filter_idx]);
             let conv_pixel = for (k, acc) in 0..KERN_SIZE {
                 let ii = in_pos + (k as s32);
 
@@ -73,8 +81,7 @@ pub fn depthwise_conv_1d
                 };
 
                 let w = kernel[k][ch_idx][depth_idx];
-                if (ACCUM_NB >= CONV_NB && ACCUM_BE <= CONV_BE) {
-                    // ACCUM_T is wide enough, no need for rounding/overflow on each iteration
+                if (ACCUM_IS_EXACT) {
                     fixed_point_util::fmadd_already_widened(val, w, acc)
                 } else {
                     let prod = fixed_point_util::resize<ACCUM_NB, ACCUM_BE, ACCUM_ROUNDING, ACCUM_OVERFLOW>(
@@ -84,20 +91,11 @@ pub fn depthwise_conv_1d
                         fixed_point::add(prod, acc)
                     )
                 }
-            }(zero!<FixedPoint<ACCUM_NB, ACCUM_BE>>());
+            }(bias_accum);
 
-            // The C++ reference initializes the accumulator with the bias cast to ACCUM_T, so the
-            // bias goes through ACCUM_ROUNDING/ACCUM_OVERFLOW before the final cast to the output.
-            let bias_accum =
-                fixed_point_util::resize<ACCUM_NB, ACCUM_BE, ACCUM_ROUNDING, ACCUM_OVERFLOW>(bias[filter_idx]);
-            let conv_pixel_with_bias =
-                fixed_point_util::resize<ACCUM_NB, ACCUM_BE, ACCUM_ROUNDING, ACCUM_OVERFLOW>(
-                    fixed_point::add(conv_pixel, bias_accum)
-                );
-            let conv_pixel_with_bias =
-                fixed_point_util::resize<OUT_NB, OUT_BE, ROUNDING, OVERFLOW>(conv_pixel_with_bias);
+            let conv_pixel = fixed_point_util::resize<OUT_NB, OUT_BE, ROUNDING, OVERFLOW>(conv_pixel);
 
-            update(out_1d, out_i_1, conv_pixel_with_bias)
+            update(out_1d, out_i_1, conv_pixel)
 
         }(zero!<FixedPoint<OUT_NB, OUT_BE>[OUT_DIM_1]>());
 
@@ -148,6 +146,11 @@ pub fn depthwise_conv_2d
 )
 -> FixedPoint<OUT_NB, OUT_BE>[OUT_DIM_2][OUT_DIM_1][OUT_DIM_0] {
 
+    // ACCUM_T holds the bias plus any partial sum exactly, so rounding/overflow never apply
+    const ACCUM_IS_EXACT = ACCUM_BE <= CONV_BE
+        && (ACCUM_NB as s32) + ACCUM_BE > (CONV_NB as s32) + CONV_BE
+        && (ACCUM_NB as s32) + ACCUM_BE > (BIAS_NB as s32) + BIAS_BE;
+
     for (out_i_0, out_3d) in 0..OUT_DIM_0 {
         let out_2d = for (out_i_1, out_2d) in 0..OUT_DIM_1 {
             let out_1d = for (out_i_2, out_1d) in 0..OUT_DIM_2 {
@@ -161,6 +164,9 @@ pub fn depthwise_conv_2d
                 let in_i: s32 = ((out_i as s32) * (STRIDE_HEIGHT as s32)) - (PAD_TOP as s32);
                 let in_j: s32 = ((out_j as s32) * (STRIDE_WIDTH as s32)) - (PAD_LEFT as s32);
 
+                // As in the C++ reference, the accumulator starts at the bias cast to ACCUM_T
+                let bias_accum =
+                    fixed_point_util::resize<ACCUM_NB, ACCUM_BE, ACCUM_ROUNDING, ACCUM_OVERFLOW>(bias[filter_idx]);
                 let conv_pixel = for (di, pixel_ch) in 0..KERN_HEIGHT {
                     for (dj, acc) in 0..KERN_WIDTH {
                         let ii = in_i + (di as s32);
@@ -181,8 +187,7 @@ pub fn depthwise_conv_2d
                         };
 
                         let w = kernel[di][dj][ch_idx][depth_idx];
-                        if (ACCUM_NB >= CONV_NB && ACCUM_BE <= CONV_BE) {
-                            // ACCUM_T is wide enough, no need for rounding/overflow on each iteration
+                        if (ACCUM_IS_EXACT) {
                             fixed_point_util::fmadd_already_widened(val, w, acc)
                         } else {
                             let prod = fixed_point_util::resize<ACCUM_NB, ACCUM_BE, ACCUM_ROUNDING, ACCUM_OVERFLOW>(
@@ -193,20 +198,11 @@ pub fn depthwise_conv_2d
                             )
                         }
                     }(pixel_ch)
-                }(zero!<FixedPoint<ACCUM_NB, ACCUM_BE>>());
+                }(bias_accum);
 
-                // The C++ reference initializes the accumulator with the bias cast to ACCUM_T, so the
-                // bias goes through ACCUM_ROUNDING/ACCUM_OVERFLOW before the final cast to the output.
-                let bias_accum =
-                    fixed_point_util::resize<ACCUM_NB, ACCUM_BE, ACCUM_ROUNDING, ACCUM_OVERFLOW>(bias[filter_idx]);
-                let conv_pixel_with_bias =
-                    fixed_point_util::resize<ACCUM_NB, ACCUM_BE, ACCUM_ROUNDING, ACCUM_OVERFLOW>(
-                        fixed_point::add(conv_pixel, bias_accum)
-                    );
-                let conv_pixel_with_bias =
-                    fixed_point_util::resize<OUT_NB, OUT_BE, ROUNDING, OVERFLOW>(conv_pixel_with_bias);
+                let conv_pixel = fixed_point_util::resize<OUT_NB, OUT_BE, ROUNDING, OVERFLOW>(conv_pixel);
 
-                update(out_1d, out_i_2, conv_pixel_with_bias)
+                update(out_1d, out_i_2, conv_pixel)
 
             }(zero!<FixedPoint<OUT_NB, OUT_BE>[OUT_DIM_2]>());
 
@@ -261,8 +257,8 @@ fn depthwise_conv_1d_default<
     >(x, weights, bias)
 }
 
-// CHANNELS_FIRST, with ACCUM_T one bit wider and one fraction bit finer than the conv type:
-// still exact and still on the fmadd_already_widened path, but with a non-zero align shift.
+// CHANNELS_FIRST, with ACCUM_T one integer bit and one fraction bit wider than the conv type:
+// still exact and on the fmadd_already_widened path, but with a non-zero align shift.
 fn depthwise_conv_1d_custom_accum_first<
     IN_NB: u32, IN_BE: s32,
     IN_SIZE: u32, IN_CHANNELS: u32,
@@ -278,7 +274,7 @@ fn depthwise_conv_1d_custom_accum_first<
     MUL_NB: u32 = {IN_NB + KERN_NB},
     CONV_NB: u32 = {MUL_NB + std::clog2(KERN_SIZE)},
     CONV_BE: s32 = {MUL_BE},
-    ACCUM_NB: u32 = {CONV_NB + u32:1},
+    ACCUM_NB: u32 = {CONV_NB + u32:2},
     ACCUM_BE: s32 = {CONV_BE - s32:1},
     ACCUM_ROUNDING: RoundingMode = {ROUNDING},
     ACCUM_OVERFLOW: OverflowMode = {OVERFLOW},
@@ -347,8 +343,8 @@ fn depthwise_conv_2d_default<
     >(x, weights, bias)
 }
 
-// CHANNELS_FIRST, with ACCUM_T one bit wider and one fraction bit finer than the conv type:
-// still exact and still on the fmadd_already_widened path, but with a non-zero align shift.
+// CHANNELS_FIRST, with ACCUM_T one integer bit and one fraction bit wider than the conv type:
+// still exact and on the fmadd_already_widened path, but with a non-zero align shift.
 fn depthwise_conv_2d_custom_accum_first<
     IN_NB: u32, IN_BE: s32,
     IN_HEIGHT: u32, IN_WIDTH: u32, IN_CHANNELS: u32,
@@ -365,7 +361,7 @@ fn depthwise_conv_2d_custom_accum_first<
     MUL_NB: u32 = {IN_NB + KERN_NB},
     CONV_NB: u32 = {MUL_NB + std::clog2(KERN_HEIGHT * KERN_WIDTH)},
     CONV_BE: s32 = {MUL_BE},
-    ACCUM_NB: u32 = {CONV_NB + u32:1},
+    ACCUM_NB: u32 = {CONV_NB + u32:2},
     ACCUM_BE: s32 = {CONV_BE - s32:1},
     ACCUM_ROUNDING: RoundingMode = {ROUNDING},
     ACCUM_OVERFLOW: OverflowMode = {OVERFLOW},
