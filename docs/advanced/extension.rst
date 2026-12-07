@@ -183,7 +183,8 @@ In this case, the HLS code is valid for the Vivado backend.
 A backend refuses to convert a model with a layer it has no entry for, so ``register_feature`` is needed even for a
 layer without templates. If the backend supports only some cases of the layer, list the cases it does not support as
 ``limitations``. Each one has a name, a ``description`` of the case, and the conditions under ``when`` that must all
-hold for it to apply. For example, to refuse the layer in ``io_stream``:
+hold for it to apply. The format is the one of the files that list the features of each backend, see
+:doc:`Supported Features <../backend/supported_features>`. For example, to refuse the layer in ``io_stream``:
 
 .. code-block:: Python
 

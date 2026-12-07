@@ -55,6 +55,11 @@ Backends often rely on firmware templates or device description files. These ass
 packaged alongside the Python sources using the usual ``setuptools`` mechanisms (``package-data`` or
 ``include-package-data``) so they are available from the installed distribution.
 
+Every backend class also needs a ``supported_features.yaml`` file in the directory of the module that defines it,
+listing the layers the backend supports. A backend that supports the same cases as another backend can instead set
+``supported_features_from`` to that backend's class, to use its file. A backend with neither cannot be created. See
+:doc:`Supported Features <../backend/supported_features>`.
+
 For an end-to-end example, see the companion `aie4ml <https://github.com/dimdano/aie4ml>`_ package that ships alongside this project
 as a standalone distribution; it encapsulates the existing AMD AIE backend as an installable plugin
 depending on ``hls4ml``.
