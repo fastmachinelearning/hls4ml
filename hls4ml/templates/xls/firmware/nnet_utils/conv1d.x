@@ -65,11 +65,11 @@ pub fn conv1d_latency
             // As in the C++ reference, the accumulator starts at the bias cast to ACCUM_T
             let bias_accum =
                 fixed_point_util::resize<ACCUM_NB, ACCUM_BE, ACCUM_ROUNDING, ACCUM_OVERFLOW>(bias[filter_idx]);
-            let conv_pixel = for (ch_idx, pixel_chans) in 0..IN_CHANNELS {
+            // Sum in the C++ order: kernel position, then channel
+            let conv_pixel = for (k, pixel_acc) in 0..KERN_SIZE {
+                let ii = in_pos + (k as s32);
 
-                for (k, acc) in 0..KERN_SIZE {
-                    let ii = in_pos + (k as s32);
-
+                for (ch_idx, acc) in 0..IN_CHANNELS {
                     let val = if ii < s32:0
                             || ii >= IN_SIZE as s32 {
                         zero!<FixedPoint<IN_NB, IN_BE>>()
@@ -92,7 +92,7 @@ pub fn conv1d_latency
                             fixed_point::add(prod, acc)
                         )
                     }
-                }(pixel_chans)
+                }(pixel_acc)
 
             }(bias_accum);
 

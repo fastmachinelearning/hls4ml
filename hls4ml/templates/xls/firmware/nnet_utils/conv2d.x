@@ -72,15 +72,13 @@ pub fn conv2d_latency
                 // As in the C++ reference, the accumulator starts at the bias cast to ACCUM_T
                 let bias_accum =
                     fixed_point_util::resize<ACCUM_NB, ACCUM_BE, ACCUM_ROUNDING, ACCUM_OVERFLOW>(bias[filter_idx]);
-                // Compute convolution across channels:
-                // res[out_i, out_j, filt] = sum(x[in_i+di, in_j+dj, ch_idx] * w[di, dj, ch_idx, filt])
-                let conv_pixel = for (ch_idx, pixel_chans) in 0..IN_CHANNELS {
-                    // Compute convolution for a single channel:
-                    // acc = sum(x[i+di, j+dj] * w[di, dj])
-                    for (di, pixel_ch) in 0..KERN_HEIGHT {
-                        for (dj, acc) in 0..KERN_WIDTH {
-                            let ii = in_i + (di as s32);
-                            let jj = in_j + (dj as s32);
+                // res[out_i, out_j, filt] = sum(x[in_i+di, in_j+dj, ch_idx] * w[di, dj, ch_idx, filt]),
+                // summed in the C++ order: di, then dj, then ch_idx
+                let conv_pixel = for (di, pixel_acc) in 0..KERN_HEIGHT {
+                    let ii = in_i + (di as s32);
+                    for (dj, row_acc) in 0..KERN_WIDTH {
+                        let jj = in_j + (dj as s32);
+                        for (ch_idx, acc) in 0..IN_CHANNELS {
                             // Pad with zeros
                             let val = if ii < s32:0
                                     || ii >= IN_HEIGHT as s32
@@ -106,8 +104,8 @@ pub fn conv2d_latency
                                     fixed_point::add(prod, acc)
                                 )
                             }
-                        }(pixel_ch)
-                    }(pixel_chans)
+                        }(row_acc)
+                    }(pixel_acc)
                 }(bias_accum);
                 let conv_pixel = fixed_point_util::resize<OUT_NB, OUT_BE, ROUNDING, OVERFLOW>(conv_pixel);
 
