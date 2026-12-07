@@ -678,13 +678,15 @@ def get_ymodel_torch(torch_model, X):
                 ymodel[node.name] = result.detach().cpu().numpy().copy()
             return result
 
-    was_training = torch_model.training
+    # Restore each submodule's own mode afterwards: train() on the top module would reset them all
+    modes = {module: module.training for module in torch_model.modules()}
     torch_model.eval()
     try:
         with torch.no_grad():
             _Recorder(graph_module).run(*[torch.as_tensor(np.asarray(x), dtype=torch.float32) for x in inputs])
     finally:
-        torch_model.train(was_training)
+        for module, training in modes.items():
+            module.train(training)
     print('Done taking outputs for PyTorch model.')
     return ymodel
 
@@ -798,13 +800,16 @@ def compare(keras_model, hls_model, X, plot_type='dist_diff'):
         ymodel = get_ymodel_keras(keras_model, X)
     _, ysim = hls_model.trace(_hlsmodel_inputs(hls_model, X_hls))
     if is_torch:
-        # hls4ml computes most layers channels-last, so move the channel axis of a reference
-        # output to the end when that, and only that, gives the shape of the traced output.
+        # Layers converted by ChannelsLastConverter compute their outputs channels-last, so move the
+        # channel axis of their reference outputs to the end. The shape check is only a sanity check.
         for name, y in ymodel.items():
-            if name in ysim and y.ndim > 2:
-                sim_shape = np.shape(ysim[name])[1:]
-                if y.shape[1:] != sim_shape and np.moveaxis(y, 1, -1).shape[1:] == sim_shape:
-                    ymodel[name] = np.moveaxis(y, 1, -1)
+            layer = hls_model.graph.get(name)
+            if name not in ysim or layer is None or y.ndim <= 2:
+                continue
+            if layer.get_attr('data_format') == 'channels_last':
+                moved = np.moveaxis(y, 1, -1)
+                if moved.shape[1:] == np.shape(ysim[name])[1:]:
+                    ymodel[name] = moved
 
     print('Plotting difference...')
     f = plt.figure()

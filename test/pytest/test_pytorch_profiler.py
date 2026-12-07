@@ -105,10 +105,10 @@ class FunctionalReluModel(torch.nn.Module):
 
 
 class ConvModel(torch.nn.Module):
-    def __init__(self) -> None:
+    def __init__(self, out_channels=3) -> None:
         super().__init__()
-        self.conv = nn.Conv2d(2, 3, kernel_size=3)
-        self.fc = nn.Linear(3 * 4 * 4, 5)
+        self.conv = nn.Conv2d(2, out_channels, kernel_size=3)
+        self.fc = nn.Linear(out_channels * 4 * 4, 5)
 
     def forward(self, x):
         return self.fc(torch.flatten(torch.nn.functional.relu(self.conv(x)), 1))
@@ -128,9 +128,11 @@ def test_numerical_profiles_activations_of_subclass_model():
     assert ap is not None
 
 
+# With 4 output channels the conv output is 4x4x4, so its channels-first and channels-last shapes are equal
+@pytest.mark.parametrize('out_channels', [3, 4])
 @pytest.mark.parametrize('channels_last_conversion', ['full', 'internal'])
-def test_compare_pytorch_model(channels_last_conversion):
-    model = ConvModel().eval()
+def test_compare_pytorch_model(channels_last_conversion, out_channels):
+    model = ConvModel(out_channels).eval()
     X = np.random.rand(5, 2, 6, 6).astype(np.float32)
     config = hls4ml.utils.config_from_pytorch_model(
         model,
@@ -142,7 +144,7 @@ def test_compare_pytorch_model(channels_last_conversion):
     )
     for layer in config['LayerName']:
         config['LayerName'][layer]['Trace'] = True
-    output_dir = str(test_root_path / f'hls4mlprj_pytorch_compare_{channels_last_conversion}')
+    output_dir = str(test_root_path / f'hls4mlprj_pytorch_compare_{channels_last_conversion}_{out_channels}')
     hls_model = hls4ml.converters.convert_from_pytorch_model(
         model, hls_config=config, backend='Vitis', output_dir=output_dir
     )
@@ -194,11 +196,13 @@ class BatchNormDropoutModel(torch.nn.Module):
 def test_get_ymodel_torch_dict_input_and_train_mode():
     model = BatchNormDropoutModel()
     model.train()
+    model.bn.eval()  # e.g. a frozen BatchNorm inside a model that is otherwise training
     running_mean = model.bn.running_mean.clone()
     X = np.random.rand(10, 4).astype(np.float32)
     first = get_ymodel_torch(model, {'x': X})
     second = get_ymodel_torch(model, X)
-    assert model.training
+    assert model.training and model.dropout.training
+    assert not model.bn.training
     assert torch.equal(model.bn.running_mean, running_mean)
     for name in first:
         np.testing.assert_array_equal(first[name], second[name])
