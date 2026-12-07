@@ -484,33 +484,22 @@ def parse_pytorch_model(config, verbose=True):
     if len(input_layers) == 0:
         input_layers = None
 
-    # A model returning a tuple/list exposes every returned tensor as a model output, in return order.
-    # This allows an intermediate layer (e.g. an RNN hidden state) to also be a model output.
-    # Otherwise, outputs are the layers that no other layer consumes.
+    # The outputs of the model are what forward() returns (flattened, in return order).
+    # A tensor returned more than once becomes a single output.
+    output_node = next(node for node in traced_model.nodes if node.op == 'output')
     returned = []
-    for node in traced_model.nodes:
-        if node.op == 'output':
-            returned = node.args[0] if isinstance(node.args[0], (tuple, list)) else []
-    layer_names = {layer['name'] for layer in layer_list}
-    returned_names = []
+    torch.fx.node.map_arg(output_node.args[0], returned.append)  # flattens nested tuples/lists/dicts
+    input_names = {layer['name'] for layer in layer_list if layer['class_name'] == 'InputLayer'}
+    layer_names = {layer['name'] for layer in layer_list if layer['class_name'] != 'InputLayer'}
     for ret in returned:
         src = resolve_getitem_source(ret.name) if 'getitem' in ret.name else ret
-        returned_names.append(inputs_map.get(str(src), str(src)))
-    unique_layers = len(set(returned_names)) == len(returned_names)
-    if len(returned_names) > 1 and unique_layers and all(name in layer_names for name in returned_names):
-        return layer_list, input_layers, returned_names
-
-    for layer in layer_list:
-        if layer['class_name'] == 'InputLayer':
-            continue
-        is_input = False
-        for lay in layer_list:
-            if 'inputs' not in lay.keys():
-                continue
-            if layer['name'] in lay['inputs']:
-                is_input = True
-        if not is_input:
-            output_layers.append(layer['name'])
+        name = inputs_map.get(str(src), str(src))
+        if name in input_names:
+            raise Exception(f'Model output {ret.name} is a model input, which is not supported as an output')
+        if name not in layer_names:
+            raise Exception(f'Model output {ret.name} does not map to an hls4ml layer')
+        if name not in output_layers:
+            output_layers.append(name)
     return layer_list, input_layers, output_layers
 
 
