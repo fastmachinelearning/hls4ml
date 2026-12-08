@@ -6,10 +6,9 @@
 #include "nnet_recurrent_activation.h"
 
 namespace nnet {
-template <class data_pipe, class res_pipe, typename CONFIG_T, class weight_T = typename CONFIG_T::weight_t,
-          class recurrent_weight_T = typename CONFIG_T::recurrent_weight_t, class bias_T = typename CONFIG_T::bias_t,
-          class recurrent_bias_T = typename CONFIG_T::recurrent_bias_t>
-void gru_stream(weight_T weights, recurrent_weight_T recurrent_weights, bias_T bias, recurrent_bias_T recurrent_bias) {
+template <class data_pipe, class res_pipe, typename CONFIG_T>
+void gru_stream(typename CONFIG_T::weight_t weights, typename CONFIG_T::recurrent_weight_t recurrent_weights,
+                typename CONFIG_T::bias_t bias, typename CONFIG_T::recurrent_bias_t recurrent_bias) {
 
     using data_T = typename ExtractPipeType<data_pipe>::value_type;
     using res_T = typename ExtractPipeType<res_pipe>::value_type;
@@ -36,8 +35,7 @@ DataPropagation:
             x[i_pack] = data_pack[i_pack];
         }
 
-        nnet::gru_cell<data_T, h_T, CONFIG_T, weight_T, recurrent_weight_T, bias_T, recurrent_bias_T>(
-            x, h, weights, recurrent_weights, bias, recurrent_bias);
+        nnet::gru_cell<data_T, h_T, CONFIG_T>(x, h, weights, recurrent_weights, bias, recurrent_bias);
 
         if (CONFIG_T::return_sequences) {
             res_T res_pack;

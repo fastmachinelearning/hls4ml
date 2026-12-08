@@ -98,13 +98,10 @@ struct gru_config {
     template <class x_T, class y_T, class config_T> using activation = nnet::activation::relu<x_T, y_T, config_T>;
 };
 
-template <class data_T, class h_T, typename CONFIG_T, class weight_T = typename CONFIG_T::weight_t,
-          class recurrent_weight_T = typename CONFIG_T::recurrent_weight_t, class bias_T = typename CONFIG_T::bias_t,
-          class recurrent_bias_T = typename CONFIG_T::recurrent_bias_t>
-void gru_cell(const data_T &x, h_T &h, const typename non_deduced<weight_T>::type &weights,
-              const typename non_deduced<recurrent_weight_T>::type &recurrent_weights,
-              const typename non_deduced<bias_T>::type &bias,
-              const typename non_deduced<recurrent_bias_T>::type &recurrent_bias) {
+template <class data_T, class h_T, typename CONFIG_T>
+void gru_cell(const data_T &x, h_T &h, const typename CONFIG_T::weight_t &weights,
+              const typename CONFIG_T::recurrent_weight_t &recurrent_weights, const typename CONFIG_T::bias_t &bias,
+              const typename CONFIG_T::recurrent_bias_t &recurrent_bias) {
     static constexpr int recurrent_unroll_factor = CONFIG_T::n_units / CONFIG_T::reuse_factor;
     // A matrix containing the values of matrix product between input (x) and weights (weights), for update, reset and
     // candidate state gates, for each of the units
@@ -112,14 +109,13 @@ void gru_cell(const data_T &x, h_T &h, const typename non_deduced<weight_T>::typ
     using accum_array_T = array<typename CONFIG_T::accum_t, 3 * CONFIG_T::n_units>;
 
     [[intel::fpga_register]] accum_array_T mat_mul_x_w;
-    nnet::dense_resource<data_T, accum_array_T, typename CONFIG_T::mult_config_x, weight_T, bias_T>(x, mat_mul_x_w, weights,
-                                                                                                    bias);
+    nnet::dense_resource<data_T, accum_array_T, typename CONFIG_T::mult_config_x>(x, mat_mul_x_w, weights, bias);
 
     // A matrix containing the values of matrix product between previous state (h) and recurrent weights (recurrent_weights),
     // for update, reset and candidate state gates, for each of the units
     [[intel::fpga_register]] accum_array_T mat_mul_h_wr;
-    nnet::dense_resource<h_T, accum_array_T, typename CONFIG_T::mult_config_h, recurrent_weight_T, recurrent_bias_T>(
-        h, mat_mul_h_wr, recurrent_weights, recurrent_bias);
+    nnet::dense_resource<h_T, accum_array_T, typename CONFIG_T::mult_config_h>(h, mat_mul_h_wr, recurrent_weights,
+                                                                               recurrent_bias);
 
     // A vector containing both the values of z(t) and r(t) for every state
     using z_activ_array_T = array<typename CONFIG_T::accum_t, 2 * CONFIG_T::n_units>;
@@ -172,13 +168,10 @@ void gru_cell(const data_T &x, h_T &h, const typename non_deduced<weight_T>::typ
     }
 }
 
-template <class data_T, class res_T, typename CONFIG_T, class weight_T = typename CONFIG_T::weight_t,
-          class recurrent_weight_T = typename CONFIG_T::recurrent_weight_t, class bias_T = typename CONFIG_T::bias_t,
-          class recurrent_bias_T = typename CONFIG_T::recurrent_bias_t>
-void gru(const data_T &data, res_T &res, const typename non_deduced<weight_T>::type &weights,
-         const typename non_deduced<recurrent_weight_T>::type &recurrent_weights,
-         const typename non_deduced<bias_T>::type &bias,
-         const typename non_deduced<recurrent_bias_T>::type &recurrent_bias) {
+template <class data_T, class res_T, typename CONFIG_T>
+void gru(const data_T &data, res_T &res, const typename CONFIG_T::weight_t &weights,
+         const typename CONFIG_T::recurrent_weight_t &recurrent_weights, const typename CONFIG_T::bias_t &bias,
+         const typename CONFIG_T::recurrent_bias_t &recurrent_bias) {
 
     using h_T = array<typename CONFIG_T::accum_t, CONFIG_T::n_units>;
     [[intel::fpga_register]] data_T x;
@@ -197,8 +190,7 @@ void gru(const data_T &data, res_T &res, const typename non_deduced<weight_T>::t
             x[j] = data[j + t * CONFIG_T::n_in];
         }
 
-        nnet::gru_cell<data_T, h_T, CONFIG_T, weight_T, recurrent_weight_T, bias_T, recurrent_bias_T>(
-            x, h, weights, recurrent_weights, bias, recurrent_bias);
+        nnet::gru_cell<data_T, h_T, CONFIG_T>(x, h, weights, recurrent_weights, bias, recurrent_bias);
 
         if (CONFIG_T::return_sequences) {
             #pragma unroll
@@ -216,13 +208,10 @@ void gru(const data_T &data, res_T &res, const typename non_deduced<weight_T>::t
     }
 }
 
-template <class data_T, class h_T, class res_T, typename CONFIG_T, class weight_T = typename CONFIG_T::weight_t,
-          class recurrent_weight_T = typename CONFIG_T::recurrent_weight_t, class bias_T = typename CONFIG_T::bias_t,
-          class recurrent_bias_T = typename CONFIG_T::recurrent_bias_t>
-void gru_init_state(const data_T &data, const h_T &hin, res_T &res, const typename non_deduced<weight_T>::type &weights,
-                    const typename non_deduced<recurrent_weight_T>::type &recurrent_weights,
-                    const typename non_deduced<bias_T>::type &bias,
-                    const typename non_deduced<recurrent_bias_T>::type &recurrent_bias) {
+template <class data_T, class h_T, class res_T, typename CONFIG_T>
+void gru_init_state(const data_T &data, const h_T &hin, res_T &res, const typename CONFIG_T::weight_t &weights,
+                    const typename CONFIG_T::recurrent_weight_t &recurrent_weights, const typename CONFIG_T::bias_t &bias,
+                    const typename CONFIG_T::recurrent_bias_t &recurrent_bias) {
 
     [[intel::fpga_register]] data_T x;
 
@@ -236,8 +225,7 @@ void gru_init_state(const data_T &data, const h_T &hin, res_T &res, const typena
             x[j] = data[j + t * CONFIG_T::n_in];
         }
 
-        nnet::gru_cell<data_T, h_T, CONFIG_T, weight_T, recurrent_weight_T, bias_T, recurrent_bias_T>(
-            x, h, weights, recurrent_weights, bias, recurrent_bias);
+        nnet::gru_cell<data_T, h_T, CONFIG_T>(x, h, weights, recurrent_weights, bias, recurrent_bias);
 
         if (CONFIG_T::return_sequences) {
             #pragma unroll

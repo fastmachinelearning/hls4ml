@@ -97,11 +97,10 @@ template <class T, std::size_t N, class load_pipe, auto &...banks> struct extern
 };
 
 // Constant parameters of a layer that also has external ones have nothing to load
-template <class T> void load_parameter(const T &) {}
-
-template <class T, std::size_t N, class load_pipe, auto &...banks>
-void load_parameter(const external_parameter<T, N, load_pipe, banks...> &param) {
-    param.load();
+template <class T> void load_parameter(const T &param) {
+    if constexpr (requires { param.load(); }) {
+        param.load();
+    }
 }
 
 // Task function for a layer with external parameters in io_stream: either loads the parameters or runs the layer

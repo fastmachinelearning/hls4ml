@@ -1,4 +1,4 @@
-from hls4ml.backends.altera.altera_template import StreamFunctionCallTemplate, TaskSequenceTemplate
+from hls4ml.backends.altera.altera_template import ParameterConfigTemplate, StreamFunctionCallTemplate, TaskSequenceTemplate
 from hls4ml.backends.altera.passes.external_parameters import get_parameter_types, has_external_parameters
 from hls4ml.backends.backend import get_backend
 from hls4ml.backends.template import FunctionCallTemplate, LayerConfigTemplate
@@ -104,21 +104,14 @@ gru_function_initial_state_template = (
 gru_task_sequence_template = 'task_sequence<nnet::gru_stream<{input_pipe}, {output_pipe}, {config}>> {name};'
 gru_stream_function_template = '{name}.async({w}, {wr}, {b}, {br});'
 
-gru_external_function_template = (
-    'nnet::gru<{input_t}, {output_t}, {config}, {param_types}>({input}, {output}, {w}, {wr}, {b}, {br});'
-)
-gru_external_function_initial_state_template = (
-    'nnet::gru_init_state<{input_t}, {h_t}, {output_t}, {config}, {param_types}>('
-    '{input}, {init_state}, {output}, {w}, {wr}, {b}, {br});'
-)
 gru_external_task_sequence_template = (
-    'task_sequence<nnet::external_parameter_task<nnet::gru_stream<{input_pipe}, {output_pipe}, {config}, {param_types}>, '
+    'task_sequence<nnet::external_parameter_task<nnet::gru_stream<{input_pipe}, {output_pipe}, {config}>, '
     '{param_types}>> {name};'
 )
 gru_external_stream_function_template = '{name}.async(mode, {w}, {wr}, {b}, {br});'
 
 
-class GRUConfigTemplate(LayerConfigTemplate):
+class GRUConfigTemplate(ParameterConfigTemplate):
     def __init__(self):
         super().__init__(GRU)
         self.gru_template = gru_config_template
@@ -193,13 +186,10 @@ class GRUFunctionTemplate(FunctionCallTemplate):
         params['wr'] = node.get_weights('recurrent_weight').name
         params['br'] = node.get_weights('recurrent_bias').name
 
-        external = has_external_parameters(node)
-        if external:
-            params['param_types'] = get_parameter_types(node)
         if params['pass_initial_states'] == 'true':
-            template = gru_external_function_initial_state_template if external else gru_function_initial_state_template
+            template = gru_function_initial_state_template
         else:
-            template = gru_external_function_template if external else gru_function_template
+            template = gru_function_template
 
         return template.format(**params)
 

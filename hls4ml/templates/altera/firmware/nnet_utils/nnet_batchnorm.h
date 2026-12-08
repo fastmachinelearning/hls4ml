@@ -28,10 +28,9 @@ struct batchnorm_config {
     template <class x_T, class y_T> using product = nnet::product::mult<x_T, y_T>;
 };
 
-template <class data_T, class res_T, typename CONFIG_T, class scale_T = typename CONFIG_T::scale_t,
-          class bias_T = typename CONFIG_T::bias_t>
-void normalize(const data_T &data, res_T &res, const typename non_deduced<scale_T>::type &scale,
-               const typename non_deduced<bias_T>::type &bias) {
+template <class data_T, class res_T, typename CONFIG_T>
+void normalize(const data_T &data, res_T &res, const typename CONFIG_T::scale_t &scale,
+               const typename CONFIG_T::bias_t &bias) {
 // Calculate result
 Result:
     #pragma unroll

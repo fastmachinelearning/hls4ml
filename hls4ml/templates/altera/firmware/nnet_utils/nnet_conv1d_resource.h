@@ -36,10 +36,9 @@ KernelLoop:
     }
 }
 
-template <class data_T, class res_T, typename CONFIG_T, class weight_T = typename CONFIG_T::weight_t,
-          class bias_T = typename CONFIG_T::bias_t>
-void conv_1d_im2col_cl(const data_T &data, res_T &res, const typename non_deduced<weight_T>::type &weights,
-                       const typename non_deduced<bias_T>::type &biases) {
+template <class data_T, class res_T, typename CONFIG_T>
+void conv_1d_im2col_cl(const data_T &data, res_T &res, const typename CONFIG_T::weight_t &weights,
+                       const typename CONFIG_T::bias_t &biases) {
     // im2col performs no filter transformations; therefore, filter size remains constant
     assert(CONFIG_T::filt_width == CONFIG_T::impl_filt_width);
 
@@ -60,8 +59,7 @@ ColLoop:
         im2col_1d_cl<data_T, data_col_T, CONFIG_T>(data, data_col, i);
 
         [[intel::fpga_register]] res_col_T res_col;
-        dense_resource<data_col_T, res_col_T, typename CONFIG_T::mult_config, weight_T, bias_T>(data_col, res_col, weights,
-                                                                                                biases);
+        dense_resource<data_col_T, res_col_T, typename CONFIG_T::mult_config>(data_col, res_col, weights, biases);
 
     // Unroll fully, since
     // (1) n_filt is usually low in io_parallel (< 32)
@@ -176,10 +174,9 @@ ChannelLoop:
     }
 }
 
-template <class data_T, class res_T, typename CONFIG_T, class weight_T = typename CONFIG_T::weight_t,
-          class bias_T = typename CONFIG_T::bias_t>
-void pointwise_conv_1d_resource_cl(const data_T &data, res_T &res, const typename non_deduced<weight_T>::type &weights,
-                                   const typename non_deduced<bias_T>::type &biases) {
+template <class data_T, class res_T, typename CONFIG_T>
+void pointwise_conv_1d_resource_cl(const data_T &data, res_T &res, const typename CONFIG_T::weight_t &weights,
+                                   const typename CONFIG_T::bias_t &biases) {
     assert(CONFIG_T::filt_width == 1);
 
     // Unroll factor for loop traversing input image, derived from parallelization_factor
@@ -199,8 +196,7 @@ ColLoop:
         im2col_1d_pointwise_cl<data_T, data_col_T, CONFIG_T>(data, data_col, col);
 
         [[intel::fpga_register]] res_col_T res_col;
-        dense_resource<data_col_T, res_col_T, typename CONFIG_T::mult_config, weight_T, bias_T>(data_col, res_col, weights,
-                                                                                                biases);
+        dense_resource<data_col_T, res_col_T, typename CONFIG_T::mult_config>(data_col, res_col, weights, biases);
 
     // Unroll fully, since
     // (1) n_filt is usually low in io_parallel (< 32)
@@ -216,10 +212,9 @@ ColLoop:
 // ****************************************************************
 //      Top-level function - handles different implementations
 // ****************************************************************
-template <class data_T, class res_T, typename CONFIG_T, class weight_T = typename CONFIG_T::weight_t,
-          class bias_T = typename CONFIG_T::bias_t>
-void conv_1d_resource_cl(const data_T &data, res_T &res, const typename non_deduced<weight_T>::type &weights,
-                         const typename non_deduced<bias_T>::type &biases) {
+template <class data_T, class res_T, typename CONFIG_T>
+void conv_1d_resource_cl(const data_T &data, res_T &res, const typename CONFIG_T::weight_t &weights,
+                         const typename CONFIG_T::bias_t &biases) {
     static constexpr bool winograd_conditions =
         // Winograd's minimal filtering algorithm not applicable to stride != 1
         CONFIG_T::stride_width == 1 &&
@@ -234,7 +229,7 @@ void conv_1d_resource_cl(const data_T &data, res_T &res, const typename non_dedu
     if constexpr (CONFIG_T::filt_width == 3 && winograd_conditions) {
         winograd_conv1d_3x1_kernel_cl<data_T, res_T, CONFIG_T>(data, res, weights, biases);
     } else {
-        conv_1d_im2col_cl<data_T, res_T, CONFIG_T, weight_T, bias_T>(data, res, weights, biases);
+        conv_1d_im2col_cl<data_T, res_T, CONFIG_T>(data, res, weights, biases);
     }
 }
 

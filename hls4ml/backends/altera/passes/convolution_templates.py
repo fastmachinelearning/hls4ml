@@ -1,7 +1,7 @@
-from hls4ml.backends.altera.altera_template import StreamFunctionCallTemplate, TaskSequenceTemplate
+from hls4ml.backends.altera.altera_template import ParameterConfigTemplate, StreamFunctionCallTemplate, TaskSequenceTemplate
 from hls4ml.backends.altera.passes.external_parameters import get_parameter_types, has_external_parameters
 from hls4ml.backends.backend import get_backend
-from hls4ml.backends.template import FunctionCallTemplate, LayerConfigTemplate
+from hls4ml.backends.template import FunctionCallTemplate
 from hls4ml.model.layers import Conv1D, Conv2D, Conv2DBatchnorm, DepthwiseConv1D, DepthwiseConv2D
 
 # TODO - Dilation rate ?
@@ -61,16 +61,13 @@ conv1d_config_template = """struct config{index} : nnet::conv1d_config {{
 """
 
 conv1d_function_template = 'nnet::conv_1d_{data_format}<{input_t}, {output_t}, {config}>({input}, {output}, {w}, {b});'
-conv1d_external_function_template = (
-    'nnet::conv_1d_{data_format}<{input_t}, {output_t}, {config}, {param_types}>({input}, {output}, {w}, {b});'
-)
 
 conv1d_task_sequence_template = (
     'task_sequence<nnet::conv_1d_{data_format}_stream<{input_pipe}, {output_pipe}, {config}>> {name};'
 )
 conv1d_external_task_sequence_template = (
     'task_sequence<nnet::external_parameter_task<nnet::conv_1d_{data_format}_stream<{input_pipe}, {output_pipe}, '
-    '{config}, {param_types}>, {param_types}>> {name};'
+    '{config}>, {param_types}>> {name};'
 )
 
 conv_stream_function_template = '{name}.async({w}, {b});'
@@ -82,9 +79,6 @@ conv1d_include_list = ['nnet_utils/nnet_conv1d.h', 'nnet_utils/nnet_conv1d_strea
 depthconv1d_function_template = (
     'nnet::depthwise_conv_1d_{data_format}<{input_t}, {output_t}, {config}>({input}, {output}, {w}, {b});'
 )
-depthconv1d_external_function_template = (
-    'nnet::depthwise_conv_1d_{data_format}<{input_t}, {output_t}, {config}, {param_types}>({input}, {output}, {w}, {b});'
-)
 depthconv1d_include_list = [
     'nnet_utils/nnet_conv1d.h',
     'nnet_utils/nnet_conv1d_resource.h',
@@ -93,7 +87,7 @@ depthconv1d_include_list = [
 ]
 
 
-class Conv1DConfigTemplate(LayerConfigTemplate):
+class Conv1DConfigTemplate(ParameterConfigTemplate):
     def __init__(self):
         super().__init__((Conv1D, DepthwiseConv1D))
         self.template = conv1d_config_template
@@ -122,7 +116,6 @@ class Conv1DFunctionTemplate(FunctionCallTemplate):
     def __init__(self):
         super().__init__(Conv1D, include_header=conv1d_include_list)
         self.template = conv1d_function_template
-        self.external_template = conv1d_external_function_template
 
     def format(self, node):
         params = self._default_function_params(node)
@@ -131,9 +124,6 @@ class Conv1DFunctionTemplate(FunctionCallTemplate):
         params['data_format'] = 'cl'
         params['w'] = node.get_weights('weight').name
         params['b'] = node.get_weights('bias').name
-        if has_external_parameters(node):
-            params['param_types'] = get_parameter_types(node)
-            return self.external_template.format(**params)
 
         return self.template.format(**params)
 
@@ -175,7 +165,6 @@ class DepthwiseConv1DFunctionTemplate(Conv1DFunctionTemplate):
     def __init__(self):
         super(Conv1DFunctionTemplate, self).__init__(DepthwiseConv1D, include_header=depthconv1d_include_list)
         self.template = depthconv1d_function_template
-        self.external_template = depthconv1d_external_function_template
 
 
 """ 2D Conv """
@@ -214,22 +203,19 @@ conv2d_config_template = """struct config{index} : nnet::conv2d_config {{
 }};\n"""
 
 conv2d_function_template = 'nnet::conv_2d_{data_format}<{input_t}, {output_t}, {config}>({input}, {output}, {w}, {b});'
-conv2d_external_function_template = (
-    'nnet::conv_2d_{data_format}<{input_t}, {output_t}, {config}, {param_types}>({input}, {output}, {w}, {b});'
-)
 
 conv2d_task_sequence_template = (
     'task_sequence<nnet::conv_2d_{data_format}_stream<{input_pipe}, {output_pipe}, {config}>> {name};'
 )
 conv2d_external_task_sequence_template = (
     'task_sequence<nnet::external_parameter_task<nnet::conv_2d_{data_format}_stream<{input_pipe}, {output_pipe}, '
-    '{config}, {param_types}>, {param_types}>> {name};'
+    '{config}>, {param_types}>> {name};'
 )
 
 conv2d_include_list = ['nnet_utils/nnet_conv2d.h', 'nnet_utils/nnet_conv2d_stream.h']
 
 
-class Conv2DConfigTemplate(LayerConfigTemplate):
+class Conv2DConfigTemplate(ParameterConfigTemplate):
     def __init__(self):
         super().__init__((Conv2D, Conv2DBatchnorm, DepthwiseConv2D))
         self.template = conv2d_config_template
@@ -258,7 +244,6 @@ class Conv2DFunctionTemplate(FunctionCallTemplate):
     def __init__(self):
         super().__init__((Conv2D, Conv2DBatchnorm), include_header=conv2d_include_list)
         self.template = conv2d_function_template
-        self.external_template = conv2d_external_function_template
 
     def format(self, node):
         params = self._default_function_params(node)
@@ -267,9 +252,6 @@ class Conv2DFunctionTemplate(FunctionCallTemplate):
         params['data_format'] = 'cl'
         params['w'] = node.get_weights('weight').name
         params['b'] = node.get_weights('bias').name
-        if has_external_parameters(node):
-            params['param_types'] = get_parameter_types(node)
-            return self.external_template.format(**params)
 
         return self.template.format(**params)
 
@@ -294,9 +276,6 @@ class Conv2DTaskSequenceTemplate(TaskSequenceTemplate):
 depthconv2d_function_template = (
     'nnet::depthwise_conv_2d_{data_format}<{input_t}, {output_t}, {config}>({input}, {output}, {w}, {b});'
 )
-depthconv2d_external_function_template = (
-    'nnet::depthwise_conv_2d_{data_format}<{input_t}, {output_t}, {config}, {param_types}>({input}, {output}, {w}, {b});'
-)
 depthconv2d_include_list = [
     'nnet_utils/nnet_conv2d.h',
     'nnet_utils/nnet_conv2d_resource.h',
@@ -309,4 +288,3 @@ class DepthwiseConv2DFunctionTemplate(Conv2DFunctionTemplate):
     def __init__(self):
         super(Conv2DFunctionTemplate, self).__init__(DepthwiseConv2D, include_header=depthconv2d_include_list)
         self.template = depthconv2d_function_template
-        self.external_template = depthconv2d_external_function_template

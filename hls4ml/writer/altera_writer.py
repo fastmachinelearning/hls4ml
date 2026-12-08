@@ -9,7 +9,7 @@ import numpy as np
 import yaml
 
 from hls4ml.backends import get_backend
-from hls4ml.backends.altera.passes.external_parameters import get_external_parameters
+from hls4ml.backends.altera.passes.external_parameters import get_external_parameters, get_external_type
 from hls4ml.model.layers import Softmax
 from hls4ml.model.types import ExponentPrecisionType, ExponentWeightVariable
 from hls4ml.utils.fixed_point_utils import FixedPointEmulator, ceil_log2, uint_to_binary
@@ -196,8 +196,8 @@ class AlteraWriter(Writer):
                         pipe = self._get_load_pipe_name(w) if io_type == 'io_stream' else 'ParameterLoadPipe'
                         bank_names = ', '.join(f'{w.name}_bank{i}' for i in range(banks))
                         newline += (
-                            f'using {w.name}_external_t = nnet::external_parameter<{w.type.name}::value_type, '
-                            f'{w.data_length}, {pipe}, {bank_names}>;\n'
+                            f'struct {get_external_type(w)} : nnet::external_parameter<{w.type.name}::value_type, '
+                            f'{w.data_length}, {pipe}, {bank_names}> {{}};\n'
                         )
 
                 # Read in inputs
@@ -205,7 +205,7 @@ class AlteraWriter(Writer):
                     newline = line
                     bank_arg = 'bank' if banks > 1 else '0'
                     for w in external:
-                        newline += indent + f'const {w.name}_external_t {w.name}{{{bank_arg}}};\n'
+                        newline += indent + f'const {get_external_type(w)} {w.name}{{{bank_arg}}};\n'
                     if external and io_type == 'io_parallel':
                         newline += indent + 'if (mode == nnet::mode_load_parameters) {\n'
                         for w in external:
@@ -417,6 +417,15 @@ class AlteraWriter(Writer):
 
                 elif '// hls-fpga-machine-learning insert layer-config' in line:
                     newline = line
+                    external = get_external_parameters(model)
+                    if external:
+                        # The layer configs name the types of external parameters, which are only defined with the kernel
+                        namespace = self._get_namespace(model)
+                        newline += f'namespace {namespace} {{\n'
+                        for w in external:
+                            newline += f'struct {get_external_type(w)};\n'
+                        newline += '}\n'
+                        newline += f'using namespace {namespace};\n\n'
                     for layer in model.get_layers():
                         config = layer.get_attr('config_cpp', None)
                         if config:

@@ -29,14 +29,14 @@ def has_external_parameters(node):
     return any(w.storage == 'external' for w in node.get_weights())
 
 
+def get_external_type(var):
+    """The C++ type of an external parameter."""
+    return f'{var.name}_external_t'
+
+
 def get_parameter_types(node):
-    """The C++ types of the parameters of the node, in the order its kernel takes them: the external parameter type,
-    or the constant type of the layer config."""
-    types = []
-    for role in _get_roles(node):
-        var = node.get_weights(role)
-        types.append(f'{var.name}_external_t' if var.storage == 'external' else f'config{node.index}::{role}_t')
-    return ', '.join(types)
+    """The C++ types of the parameters of the node, in the order its kernel takes them."""
+    return ', '.join(f'config{node.index}::{role}_t' for role in _get_roles(node))
 
 
 class RegisterExternalParameters(OptimizerPass):
