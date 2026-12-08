@@ -760,7 +760,6 @@ def test_unsqueeze(test_case_id, backend, io_type):
     pytorch_prediction = model(torch.Tensor(X_input)).detach().numpy().flatten()
 
     config = config_from_pytorch_model(model, (5,))
-    del config['Model']['ChannelsLastConversion']  # We don't want anything touched for this test
     output_dir = str(test_root_path / test_case_id)
 
     hls_model = convert_from_pytorch_model(model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type)
@@ -1395,23 +1394,25 @@ def test_functional_threshold_replacement_value_rejected(test_case_id):
 
 @pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
-@pytest.mark.parametrize('channels_last_conversion', ['full', 'off'])
+@pytest.mark.parametrize('layout', ['inference', 'full', 'off'])
 @pytest.mark.parametrize('dim', [1, -1])
-def test_softmax_multidim(test_case_id, dim, channels_last_conversion, io_type, backend):
-    """Multidimensional softmax normalizes along dim, also after conversion to channels_last."""
+def test_softmax_multidim(test_case_id, dim, layout, io_type, backend):
+    """Multidimensional softmax normalizes along dim, with layout inference and with the old channels_last pass."""
     if backend == 'Altera' and io_type == 'io_parallel':
         pytest.skip('Altera io_parallel does not support multidimensional softmax')
     model = nn.Sequential(nn.Softmax(dim=dim)).eval()
     X_input = np.random.default_rng(0).uniform(-4, 4, (200, 4, 6)).astype(np.float32)
     pytorch_prediction = model(torch.Tensor(X_input)).detach().numpy()
 
-    config = config_from_pytorch_model(
-        model, (4, 6), backend=backend, default_precision='fixed<16,6>', channels_last_conversion=channels_last_conversion
-    )
+    config = config_from_pytorch_model(model, (4, 6), backend=backend, default_precision='fixed<16,6>')
+    if layout != 'inference':
+        config['Model']['LayoutInference'] = False
+        config['Model']['ChannelsLastConversion'] = layout
+        config['Model']['TransposeOutputs'] = False
     output_dir = str(test_root_path / test_case_id)
-    # io_stream normalizes along the last axis of the (possibly channels_last) tensor
-    last_axis = dim == 1 if channels_last_conversion == 'full' else dim == -1
-    if io_type == 'io_stream' and not last_axis:
+    # Without layout inference, io_stream normalizes along the last axis of the (possibly channels_last) tensor
+    last_axis = dim == 1 if layout == 'full' else dim == -1
+    if layout != 'inference' and io_type == 'io_stream' and not last_axis:
         with pytest.raises(ValueError, match='last axis'):
             convert_from_pytorch_model(model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type)
         return
@@ -1419,7 +1420,7 @@ def test_softmax_multidim(test_case_id, dim, channels_last_conversion, io_type, 
     hls_model = convert_from_pytorch_model(model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type)
     hls_model.compile()
 
-    if channels_last_conversion == 'full':
+    if layout == 'full':
         pytorch_prediction = pytorch_prediction.transpose(0, 2, 1)
     hls_prediction = np.asarray(hls_model.predict(X_input)).reshape(pytorch_prediction.shape)
     np.testing.assert_allclose(hls_prediction, pytorch_prediction, atol=0.05)
