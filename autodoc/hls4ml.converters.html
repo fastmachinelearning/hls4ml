@@ -795,6 +795,23 @@ input tensor names, and a tuple of its output tensor names.</p>
 <dd></dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="hls4ml.converters.onnx_to_hls.get_default_opset">
+<span class="sig-prename descclassname"><span class="pre">hls4ml.converters.onnx_to_hls.</span></span><span class="sig-name descname"><span class="pre">get_default_opset</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">onnx_model</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.converters.onnx_to_hls.get_default_opset" title="Link to this definition"></a></dt>
+<dd><p>Return the version of the default (ai.onnx) operator set imported by the model.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>onnx_model</strong> – the onnx model, or a QONNX ModelWrapper around it</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The opset version, or None if the model does not import the default domain.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>int</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="hls4ml.converters.onnx_to_hls.get_global_input_shape">
 <span class="sig-prename descclassname"><span class="pre">hls4ml.converters.onnx_to_hls.</span></span><span class="sig-name descname"><span class="pre">get_global_input_shape</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">graph</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">inp</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.converters.onnx_to_hls.get_global_input_shape" title="Link to this definition"></a></dt>
 <dd><p>Return the global input shape of the graph with name inp</p>
