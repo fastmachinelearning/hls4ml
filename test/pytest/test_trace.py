@@ -126,3 +126,25 @@ def test_trace_define_altera(test_case_id, trace_output):
 
     cmake = (output_dir / 'CMakeLists.txt').read_text()
     assert ('-DHLS4ML_TRACE' in cmake) == trace_output
+
+
+def test_trace_missing_pipe_altera(test_case_id):
+    """In io_stream, a traced layer whose task sequence does not use its output pipe raises an error instead of hanging."""
+    inputs = Input(shape=(4,))
+    outputs = Dense(2, name='Dense')(inputs)
+    model = tf.keras.Model(inputs=inputs, outputs=outputs)
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Altera')
+    config['LayerName']['Dense']['Trace'] = True
+
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend='Altera', io_type='io_stream'
+    )
+    hls_model.config.trace_output = True
+    hls_model.write()
+
+    layer = hls_model.graph['Dense']
+    pipe_name = layer.get_output_variable().pipe_name
+    layer.set_attr('task_sequence_cpp', layer.get_attr('task_sequence_cpp').replace(pipe_name, 'OtherPipe'))
+    with pytest.raises(RuntimeError, match='Cannot trace layer Dense'):
+        hls_model.write()

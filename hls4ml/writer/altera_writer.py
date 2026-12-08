@@ -234,7 +234,13 @@ class AlteraWriter(Writer):
                                 continue
                             traced_ts = ts
                             for var in traced_vars:
-                                traced_ts = re.sub(rf'\b{var.pipe_name}\b', self._get_pre_trace_pipe_name(var), traced_ts)
+                                traced_ts, n_renamed = re.subn(
+                                    rf'\b{var.pipe_name}\b', self._get_pre_trace_pipe_name(var), traced_ts
+                                )
+                                if n_renamed != 1:
+                                    raise RuntimeError(
+                                        f'Cannot trace layer {layer.name}: expected pipe {var.pipe_name} once in "{ts}"'
+                                    )
                             newline += '#ifdef HLS4ML_TRACE\n'
                             newline += '    ' + traced_ts + '\n'
                             for var in traced_vars:
