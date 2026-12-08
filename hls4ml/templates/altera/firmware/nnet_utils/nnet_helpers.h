@@ -35,7 +35,6 @@ template <class src_pipe, class dstType, size_t SIZE> void convert_data_back(syc
 
 extern bool trace_enabled;
 extern std::map<std::string, void *> *trace_outputs;
-extern size_t trace_type_size;
 
 // constexpr int ceillog2(int x) { return (x <= 2) ? 1 : 1 + ceillog2((x + 1) / 2); }
 // replace with template metaprogramming
