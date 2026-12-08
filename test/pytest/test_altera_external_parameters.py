@@ -447,6 +447,31 @@ def test_link_existing_project(test_case_id, granularity, external):
         assert section['dense1' if granularity == 'name' else 'Dense']['ExternalParameters'] == ['weight']
 
 
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+@pytest.mark.parametrize('name', ['dense', 'gru', 'batchnorm'])
+def test_save_load_model(test_case_id, name, io_type):
+    """External parameters of a saved model are still external when it is loaded."""
+    output_dir = test_root_path / test_case_id
+    model_a = models[name][0](1)
+    hls_external = convert(name, model_a, str(output_dir / 'external'), io_type, external='all', parameter_banks=2)
+    hls_b = convert(name, models[name][0](2), str(output_dir / 'constant_b'), io_type)
+
+    hls_external.save(output_dir / 'model.fml')
+    hls_loaded = hls4ml.converters.load_saved_model(output_dir / 'model.fml')
+    hls_loaded.config.config['OutputDir'] = str(output_dir / 'loaded')
+    hls_loaded.compile()
+
+    X = np.random.default_rng(0).uniform(-2, 2, (20, *model_a.input_shape[1:]))
+    y_a = hls_external.predict(X)
+    np.testing.assert_array_equal(hls_loaded.predict(X), y_a)
+
+    backend = hls4ml.backends.get_backend('Altera')
+    backend.load_parameters(hls_loaded, hls_b, bank=1)
+    np.testing.assert_array_equal(hls_loaded.predict(X), y_a)
+    backend.select_bank(hls_loaded, 1)
+    np.testing.assert_array_equal(hls_loaded.predict(X), hls_b.predict(X))
+
+
 def test_external_unsupported_layer(test_case_id):
     model = tf.keras.models.Sequential()
     model.add(Input((5, 3)))
