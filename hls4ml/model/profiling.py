@@ -52,7 +52,8 @@ def get_unoptimized_hlsmodel(model):
     while os.path.exists(new_output_dir):
         new_output_dir = uuid.uuid4().hex
 
-    new_config['HLSConfig']['Flows'] = []
+    # Only the flow that turns an ONNX graph into hls4ml layers, so no optimization changes the model
+    new_config['HLSConfig']['Flows'] = ['parse_qonnx']
     new_config['OutputDir'] = new_output_dir
 
     return convert_from_config(new_config), new_output_dir

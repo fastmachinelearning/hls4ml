@@ -3,8 +3,12 @@
 import shutil
 from pathlib import Path
 
+import numpy as np
 import pytest
 import tensorflow as tf
+from onnx import TensorProto, helper, numpy_helper
+from qonnx.core.modelwrapper import ModelWrapper
+from qonnx.util.cleanup import cleanup_model
 
 import hls4ml
 from hls4ml.model.profiling import get_unoptimized_hlsmodel, numerical
@@ -83,4 +87,31 @@ def test_profiling_before_optimization(test_case_id):
     assert 'linear' not in hls_model.graph
 
     weight_plot, _, _, _ = numerical(model=model, hls_model=hls_model)
+    assert weight_plot is not None
+
+
+def test_profiling_onnx(test_case_id):
+    """Profiling an ONNX model works, which needs the ONNX graph turned into hls4ml layers first."""
+
+    weight = numpy_helper.from_array(np.random.rand(8, 4).astype(np.float32), 'W')
+    bias = numpy_helper.from_array(np.random.rand(4).astype(np.float32), 'B')
+    nodes = [
+        helper.make_node('MatMul', ['global_in', 'W'], ['mm'], name='mm'),
+        helper.make_node('Add', ['mm', 'B'], ['add'], name='add'),
+        helper.make_node('Relu', ['add'], ['global_out'], name='relu'),
+    ]
+    graph = helper.make_graph(
+        nodes,
+        'graph',
+        [helper.make_tensor_value_info('global_in', TensorProto.FLOAT, [1, 8])],
+        [helper.make_tensor_value_info('global_out', TensorProto.FLOAT, [1, 4])],
+        initializer=[weight, bias],
+    )
+    model = cleanup_model(ModelWrapper(helper.make_model(graph)))
+    config = hls4ml.utils.config_from_onnx_model(model, granularity='name', backend='Vivado')
+    hls_model = hls4ml.converters.convert_from_onnx_model(
+        model, hls_config=config, backend='Vivado', output_dir=str(test_root_path / test_case_id)
+    )
+
+    weight_plot, _, _, _ = numerical(hls_model=hls_model)
     assert weight_plot is not None
