@@ -616,16 +616,12 @@ class AlteraWriter(Writer):
 
                 elif '// hls-fpga-machine-learning insert trace_outputs' in line:
                     newline = ''
-                    for layer in model.get_layers():
-                        func = layer.get_attr('function_cpp')
-                        if func and model.config.trace_output and layer.get_attr('trace', False):
-                            vars = layer.get_variables()
-                            for var in vars:
-                                newline += (
-                                    indent
-                                    + 'nnet::trace_outputs->insert(std::pair<std::string, void *>('
-                                    + f'"{layer.name}", (void *) malloc({var.size_cpp()} * element_size)));\n'
-                                )
+                    for layer, var in self._get_traced_variables(model):
+                        newline += (
+                            indent
+                            + 'nnet::trace_outputs->insert(std::pair<std::string, void *>('
+                            + f'"{layer.name}", (void *) malloc({var.size_cpp()} * element_size)));\n'
+                        )
 
                 else:
                     newline = line
