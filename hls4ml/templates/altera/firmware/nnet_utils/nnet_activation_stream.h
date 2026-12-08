@@ -273,16 +273,37 @@ SoftsignActLoop:
 template <class data_pipe, class res_pipe, typename CONFIG_T> void softmax_stable_stream() {
 
     using input_arr_t = typename ExtractPipeType<data_pipe>::value_type;
-    using input_t = typename ExtractPipeType<data_pipe>::value_type::value_type;
+    using res_arr_T = typename ExtractPipeType<res_pipe>::value_type;
     constexpr unsigned input_arr_size = std::tuple_size<input_arr_t>{};
+    // constexpr unsigned multiplier_limit = DIV_ROUNDUP(input_arr_size, CONFIG_T::reuse_factor);
+    using input_t = typename input_arr_t::value_type;
 
-    constexpr unsigned multiplier_limit = DIV_ROUNDUP(input_arr_size, CONFIG_T::reuse_factor);
-    constexpr unsigned pipeline = input_arr_size / multiplier_limit;
+    // constexpr unsigned pipeline = input_arr_size / multiplier_limit;
 
     [[intel::fpga_register]] input_t data_array[input_arr_size];
+    // In causal version input_arr_size is ALWAYS equal to ctx_len
+    assert(CONFIG_T::ctx_len == input_arr_size);
+
+    [[intel::fpga_register]] bool mask[input_arr_size];
+    [[intel::fpga_register]] bool next_unmask[input_arr_size];
+    [[intel::fpga_register]] bool head_track[CONFIG_T::n_head];
+
+    // Init tracker arrays
+    #pragma unroll
+    for (unsigned i = 0; i < input_arr_size; i++) {
+        mask[i] = (CONFIG_T::ctx_len != 0) ? (i == 0) : true;  // 1,0,0,0,....
+        next_unmask[i] = (CONFIG_T::ctx_len != 0) && (i == 1); // 0,1,0,0,....
+    }
+
+    #pragma unroll
+    for (unsigned i = 0; i < CONFIG_T::n_head; i++)
+        head_track[i] = (i == 0);
 
 SoftmaxArrayLoop:
-    [[intel::initiation_interval(pipeline)]] for (unsigned i = 0; i < CONFIG_T::n_in / input_arr_size; i++) {
+    for (unsigned i = 0; i < CONFIG_T::n_in / input_arr_size; i++) {
+
+        typename ExtractPipeType<res_pipe>::value_type out_pack;
+
         auto in_pack = data_pipe::read();
 
     SoftmaxArrayPackLoop:
@@ -307,13 +328,14 @@ SoftmaxArrayLoop:
 
         #pragma unroll
         for (unsigned j = 0; j < input_arr_size; j++) {
-            unsigned x = softmax_idx_from_real_val<typename CONFIG_T::inp_norm_t, CONFIG_T::exp_table_size>(d_xi_xmax[j]);
-            // The maximum is exactly exp(0) = 1, which keeps it strictly above anything else in the first bucket
-            exp_res[j] = (d_xi_xmax[j] == 0) ? typename CONFIG_T::exp_table_t(1) : CONFIG_T::exp_table[x];
+            exp_res[j] =
+                mask[j]
+                    ? CONFIG_T::exp_table[softmax_idx_from_real_val<typename CONFIG_T::inp_norm_t, CONFIG_T::exp_table_size>(
+                          d_xi_xmax[j])]
+                    : 0;
         }
 
         // Explicitly sum the results with an adder tree.
-        // Rounding & Saturation mode, which improve accuracy, prevent Vivado from expression balancing
         Op_add<typename CONFIG_T::accum_t> op_add;
         [[intel::fpga_register]] typename CONFIG_T::inv_inp_t exp_sum =
             reduce<typename CONFIG_T::accum_t, input_arr_size, Op_add<typename CONFIG_T::accum_t>>(exp_res, op_add);
@@ -322,34 +344,49 @@ SoftmaxArrayLoop:
             CONFIG_T::invert_table[softmax_idx_from_real_val<typename CONFIG_T::inv_inp_t, CONFIG_T::inv_table_size>(
                 exp_sum)];
 
-        typename ExtractPipeType<res_pipe>::value_type out_pack;
-
     SoftmaxInvPackLoop:
         #pragma unroll
-        for (unsigned j = 0; j < std::tuple_size<typename ExtractPipeType<res_pipe>::value_type>{}; j++) {
+        for (unsigned j = 0; j < std::tuple_size<res_arr_T>{}; j++) {
             out_pack[j] = exp_res[j] * inv_exp_sum;
         }
-
         res_pipe::write(out_pack);
+
+        if constexpr (CONFIG_T::ctx_len != 0) {
+            bool head_modulo = head_track[CONFIG_T::n_head - 1];
+            if (head_modulo) {
+                #pragma unroll
+                for (unsigned i = 0; i < input_arr_size; i++)
+                    mask[i] = mask[i] | next_unmask[i];
+                #pragma unroll
+                for (unsigned i = input_arr_size - 1; i > 0; i--)
+                    next_unmask[i] = next_unmask[i - 1];
+                next_unmask[0] = false; // This is a redundant 0 check
+            }
+
+            #pragma unroll
+            for (unsigned i = CONFIG_T::n_head - 1; i > 0; i--)
+                head_track[i] = head_track[i - 1];
+            head_track[0] = head_modulo;
+        }
     }
 }
 
 template <class data_pipe, class res_pipe, typename CONFIG_T> void softmax_latency_stream() {
 
-    constexpr unsigned multiplier_limit =
-        DIV_ROUNDUP(std::tuple_size<typename ExtractPipeType<data_pipe>::value_type>{}, CONFIG_T::reuse_factor);
-    constexpr unsigned pipeline = std::tuple_size<typename ExtractPipeType<data_pipe>::value_type>{} / multiplier_limit;
+    using input_arr_t = typename ExtractPipeType<data_pipe>::value_type;
+    using res_arr_T = typename ExtractPipeType<res_pipe>::value_type;
+    constexpr unsigned input_arr_size = std::tuple_size<input_arr_t>{};
+    constexpr unsigned multiplier_limit = DIV_ROUNDUP(input_arr_size, CONFIG_T::reuse_factor);
+    constexpr unsigned pipeline = input_arr_size / multiplier_limit;
 
     // Calculate all the e^x's
     [[intel::fpga_register]]
     typename CONFIG_T::accum_t exp_res[std::tuple_size<typename ExtractPipeType<data_pipe>::value_type>{}];
 
 SoftmaxExpLoop:
-    [[intel::initiation_interval(pipeline)]] for (unsigned i = 0;
-                                                  i < CONFIG_T::n_in /
-                                                          std::tuple_size<typename ExtractPipeType<data_pipe>::value_type>{};
-                                                  i++) {
+    [[intel::initiation_interval(pipeline)]] for (unsigned i = 0; i < CONFIG_T::n_in / input_arr_size; i++) {
         auto in_pack = data_pipe::read();
+        typename ExtractPipeType<res_pipe>::value_type out_pack;
 
     SoftmaxExpPackLoop:
         #pragma unroll
@@ -371,14 +408,12 @@ SoftmaxExpLoop:
             CONFIG_T::invert_table[softmax_idx_from_real_val<typename CONFIG_T::inv_inp_t, CONFIG_T::inv_table_size>(
                 exp_sum)];
 
-        typename ExtractPipeType<res_pipe>::value_type out_pack;
     SoftmaxInvPackLoop:
         #pragma unroll
-        for (unsigned j = 0; j < std::tuple_size<typename ExtractPipeType<res_pipe>::value_type>{}; j++) {
+        for (unsigned j = 0; j < std::tuple_size<res_arr_T>{}; j++) {
             // #pragma HLS ALLOCATION instances=mul limit=multiplier_limit operation
             out_pack[j] = exp_res[j] * inv_exp_sum;
         }
-
         res_pipe::write(out_pack);
     }
 }
@@ -481,6 +516,53 @@ template <class data_pipe, class res_pipe, typename CONFIG_T> void softmax_strea
     } else { // Default to stable
         softmax_stable_stream<data_pipe, res_pipe, CONFIG_T>();
     }
+}
+
+// *************************************************
+//       Multidimensional Softmax
+// *************************************************
+template <class data_pipe, class res_pipe, typename CONFIG_T> inline void softmax_multidim_stream() {
+
+    using data_pipe_T = typename ExtractPipeType<data_pipe>::value_type;
+    using data_T = typename data_pipe_T::value_type;
+    using res_pipe_T = typename ExtractPipeType<res_pipe>::value_type;
+    using res_T = typename res_pipe_T::value_type;
+    using in_slice_arr_T = nnet::array<data_T, CONFIG_T::n_slice>;
+    using out_slice_arr_T = nnet::array<res_T, CONFIG_T::n_slice>;
+
+    using slice_config = softmax_multidim_slice_config<CONFIG_T>;
+
+    [[intel::fpga_register]] data_pipe_T buffer_in;
+    [[intel::fpga_register]] res_pipe_T buffer_out;
+    [[intel::fpga_register]] in_slice_arr_T smax_slice_in;
+    [[intel::fpga_register]] out_slice_arr_T smax_slice_out;
+
+    buffer_in = data_pipe::read();
+
+    #pragma unroll
+    for (unsigned i = 0; i < CONFIG_T::n_outer; i++) {
+        unsigned outer_offset = i * CONFIG_T::n_slice * CONFIG_T::n_inner;
+        #pragma unroll
+        for (unsigned k = 0; k < CONFIG_T::n_inner; k++) {
+
+            // TODO: Access might be inefficient consider data rearrangement
+            #pragma unroll
+            for (unsigned j = 0; j < CONFIG_T::n_slice; j++) {
+                unsigned idx = outer_offset + j * CONFIG_T::n_inner + k;
+                smax_slice_in[j] = buffer_in[idx];
+            }
+
+            nnet::softmax<in_slice_arr_T, out_slice_arr_T, slice_config>(smax_slice_in, smax_slice_out);
+
+            #pragma unroll
+            for (unsigned j = 0; j < CONFIG_T::n_slice; j++) {
+                unsigned idx = outer_offset + j * CONFIG_T::n_inner + k;
+                buffer_out[idx] = smax_slice_out[j];
+            }
+        }
+    }
+
+    res_pipe::write(buffer_out);
 }
 
 // *************************************************

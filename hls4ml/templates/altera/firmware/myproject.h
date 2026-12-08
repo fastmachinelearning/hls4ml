@@ -3,6 +3,8 @@
 
 #include "defines.h"
 
+// hls-fpga-machine-learning insert weights
+
 // This file defines the interface to the kernel
 
 // currently this is fixed
@@ -17,6 +19,8 @@ namespace mynamespace {
 
 // hls-fpga-machine-learning insert inputs
 // hls-fpga-machine-learning insert outputs
+
+// hls-fpga-machine-learning namespace end
 
 class MyProjectID;
 

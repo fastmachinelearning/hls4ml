@@ -166,14 +166,6 @@ class AlteraWriter(Writer):
                             newline += indent + f'auto {inp.name} = {inp.pipe_name}::read();\n'
                     # for streaming we don't need to read it in
 
-                # Insert weights
-                elif '// hls-fpga-machine-learning insert weights' in line:
-                    newline = line
-                    for layer in model.get_layers():
-                        for w in layer.get_weights():
-                            if w not in model_brams:
-                                newline += f'#include "weights/{w.name}.h"\n'
-
                 # Insert task sequences
                 elif '// hls-fpga-machine-learning declare task sequences' in line:
                     newline = line
@@ -240,7 +232,7 @@ class AlteraWriter(Writer):
         ):
             model_inputs = model.get_input_variables()
             model_outputs = model.get_output_variables()
-            # model_brams = [var for var in model.get_weight_variables() if var.storage.lower() == 'bram']
+            model_brams = [var for var in model.get_weight_variables() if var.storage.lower() == 'bram']
 
             # io_parallel and io_stream instantiate the top-level function differently (io_stream not yet supported)
             # io_type = model.config.get_config_value('IOType')
@@ -259,6 +251,14 @@ class AlteraWriter(Writer):
 
                 elif 'MyProject' in line:
                     newline = line.replace('MyProject', convert_to_pascal_case(project_name))
+
+                # Insert weights
+                elif '// hls-fpga-machine-learning insert weights' in line:
+                    newline = line
+                    for layer in model.get_layers():
+                        for w in layer.get_weights():
+                            if w not in model_brams:
+                                newline += f'#include "weights/{w.name}.h"\n'
 
                 # Declarations for the inputs. May need modification when io_stream is supported
                 elif '// hls-fpga-machine-learning insert inputs' in line:
@@ -732,10 +732,11 @@ class AlteraWriter(Writer):
                 continue
 
             implementation = layer.get_attr('implementation')
+            max_table_size = layer.get_attr('table_size')
 
             for table_kind in ('exp', 'inv'):
                 table_name = f'{layer.name}_{table_kind}_table'
-                table_size = int(layer.get_attr(f'{table_kind}_table_size'))
+                table_size = min(max_table_size, int(layer.get_attr(f'{table_kind}_table_size')))
 
                 with open(f'{path}/{table_name}.h', 'w') as h_file:
                     h_file.write(f'#ifndef {table_name.upper()}_H_\n')
