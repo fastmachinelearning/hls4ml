@@ -960,31 +960,32 @@ class ModelGraph(Serializable):
 
         alloc_func(ctypes.sizeof(ctype))
 
-        for i in range(n_samples):
-            predictions = [np.zeros(yj.size(), dtype=ctype) for yj in self.get_output_variables()]
-            if n_inputs == 1:
-                inp = [np.asarray(x[i])]
-            else:
-                inp = [np.asarray(xj[i]) for xj in x]
-            argtuple = inp
-            argtuple += predictions
-            argtuple = tuple(argtuple)
-            top_function(*argtuple)
-            output.append(predictions)
-            collect_func(trace_data)
-            for trace in trace_data:
-                layer_name = str(trace.name, 'utf-8')
-                layer_data = ctypes.cast(trace.data, ctypes.POINTER(ctype))
-                np_array = np.ctypeslib.as_array(layer_data, shape=layer_sizes[layer_name])
-                trace_output[layer_name].append(np.copy(np_array))
+        try:
+            for i in range(n_samples):
+                predictions = [np.zeros(yj.size(), dtype=ctype) for yj in self.get_output_variables()]
+                if n_inputs == 1:
+                    inp = [np.asarray(x[i])]
+                else:
+                    inp = [np.asarray(xj[i]) for xj in x]
+                argtuple = inp
+                argtuple += predictions
+                argtuple = tuple(argtuple)
+                top_function(*argtuple)
+                output.append(predictions)
+                collect_func(trace_data)
+                for trace in trace_data:
+                    layer_name = str(trace.name, 'utf-8')
+                    layer_data = ctypes.cast(trace.data, ctypes.POINTER(ctype))
+                    np_array = np.ctypeslib.as_array(layer_data, shape=layer_sizes[layer_name])
+                    trace_output[layer_name].append(np.copy(np_array))
+        finally:
+            free_func()
 
         for key in trace_output.keys():
             trace_output[key] = np.asarray(trace_output[key])
 
         # Convert to list of numpy arrays (one for each output)
         output = [np.asarray([output[i_sample][i_output] for i_sample in range(n_samples)]) for i_output in range(n_outputs)]
-
-        free_func()
 
         if n_samples == 1 and n_outputs == 1:
             return output[0][0], trace_output

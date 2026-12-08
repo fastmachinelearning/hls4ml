@@ -1,3 +1,4 @@
+import ctypes
 from pathlib import Path
 
 import numpy as np
@@ -148,3 +149,31 @@ def test_trace_missing_pipe_altera(test_case_id):
     layer.set_attr('task_sequence_cpp', layer.get_attr('task_sequence_cpp').replace(pipe_name, 'OtherPipe'))
     with pytest.raises(RuntimeError, match='Cannot trace layer Dense'):
         hls_model.write()
+
+
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
+def test_trace_cleanup(test_case_id, monkeypatch, backend):
+    """The trace storage is freed when trace() fails."""
+    inputs = Input(shape=(4,))
+    outputs = Dense(2, name='Dense')(inputs)
+    model = tf.keras.Model(inputs=inputs, outputs=outputs)
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend=backend)
+    config['LayerName']['Dense']['Trace'] = True
+
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend=backend
+    )
+
+    def failing_function(*args):
+        assert trace_enabled().value
+        raise RuntimeError('Failed in the top function')
+
+    def trace_enabled():
+        # nnet::trace_enabled
+        return ctypes.c_bool.in_dll(hls_model._top_function_lib, '_ZN4nnet13trace_enabledE')
+
+    monkeypatch.setattr(hls_model, '_get_top_function', lambda x: (failing_function, ctypes.c_float))
+    with pytest.raises(RuntimeError, match='Failed in the top function'):
+        hls_model.trace(np.random.rand(10, 4).astype(np.float32))
+    assert not trace_enabled().value
