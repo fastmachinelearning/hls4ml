@@ -1040,8 +1040,14 @@ class AlteraWriter(Writer):
         except Exception:
             pass
 
+        class ConfigDumper(yaml.Dumper):
+            pass
+
+        # Tuples, such as the names of external parameters, would otherwise get a tag that yaml.safe_load rejects
+        ConfigDumper.add_representer(tuple, yaml.Dumper.represent_list)
+
         with open(model.config.get_output_dir() + '/' + config_filename, 'w') as file:
-            yaml.dump(model.config.config, file)
+            yaml.dump(model.config.config, file, Dumper=ConfigDumper)
 
     def write_tar(self, model):
         """Write the generated project as a .tar.gz archive

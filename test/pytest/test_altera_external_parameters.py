@@ -429,6 +429,24 @@ def test_external_with_qkeras_alpha(test_case_id, alpha, layer, external, io_typ
     np.testing.assert_array_equal(hls_external.predict(X), y_loaded)
 
 
+@pytest.mark.parametrize('external', [None, ['weight'], ('weight',)], ids=['none', 'list', 'tuple'])
+@pytest.mark.parametrize('granularity', ['name', 'type'])
+def test_link_existing_project(test_case_id, granularity, external):
+    """The configuration written to the project can be read back."""
+    output_dir = str(test_root_path / test_case_id)
+    model = make_dense(1)
+    config = hls4ml.utils.config_from_keras_model(model, granularity=granularity, backend='Altera')
+    layer_config = config['LayerName']['dense1'] if granularity == 'name' else config['LayerType']['Dense']
+    if external:
+        layer_config['ExternalParameters'] = external
+    hls_model = hls4ml.converters.convert_from_keras_model(model, hls_config=config, output_dir=output_dir, backend='Altera')
+    hls_model.write()
+    linked_model = hls4ml.converters.link_existing_project(output_dir)
+    if external:
+        section = linked_model.config.config['HLSConfig']['LayerName' if granularity == 'name' else 'LayerType']
+        assert section['dense1' if granularity == 'name' else 'Dense']['ExternalParameters'] == ['weight']
+
+
 def test_external_unsupported_layer(test_case_id):
     model = tf.keras.models.Sequential()
     model.add(Input((5, 3)))
