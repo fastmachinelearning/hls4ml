@@ -81,6 +81,10 @@ def parse_unsqueeze_layer(operation, layer_name, input_names, input_shapes, node
         squeeze_dim = node.kwargs['dim']
     if squeeze_dim < 0:
         squeeze_dim += len(output_shape) + 1
+    if squeeze_dim == 0 and output_shape[0] is None:
+        # The batch dimension stays first, so a new leading axis (e.g. an RNN initial state, (batch, units) ->
+        # (1, batch, units)) goes right after it
+        squeeze_dim = 1
     output_shape.insert(squeeze_dim, 1)
 
     layer['target_shape'] = output_shape.copy()
