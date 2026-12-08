@@ -594,7 +594,9 @@ class AlteraWriter(Writer):
                         newline += indent + f'nnet::convert_data<{dtype}, {i.pipe_name}, {i.size_cpp()}>(q, {i.name});\n'
 
                     # In io_parallel the kernel writes the trace pipes in layer order before the outputs, so read them in
-                    # that order. In io_stream the trace pipes hold a whole tensor, so the kernel never waits for them.
+                    # that order. In io_stream both the trace pipes and the output pipes must hold a whole tensor (see
+                    # _get_trace_pipe_size and _get_interface_pipe_size). Otherwise the kernel could block on a full pipe
+                    # while the host waits for a different one.
                     traced = self._get_traced_variables(model)
                     if traced:
                         newline += '#ifdef HLS4ML_TRACE\n'
