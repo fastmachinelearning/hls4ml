@@ -138,6 +138,13 @@ class InferPrecisionTypes(ConfigurableOptimizerPass):
             return precision.value_precision(np.zeros(1) if data is None else data)
         return precision
 
+    def _weight_value_precision(self, node, name):
+        precision = node.types[f'{name}_t'].precision
+        if isinstance(precision, ExponentPrecisionType) and name in (node.get_attr('external_parameters') or ()):
+            # Other values can be loaded later
+            return precision.range_precision()
+        return self._value_precision(precision, node.weights[name].data)
+
     def _infer_default_type(self, node, type_name):
         model_config = node.model.config
         default_precision = model_config.backend.convert_precision_string(model_config.model_precision['default'])
@@ -210,7 +217,7 @@ class InferPrecisionTypes(ConfigurableOptimizerPass):
             inferred_types.append('bias_t')
 
         input_precision = self._value_precision(input_precision)
-        weight_precision = self._value_precision(node.types['weight_t'].precision, node.weights['weight'].data)
+        weight_precision = self._weight_value_precision(node, 'weight')
         if self._all_supported_types((input_precision, weight_precision, node.types['bias_t'].precision)):
             input_width = input_precision.width
             input_integers = input_precision.integer
@@ -382,7 +389,7 @@ class InferPrecisionTypes(ConfigurableOptimizerPass):
 
         if 'result_t' in types_to_infer:
             input_precision = self._value_precision(node.get_input_variable().type.precision)
-            scale_precision = self._value_precision(node.types['scale_t'].precision, node.weights['scale'].data)
+            scale_precision = self._weight_value_precision(node, 'scale')
             bias_precision = node.types['bias_t'].precision
 
             if self._all_supported_types((input_precision, scale_precision, bias_precision)):

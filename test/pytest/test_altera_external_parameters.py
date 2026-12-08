@@ -417,8 +417,7 @@ def test_external_with_qkeras_alpha(test_case_id, alpha, layer, external, io_typ
     hls_external = convert_qkeras(model_a, 'external', ['weight', 'bias'] if external == 'all' else ['weight'])
     alpha_layer = hls_external.graph['layer_alpha']
     assert alpha_layer.get_attr('external_parameters') == (['scale', 'bias'] if external == 'all' else ['scale'])
-    for name in ['scale', 'bias']:
-        assert hls_b.graph['layer_alpha'].get_weights(name).type.precision == alpha_layer.get_weights(name).type.precision
+    assert hls_b.graph['layer_alpha'].get_weights('bias').type.precision == alpha_layer.get_weights('bias').type.precision
 
     X = np.random.default_rng(0).uniform(-2, 2, (20, *model_a.input_shape[1:]))
     y_a = hls_a.predict(X)
@@ -440,6 +439,69 @@ def test_external_unsupported_layer(test_case_id):
         hls4ml.converters.convert_from_keras_model(
             model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend='Altera'
         )
+
+
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+@pytest.mark.parametrize('external', ['all', 'weight'])
+@pytest.mark.parametrize('layer', ['QDense', 'QConv2D'])
+def test_external_po2(test_case_id, layer, external, io_type):
+    """The types of external power-of-two parameters, and those inferred from them, must hold every value of the
+    quantizer, not only the values at conversion."""
+    qkeras = pytest.importorskip('qkeras')
+    output_dir = test_root_path / test_case_id
+
+    def convert_po2(name, scale, roles=None):
+        kwargs = {'kernel_quantizer': qkeras.quantized_po2(5), 'bias_quantizer': qkeras.quantized_po2(5), 'name': 'layer'}
+        if layer == 'QDense':
+            input_shape, q_layer = (8,), qkeras.QDense(4, **kwargs)
+        else:
+            input_shape, q_layer = (5, 5, 3), qkeras.QConv2D(4, (3, 3), **kwargs)
+        model = tf.keras.models.Sequential([Input(input_shape), q_layer])
+        rng = np.random.default_rng(1)
+        # Powers of two: scale or scale / 2, of either sign
+        scales = [scale, scale if external == 'all' else 0.5]
+        shapes = [w.shape for w in q_layer.get_weights()]
+        q_layer.set_weights([s / rng.choice([1, 2], n) * rng.choice([-1, 1], n) for s, n in zip(scales, shapes)])
+        config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Altera')
+        if roles:
+            config['LayerName']['layer']['ExternalParameters'] = roles
+        hls_model = hls4ml.converters.convert_from_keras_model(
+            model, hls_config=config, output_dir=str(output_dir / name), backend='Altera', io_type=io_type
+        )
+        hls_model.compile()
+        return model, hls_model
+
+    keras_a, hls_external = convert_po2('external', 0.5, ['weight', 'bias'] if external == 'all' else ['weight'])
+    keras_b, hls_b = convert_po2('constant_b', 128)
+
+    # Multiples of 1/16, exact in the input type
+    X = np.random.default_rng(0).integers(-496, 497, (20, *keras_a.input_shape[1:])) / 16
+    y_a = keras_a.predict(X)
+    y_b = keras_b.predict(X)
+    np.testing.assert_array_equal(hls_external.predict(X).reshape(y_a.shape), y_a)
+
+    hls4ml.backends.get_backend('Altera').load_parameters(hls_external, hls_b)
+    np.testing.assert_array_equal(hls_external.predict(X).reshape(y_b.shape), y_b)
+
+
+def test_load_po2_out_of_range(test_case_id):
+    """Loading a power of two whose exponent does not fit in the type of the external parameter is an error."""
+    qkeras = pytest.importorskip('qkeras')
+    hls_models = []
+    for bits, value in [(3, 1), (5, 128)]:
+        layer = qkeras.QDense(4, kernel_quantizer=qkeras.quantized_po2(bits), use_bias=False, name='dense')
+        model = tf.keras.models.Sequential([Input((8,)), layer])
+        layer.set_weights([np.full((8, 4), value)])
+        config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Altera')
+        config['LayerName']['dense']['ExternalParameters'] = ['weight']
+        hls_models.append(
+            hls4ml.converters.convert_from_keras_model(
+                model, hls_config=config, output_dir=str(test_root_path / f'{test_case_id}_{bits}'), backend='Altera'
+            )
+        )
+        hls_models[-1].write()
+    with pytest.raises(Exception, match='do not fit'):
+        hls4ml.backends.get_backend('Altera').load_parameters(*hls_models)
 
 
 def test_external_with_bit_exact(test_case_id):

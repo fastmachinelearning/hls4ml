@@ -28,6 +28,7 @@ from hls4ml.model.layers import (
     Softmax,
 )
 from hls4ml.model.optimizer import get_backend_passes, layer_optimizer
+from hls4ml.model.optimizer.passes.qkeras import exponent_width
 from hls4ml.model.types import ExponentWeightVariable, FixedPrecisionType, IntegerPrecisionType, NamedType
 from hls4ml.report import parse_altera_report
 from hls4ml.utils import attribute_descriptions as descriptions
@@ -252,6 +253,8 @@ class AlteraBackend(FPGABackend):
             source_w = source_weights[w.name]
             if isinstance(source_w, ExponentWeightVariable):
                 # Powers of two, which the headers write as sign and exponent
+                if (exponent_width(source_w.data) or 0) > w.type.precision.width:
+                    raise Exception(f'The exponents of {w.name} in the source model do not fit in {w.type.precision}')
                 values.append(source_w.data.flatten())
             else:
                 # The values as formatted for the weight headers, so that loading gives the parameters of a conversion

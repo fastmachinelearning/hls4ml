@@ -335,7 +335,10 @@ class Layer(Serializable):
             type_name = name + '{index}_t'
             data = quantizer(data)
             if isinstance(quantizer.hls_type, ExponentPrecisionType) and name == 'bias':
-                precision = quantizer.hls_type.value_precision(data)
+                if name in (self.get_attr('external_parameters') or ()):
+                    precision = quantizer.hls_type.range_precision()
+                else:
+                    precision = quantizer.hls_type.value_precision(data)
             elif isinstance(quantizer.hls_type, ExponentPrecisionType):
                 exponent_type = True
 
