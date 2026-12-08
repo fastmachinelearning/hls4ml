@@ -87,8 +87,8 @@ class AlteraBackend(FPGABackend):
         altera_types = [
             'altera:transform_types',
             'altera:register_bram_weights',
-            'altera:register_external_parameters',
             'altera:apply_resource_strategy',
+            'altera:register_external_parameters',  # after the resource strategy, which can pad the parameters
             'altera:apply_winograd_kernel_transformation',
         ]
         altera_types_flow = register_flow('specific_types', altera_types, requires=[init_flow], backend=self.name)

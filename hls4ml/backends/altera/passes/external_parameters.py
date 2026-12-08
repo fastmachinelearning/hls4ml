@@ -11,6 +11,9 @@ external_parameter_roles = {
     BatchNormalization: ('scale', 'bias'),
 }
 
+# The initial values are arguments of the constructor of the memory, and the compiler crashes with more than this
+max_external_values = 65535
+
 
 def _get_roles(node):
     return next((roles for cls, roles in external_parameter_roles.items() if isinstance(node, cls)), ())
@@ -81,5 +84,10 @@ class RegisterExternalParameters(OptimizerPass):
                 raise Exception(f'{w.name} of {node.name} is already on the interface (BramFactor), it cannot be external')
             if not isinstance(w.type.precision, (FixedPrecisionType, IntegerPrecisionType, ExponentPrecisionType)):
                 raise Exception(f'External parameters must have a fixed-point, integer or power-of-two type ({w.name})')
+            if w.data_length > max_external_values:
+                raise Exception(
+                    f'External parameters can have at most {max_external_values} values, but {w.name} of {node.name} has '
+                    f'{w.data_length} (including any padding for the reuse factor)'
+                )
             w.storage = 'external'
         return False

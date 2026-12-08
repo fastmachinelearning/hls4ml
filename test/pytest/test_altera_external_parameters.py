@@ -1,3 +1,4 @@
+from contextlib import nullcontext
 from pathlib import Path
 
 import numpy as np
@@ -559,6 +560,18 @@ def test_external_with_bit_exact(test_case_id):
     with pytest.raises(Exception, match='cannot be used with BitExact'):
         hls4ml.converters.convert_from_keras_model(
             model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend='Altera', bit_exact=True
+        )
+
+
+@pytest.mark.parametrize('n_in, fits', [(512, True), (513, False)])
+def test_external_too_many_values(test_case_id, n_in, fits):
+    """The compiler limits the number of values. With a reuse factor of 513, padding doubles the number of weights."""
+    model = tf.keras.models.Sequential([Input((n_in,)), Dense(64, name='dense')])
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Altera')
+    config['LayerName']['dense'].update(ExternalParameters=['weight'], ReuseFactor=n_in)
+    with nullcontext() if fits else pytest.raises(Exception, match='at most 65535 values, but w2 of dense has 65536'):
+        hls4ml.converters.convert_from_keras_model(
+            model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend='Altera'
         )
 
 

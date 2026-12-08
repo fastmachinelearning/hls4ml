@@ -89,4 +89,5 @@ external_parameters = (
     'supplied at run time. How they are stored and loaded depends on the backend. Currently only supported by the '
     'Altera backend, where they are kept in on-chip memory with the number of banks set by the backend option '
     'parameter_banks.'
+    ' Each can have at most 65535 values, including any padding for the reuse factor.'
 )
