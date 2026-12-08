@@ -5,7 +5,7 @@ from hls4ml.model.types import StandardFloatPrecisionType
 
 class ValidateConvImplementation(OptimizerPass):
     def match(self, node):
-        return 'Conv' in node.class_name
+        return node.get_attr('conv_implementation') is not None
 
     def transform(self, model, node):
         if node.get_attr('conv_implementation') == 'Encoded':
