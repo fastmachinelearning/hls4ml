@@ -1,5 +1,6 @@
 import math
 from collections.abc import Iterable
+from copy import copy
 
 import numpy as np
 
@@ -7,12 +8,14 @@ from hls4ml.model.layers import LSTM, Bidirectional
 from hls4ml.model.optimizer import ConfigurableOptimizerPass
 from hls4ml.model.optimizer.passes.bit_exact import minimal_kif
 from hls4ml.model.types import (
+    ExponentPrecisionType,
     FixedPrecisionType,
     IntegerPrecisionType,
     PrecisionType,
     RoundingMode,
     SaturationMode,
     UnspecifiedPrecisionType,
+    XnorPrecisionType,
 )
 
 # TODO:  The code assumes everything is Fixed or Integer precision. Need to add checks
@@ -97,6 +100,9 @@ class InferPrecisionTypes(ConfigurableOptimizerPass):
 
         if node_class in ['PReLU']:
             return self._infer_prelu_act_precision(node, types_to_infer)
+
+        if node_class in ['Softmax']:
+            return self._infer_softmax_precision(node, types_to_infer)
         # What about quantized activation layer? Setting it to 'auto' manually will break it here. We should prevent
         # this in config_from_* functions
 
@@ -119,6 +125,18 @@ class InferPrecisionTypes(ConfigurableOptimizerPass):
             if not isinstance(tp, (IntegerPrecisionType, FixedPrecisionType)):
                 return False
         return True
+
+    def _value_precision(self, precision, data=None):
+        """The fixed-point type of the values a binary or power-of-two type stands for, for the width rules below.
+
+        A binary value is -1 or +1. A power-of-two value is +-2^e, with e taken from the data where it is known.
+        """
+
+        if isinstance(precision, XnorPrecisionType):
+            return IntegerPrecisionType(width=2, signed=True)
+        if isinstance(precision, ExponentPrecisionType):
+            return precision.value_precision(np.zeros(1) if data is None else data)
+        return precision
 
     def _infer_default_type(self, node, type_name):
         model_config = node.model.config
@@ -191,14 +209,16 @@ class InferPrecisionTypes(ConfigurableOptimizerPass):
             node.weights['bias'].update_precision(node.types['bias_t'].precision)
             inferred_types.append('bias_t')
 
-        if self._all_supported_types((input_precision, node.types['weight_t'].precision, node.types['bias_t'].precision)):
+        input_precision = self._value_precision(input_precision)
+        weight_precision = self._value_precision(node.types['weight_t'].precision, node.weights['weight'].data)
+        if self._all_supported_types((input_precision, weight_precision, node.types['bias_t'].precision)):
             input_width = input_precision.width
             input_integers = input_precision.integer
             input_signed = input_precision.signed
 
-            weight_width = node.types['weight_t'].precision.width
-            weight_integers = node.types['weight_t'].precision.integer
-            weight_signed = node.types['weight_t'].precision.signed
+            weight_width = weight_precision.width
+            weight_integers = weight_precision.integer
+            weight_signed = weight_precision.signed
 
             bias_width = node.types['bias_t'].precision.width
             bias_integers = node.types['bias_t'].precision.integer
@@ -361,8 +381,8 @@ class InferPrecisionTypes(ConfigurableOptimizerPass):
             inferred_types.append('bias_t')
 
         if 'result_t' in types_to_infer:
-            input_precision = node.get_input_variable().type.precision
-            scale_precision = node.types['scale_t'].precision
+            input_precision = self._value_precision(node.get_input_variable().type.precision)
+            scale_precision = self._value_precision(node.types['scale_t'].precision, node.weights['scale'].data)
             bias_precision = node.types['bias_t'].precision
 
             if self._all_supported_types((input_precision, scale_precision, bias_precision)):
@@ -646,6 +666,85 @@ class InferPrecisionTypes(ConfigurableOptimizerPass):
             node.weights['param'].update_precision(node.types['param_t'].precision)
 
             inferred_types.append('param_t')
+
+        return inferred_types
+
+    def _infer_softmax_precision(self, node, types_to_infer):
+        inferred_types = []
+
+        if 'exp_table_t' in types_to_infer:
+            if node.get_attr('implementation') == 'stable':
+                # this is <= 1
+                prec = FixedPrecisionType(
+                    16, 1, signed=False, rounding_mode=RoundingMode.RND_CONV, saturation_mode=SaturationMode.SAT
+                )
+            else:
+                prec = FixedPrecisionType(
+                    18, 8, signed=False, rounding_mode=RoundingMode.RND_CONV, saturation_mode=SaturationMode.SAT
+                )
+            node.types['exp_table_t'].precision = prec
+            inferred_types.append('exp_table_t')
+
+        if 'inv_table_t' in types_to_infer:
+            # this is <= 1
+            prec = FixedPrecisionType(
+                16, 1, signed=False, rounding_mode=RoundingMode.RND_CONV, saturation_mode=SaturationMode.SAT
+            )
+            node.types['inv_table_t'].precision = prec
+            inferred_types.append('inv_table_t')
+
+        if 'accum_t' in types_to_infer:
+            exp_w = node.types['exp_table_t'].precision.width
+            exp_i = node.types['exp_table_t'].precision.integer
+            exp_s = node.types['exp_table_t'].precision.signed
+            n_slice = node.get_attr('n_in') // node.get_attr('n_inner') // node.get_attr('n_outer')
+            ceillog = math.ceil(np.log2(n_slice))
+            node.types['accum_t'].precision = FixedPrecisionType(exp_w + ceillog, exp_i + ceillog, signed=exp_s)
+            inferred_types.append('accum_t')
+
+        if 'inv_inp_t' in types_to_infer:
+            accum = node.types['accum_t'].precision
+            if node.get_attr('implementation') == 'stable':
+                # The normalized exponentials are at most 1, so their sum is at most n_slice
+                n_slice = node.get_attr('n_in') // node.get_attr('n_inner') // node.get_attr('n_outer')
+                inv_int = min(accum.integer, 1 + math.ceil(np.log2(n_slice)))
+                node.types['inv_inp_t'].precision = FixedPrecisionType(
+                    inv_int + accum.width - accum.integer, inv_int, signed=False
+                )
+            else:
+                # The inverse table is indexed by the top bits of inv_inp_t, so integer bits beyond what the table
+                # covers at a step of 0.25 cost resolution; saturate the rare larger sums instead.
+                inv_table_size = node.get_attr('inv_table_size', node.get_attr('table_size'))
+                inv_int = min(accum.integer, math.ceil(math.log2(inv_table_size)) - 2)
+                node.types['inv_inp_t'].precision = FixedPrecisionType(
+                    inv_int + accum.width - accum.integer,
+                    inv_int,
+                    signed=False,
+                    saturation_mode=SaturationMode.SAT if inv_int < accum.integer else None,
+                )
+            inferred_types.append('inv_inp_t')
+
+        if 'inp_norm_t' in types_to_infer:
+            in_type = node.get_input_variable().type.precision
+            in_frac = in_type.width - in_type.integer
+            # x_max - x_i is non-negative and below 2**integer, but beyond about (f + 1) * ln(2) the exp table
+            # entries round to zero anyway, so only keep the integer bits that matter and saturate above them.
+            # This keeps the resolution of the table lookup, which uses the most significant bits.
+            exp_frac = node.types['exp_table_t'].precision.width - node.types['exp_table_t'].precision.integer
+            exp_int = max(math.ceil(math.log2((exp_frac + 1) * math.log(2))), 0)
+            inp_norm_int = min(in_type.integer, exp_int)
+            # Altera cannot index a table with a 1-bit type
+            min_width = 2 if node.model.config.backend.name == 'Altera' else 1
+            inp_norm_width = max(inp_norm_int + in_frac, min_width)
+            node.types['inp_norm_t'].precision = FixedPrecisionType(
+                inp_norm_width, inp_norm_int, signed=False, saturation_mode=SaturationMode.SAT
+            )
+            inferred_types.append('inp_norm_t')
+
+        if 'result_t' in types_to_infer:
+            # if not set, just choose the inv_table_t type
+            node.types['result_t'].precision = copy(node.types['inv_table_t'].precision)
+            inferred_types.append('result_t')
 
         return inferred_types
 

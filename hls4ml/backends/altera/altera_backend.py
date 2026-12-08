@@ -82,6 +82,11 @@ class AlteraBackend(FPGABackend):
             'altera:quantize_dense_output',
             'fuse_consecutive_batch_normalization',
             'altera:xnor_pooling',
+            'insert_zero_padding_before_binary_conv',
+            'binary_zero_padding',
+            'update_quantized_tanh_thresholds',
+            'validate_binary_input',
+            'narrow_po2_exponents',
         ]
         quantization_flow = register_flow('quantization', quantization_passes, requires=[init_flow], backend=self.name)
 
@@ -94,6 +99,7 @@ class AlteraBackend(FPGABackend):
             'infer_precision_types',
             'altera:process_fixed_point_quantizer_layer',
             'altera:validate_ac_types',
+            'altera:validate_hgq_softmax_types',
         ]
         optimization_flow = register_flow('optimize', optimization_passes, requires=[init_flow], backend=self.name)
 
@@ -272,6 +278,7 @@ class AlteraBackend(FPGABackend):
             assert len(layer.get_input_variable().shape) == 1, (
                 'Softmax with io_parallel strategy cannot be used on multidimensional tensors.'
             )
+        self.validate_softmax_axis(layer)
 
     @layer_optimizer(Embedding)
     def init_embed(self, layer):

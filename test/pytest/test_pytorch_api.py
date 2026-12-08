@@ -737,6 +737,45 @@ def test_squeeze(test_case_id, backend, io_type):
         assert list(hls_model.get_layers())[3].attributes['target_shape'] == [3]
 
 
+class UnsqueezeModel(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.linear = nn.Linear(5, 4, bias=False)
+        nn.init.ones_(self.linear.weight)  # This test is not about precision, so put 1's here
+
+    def forward(self, x):
+        x = self.linear(x)  # (1, 5) -> (1, 4)
+        x = torch.unsqueeze(x, dim=-1)  # (1, 4) -> (1, 4, 1)
+        x = torch.relu(x)  # (1, 4, 1)
+        return x
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+def test_unsqueeze(test_case_id, backend, io_type):
+    model = UnsqueezeModel()
+    model.eval()
+
+    X_input = np.random.rand(1, 5)
+
+    pytorch_prediction = model(torch.Tensor(X_input)).detach().numpy().flatten()
+
+    config = config_from_pytorch_model(model, (5,))
+    del config['Model']['ChannelsLastConversion']  # We don't want anything touched for this test
+    output_dir = str(test_root_path / test_case_id)
+
+    hls_model = convert_from_pytorch_model(model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type)
+
+    hls_model.compile()
+
+    hls_prediction = hls_model.predict(X_input).flatten()
+
+    np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=1e-2, atol=0.01)
+
+    reshape_layer = next(layer for layer in hls_model.get_layers() if 'unsqueeze' in layer.name)
+    assert reshape_layer.attributes['target_shape'] == [4, 1]
+
+
 @pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'XLS'])
 def test_flatten(test_case_id, backend):
     input = torch.randn(1, 1, 5, 5)
@@ -1178,7 +1217,7 @@ def test_functional_activation_arguments(test_case_id, activation):
 @pytest.mark.parametrize('activation', ['relu6_module', 'hardtanh_module', 'relu6_functional', 'hardtanh_functional'])
 def test_clipped_relu_parsed(test_case_id, activation):
     # ReLU6 and Hardtanh(0, x) are ingested as the ClippedReLU parametrized activation.
-    # No kernel computes it yet; the backends are responsible for rejecting it.
+    # The Vivado and Vitis backends compute it (see test_clipped_relu); the other backends have no kernel.
     if activation == 'relu6_module':
         model = torch.nn.Sequential(nn.Linear(4, 4), nn.ReLU6())
         max_value = 6.0
@@ -1198,6 +1237,29 @@ def test_clipped_relu_parsed(test_case_id, activation):
     act_layer = list(hls_model.get_layers())[-1]
     assert act_layer.attributes['activation'] == 'clippedrelu'
     assert act_layer.attributes['activ_param'] == max_value
+
+
+@pytest.mark.parametrize('activation', [nn.ReLU6(), nn.Hardtanh(0.0, 3.0)], ids=['relu6', 'hardtanh'])
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+def test_clipped_relu(test_case_id, activation, backend, io_type):
+    model = torch.nn.Sequential(nn.Linear(8, 16), activation)
+    model.eval()
+
+    X_input = np.random.uniform(-10, 10, (100, 8))
+    X_input = np.round(X_input * 2**10) * 2**-10  # make it an exact ap_fixed<16,6>
+    pytorch_prediction = model(torch.Tensor(X_input)).detach().numpy()
+    # the test only means something if both ends of the clip are reached
+    assert (pytorch_prediction == 0).any() and (pytorch_prediction == activation.max_val).any()
+
+    config = config_from_pytorch_model(model, (8,), granularity='name', backend=backend)
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = convert_from_pytorch_model(model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type)
+    hls_model.compile()
+
+    hls_prediction = hls_model.predict(X_input)
+
+    np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=0, atol=0.05)
 
 
 def test_hardtanh_below_zero_rejected(test_case_id):
@@ -1330,3 +1392,35 @@ def test_functional_threshold_replacement_value_rejected(test_case_id):
 
     with pytest.raises(NotImplementedError, match='replacement value'):
         _convert_parse_only(model, test_case_id, (4,))
+
+
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+@pytest.mark.parametrize('channels_last_conversion', ['full', 'off'])
+@pytest.mark.parametrize('dim', [1, -1])
+def test_softmax_multidim(test_case_id, dim, channels_last_conversion, io_type, backend):
+    """Multidimensional softmax normalizes along dim, also after conversion to channels_last."""
+    if backend == 'Altera' and io_type == 'io_parallel':
+        pytest.skip('Altera io_parallel does not support multidimensional softmax')
+    model = nn.Sequential(nn.Softmax(dim=dim)).eval()
+    X_input = np.random.default_rng(0).uniform(-4, 4, (200, 4, 6)).astype(np.float32)
+    pytorch_prediction = model(torch.Tensor(X_input)).detach().numpy()
+
+    config = config_from_pytorch_model(
+        model, (4, 6), backend=backend, default_precision='fixed<16,6>', channels_last_conversion=channels_last_conversion
+    )
+    output_dir = str(test_root_path / test_case_id)
+    # io_stream normalizes along the last axis of the (possibly channels_last) tensor
+    last_axis = dim == 1 if channels_last_conversion == 'full' else dim == -1
+    if io_type == 'io_stream' and not last_axis:
+        with pytest.raises(ValueError, match='last axis'):
+            convert_from_pytorch_model(model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type)
+        return
+
+    hls_model = convert_from_pytorch_model(model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type)
+    hls_model.compile()
+
+    if channels_last_conversion == 'full':
+        pytorch_prediction = pytorch_prediction.transpose(0, 2, 1)
+    hls_prediction = np.asarray(hls_model.predict(X_input)).reshape(pytorch_prediction.shape)
+    np.testing.assert_allclose(hls_prediction, pytorch_prediction, atol=0.05)
