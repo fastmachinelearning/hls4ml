@@ -749,6 +749,16 @@ class VivadoBackend(FPGABackend):
             closest_pf = chosen_pf
         layer.set_attr('n_partitions', out_height * out_width // closest_pf)
 
+    @layer_optimizer(Pooling1D)
+    def init_pooling1d(self, layer):
+        if layer.model.config.get_config_value('IOType') == 'io_stream' and (
+            layer.get_attr('pad_left') or layer.get_attr('pad_right')
+        ):
+            raise NotImplementedError(
+                f'Layer "{layer.name}" ({layer.class_name}) does not support nonzero padding with "io_stream". '
+                'Use "io_parallel".'
+            )
+
     @layer_optimizer(Embedding)
     def init_embed(self, layer):
         if layer.attributes['n_in'] is None:
