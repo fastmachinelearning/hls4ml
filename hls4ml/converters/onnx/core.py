@@ -76,6 +76,10 @@ def _softmax_slicing(node, shape, opset):
         raise RuntimeError(f'Softmax node {node.name}: axis {axis} is out of range for an input of rank {rank}')
     if ax == 0 and rank > 1:
         raise RuntimeError(f'Softmax node {node.name} normalizes over the batch dimension, which is not supported')
+    if legacy:
+        # Leading singleton dimensions do not change the normalization group.
+        while ax < rank - 1 and shape[ax] == 1:
+            ax += 1
 
     n_outer = int(np.prod(shape[1:ax]))
     n_inner = 1 if legacy else int(np.prod(shape[ax + 1 :]))

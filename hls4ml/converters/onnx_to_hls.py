@@ -1,7 +1,5 @@
 import inspect
 
-import numpy as np
-
 from hls4ml.model import ModelGraph
 from hls4ml.utils.dependency import requires
 
@@ -288,25 +286,6 @@ def parse_onnx_model(onnx_model):
     return layer_list, input_layers, output_layers
 
 
-def _check_softmax_io_stream(hls_model):
-    """The streaming Softmax only normalizes along the last dimension, so refuse the layers that need more."""
-    from hls4ml.model.layers import Softmax
-
-    if hls_model.config.get_config_value('IOType') != 'io_stream':
-        return
-
-    for node in hls_model.get_layers():
-        if not isinstance(node, Softmax):
-            continue
-        shape = node.get_input_variable().shape
-        n_slice = int(np.prod(shape)) // node.get_attr('n_inner', 1) // node.get_attr('n_outer', 1)
-        if node.get_attr('n_inner', 1) != 1 or n_slice != shape[-1]:
-            raise RuntimeError(
-                f'Softmax layer {node.name} normalizes over {n_slice} values of an input of shape {tuple(shape)}, '
-                'but io_stream can only normalize along the last dimension. Use io_parallel or change the axis.'
-            )
-
-
 @requires('onnx')
 def onnx_to_hls(config):
     """Convert onnx model to hls model from configuration.
@@ -335,6 +314,4 @@ def onnx_to_hls(config):
     #################
 
     print('Creating HLS model')
-    hls_model = ModelGraph.from_layer_list(config, layer_list, input_layers, output_layers)
-    _check_softmax_io_stream(hls_model)
-    return hls_model
+    return ModelGraph.from_layer_list(config, layer_list, input_layers, output_layers)
