@@ -89,6 +89,8 @@ class PoolingConfigTemplate(LayerConfigTemplate):
 
     def format(self, node):
         params = self._default_config_params(node)
+        if isinstance(node, (Pooling1D, Pooling2D)):
+            params['implementation'] = node.get_attr('conv_implementation').lower()
         return self.templates[node.class_name].format(**params)
 
 
