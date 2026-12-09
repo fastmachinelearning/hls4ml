@@ -175,14 +175,7 @@ class LiberoWriter(Writer):
 
                         for layer in model.get_layers():
                             for w in layer.get_weights():
-                                if w.weight_class == 'CompressedWeightVariable':
-                                    newline += (
-                                        indent
-                                        + '    nnet::load_compressed_weights_from_txt<{}, {}>({}, "{}.txt");\n'.format(
-                                            w.type.name, w.nonzeros, w.name, w.name
-                                        )
-                                    )
-                                elif w.weight_class == 'ExponentWeightVariable':
+                                if w.weight_class == 'ExponentWeightVariable':
                                     newline += (
                                         indent
                                         + '    nnet::load_exponent_weights_from_txt<{}, {}>({}, "{}.txt");\n'.format(
