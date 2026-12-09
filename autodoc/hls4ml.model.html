@@ -339,6 +339,12 @@ such as registering variables or modifying the key name to ensure it follows the
 <dd><p>Bases: <a class="reference internal" href="#hls4ml.model.attributes.Attribute" title="hls4ml.model.attributes.Attribute"><code class="xref py py-class docutils literal notranslate"><span class="pre">Attribute</span></code></a></p>
 <p>Represents an attribute whose value can be one of several predefined values.</p>
 <dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.model.attributes.ChoiceAttribute.match">
+<span class="sig-name descname"><span class="pre">match</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.attributes.ChoiceAttribute.match" title="Link to this definition"></a></dt>
+<dd><p>Return the choice that <code class="docutils literal notranslate"><span class="pre">value</span></code> names, comparing text without regard to case, or <code class="docutils literal notranslate"><span class="pre">None</span></code> if it names none.</p>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="hls4ml.model.attributes.ChoiceAttribute.validate_value">
 <span class="sig-name descname"><span class="pre">validate_value</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.attributes.ChoiceAttribute.validate_value" title="Link to this definition"></a></dt>
 <dd></dd></dl>
@@ -428,28 +434,13 @@ when defining the expected attributes of layer classes.</p>
 <dd></dd></dl>
 
 <dl class="py method">
-<dt class="sig sig-object py" id="hls4ml.model.graph.HLSConfig.get_compression">
-<span class="sig-name descname"><span class="pre">get_compression</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">layer</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.graph.HLSConfig.get_compression" title="Link to this definition"></a></dt>
-<dd></dd></dl>
-
-<dl class="py method">
 <dt class="sig sig-object py" id="hls4ml.model.graph.HLSConfig.get_config_value">
 <span class="sig-name descname"><span class="pre">get_config_value</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">key</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">default</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.graph.HLSConfig.get_config_value" title="Link to this definition"></a></dt>
 <dd></dd></dl>
 
 <dl class="py method">
-<dt class="sig sig-object py" id="hls4ml.model.graph.HLSConfig.get_conv_implementation">
-<span class="sig-name descname"><span class="pre">get_conv_implementation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">layer</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.graph.HLSConfig.get_conv_implementation" title="Link to this definition"></a></dt>
-<dd></dd></dl>
-
-<dl class="py method">
 <dt class="sig sig-object py" id="hls4ml.model.graph.HLSConfig.get_layer_config">
 <span class="sig-name descname"><span class="pre">get_layer_config</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">layer</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.graph.HLSConfig.get_layer_config" title="Link to this definition"></a></dt>
-<dd></dd></dl>
-
-<dl class="py method">
-<dt class="sig sig-object py" id="hls4ml.model.graph.HLSConfig.get_layer_config_value">
-<span class="sig-name descname"><span class="pre">get_layer_config_value</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">layer</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">key</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">default</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.graph.HLSConfig.get_layer_config_value" title="Link to this definition"></a></dt>
 <dd></dd></dl>
 
 <dl class="py method">
@@ -1299,12 +1290,12 @@ Note:  they don’t necessarily correspond 1:1 with the network layers.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="hls4ml.model.layers.Layer.add_weights">
-<span class="sig-name descname"><span class="pre">add_weights</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">quantizer</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">compression</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.layers.Layer.add_weights" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">add_weights</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">quantizer</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.layers.Layer.add_weights" title="Link to this definition"></a></dt>
 <dd></dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="hls4ml.model.layers.Layer.add_weights_variable">
-<span class="sig-name descname"><span class="pre">add_weights_variable</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">var_name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">type_name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">precision</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">data</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">quantizer</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">compression</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.layers.Layer.add_weights_variable" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">add_weights_variable</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">var_name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">type_name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">precision</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">data</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">quantizer</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.layers.Layer.add_weights_variable" title="Link to this definition"></a></dt>
 <dd></dd></dl>
 
 <dl class="py property">
@@ -1850,51 +1841,6 @@ behave like simple wrappers.</p>
 C++/HLS data types. The basic type(<code class="docutils literal notranslate"><span class="pre">PrecisionType</span></code>) is defined as having a specified width in bits (it’s ‘precision’).
 The Precision types are given names for convenience (<code class="docutils literal notranslate"><span class="pre">NamedType</span></code>). Named types are the building blocks of
 higher-dimensional tensors, which are defined as arrays or FIFO streams in the generated code.</p>
-<dl class="py class">
-<dt class="sig sig-object py" id="hls4ml.model.types.CompressedType">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hls4ml.model.types.</span></span><span class="sig-name descname"><span class="pre">CompressedType</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">precision</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">index_precision</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.types.CompressedType" title="Link to this definition"></a></dt>
-<dd><p>Bases: <a class="reference internal" href="#hls4ml.model.types.NamedType" title="hls4ml.model.types.NamedType"><code class="xref py py-class docutils literal notranslate"><span class="pre">NamedType</span></code></a></p>
-<p>Class representing a compressed type in COO format.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><ul class="simple">
-<li><p><strong>name</strong> (<em>str</em>) – Name given to the type (used in generated C++/HLS).</p></li>
-<li><p><strong>precision</strong> (<a class="reference internal" href="#hls4ml.model.types.PrecisionType" title="hls4ml.model.types.PrecisionType"><em>PrecisionType</em></a>) – Precision data type.</p></li>
-<li><p><strong>index_precision</strong> (<a class="reference internal" href="#hls4ml.model.types.PrecisionType" title="hls4ml.model.types.PrecisionType"><em>PrecisionType</em></a>) – Precision of the index of COO format.</p></li>
-</ul>
-</dd>
-</dl>
-<dl class="py method">
-<dt class="sig sig-object py" id="hls4ml.model.types.CompressedType.serialize_state">
-<span class="sig-name descname"><span class="pre">serialize_state</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.types.CompressedType.serialize_state" title="Link to this definition"></a></dt>
-<dd></dd></dl>
-
-</dd></dl>
-
-<dl class="py class">
-<dt class="sig sig-object py" id="hls4ml.model.types.CompressedWeightVariable">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hls4ml.model.types.</span></span><span class="sig-name descname"><span class="pre">CompressedWeightVariable</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">var_name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">type_name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">precision</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">data</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reuse_factor</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">quantizer</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.types.CompressedWeightVariable" title="Link to this definition"></a></dt>
-<dd><p>Bases: <a class="reference internal" href="#hls4ml.model.types.WeightVariable" title="hls4ml.model.types.WeightVariable"><code class="xref py py-class docutils literal notranslate"><span class="pre">WeightVariable</span></code></a></p>
-<p>Class representing a tensor containing the weights of a layer represented in the COO format.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><ul class="simple">
-<li><p><strong>var_name</strong> (<em>str</em><em>, </em><em>optional</em>) – Name of the variable in the generated C++/HLS.</p></li>
-<li><p><strong>type_name</strong> (<em>str</em><em>, </em><em>optional</em>) – Name of the data type used (in NamedType).</p></li>
-<li><p><strong>precision</strong> (<a class="reference internal" href="#hls4ml.model.types.PrecisionType" title="hls4ml.model.types.PrecisionType"><em>PrecisionType</em></a><em>, </em><em>optional</em>) – Precision data type.</p></li>
-<li><p><strong>data</strong> (<em>ndarray</em>) – The data array.</p></li>
-<li><p><strong>reuse_factor</strong> (<em>_type_</em>) – The reuse factor used to pad the data array.</p></li>
-<li><p><strong>quantizer</strong> (<em>_type_</em><em>, </em><em>optional</em>) – Quantizer to apply to the data array. Defaults to <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p></li>
-</ul>
-</dd>
-</dl>
-<dl class="py method">
-<dt class="sig sig-object py" id="hls4ml.model.types.CompressedWeightVariable.next">
-<span class="sig-name descname"><span class="pre">next</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.types.CompressedWeightVariable.next" title="Link to this definition"></a></dt>
-<dd></dd></dl>
-
-</dd></dl>
-
 <dl class="py class">
 <dt class="sig sig-object py" id="hls4ml.model.types.ExponentPrecisionType">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hls4ml.model.types.</span></span><span class="sig-name descname"><span class="pre">ExponentPrecisionType</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">width</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">16</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">signed</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.types.ExponentPrecisionType" title="Link to this definition"></a></dt>

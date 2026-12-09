@@ -815,6 +815,12 @@ Backend-specific attributes
 
   * Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, Coyote
 
+* conv_implementation: list [im2col,winograd,combination] (Default: im2col)
+
+  * "im2col" turns the convolution into a matrix multiplication. "winograd" uses the Winograd algorithm, which needs fewer multiplications but is available only for some filter sizes and is less exact. "combination" uses Winograd where it is available and im2col elsewhere.
+
+  * Available in: Altera
+
 Conv2D
 ======
 Base attributes
@@ -907,6 +913,12 @@ Backend-specific attributes
 
   * Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, Coyote
 
+* conv_implementation: list [im2col,winograd,combination] (Default: im2col)
+
+  * "im2col" turns the convolution into a matrix multiplication. "winograd" uses the Winograd algorithm, which needs fewer multiplications but is available only for some filter sizes and is less exact. "combination" uses Winograd where it is available and im2col elsewhere.
+
+  * Available in: Altera
+
 Conv2DBatchnorm
 ===============
 Base attributes
@@ -998,6 +1010,12 @@ Backend-specific attributes
   * "LineBuffer" implementation is preferred over "Encoded" for most use cases. This attribute only applies to io_stream.
 
   * Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, Coyote
+
+* conv_implementation: list [im2col,winograd,combination] (Default: im2col)
+
+  * "im2col" turns the convolution into a matrix multiplication. "winograd" uses the Winograd algorithm, which needs fewer multiplications but is available only for some filter sizes and is less exact. "combination" uses Winograd where it is available and im2col elsewhere.
+
+  * Available in: Altera
 
 SeparableConv1D
 ===============
@@ -1202,6 +1220,12 @@ Backend-specific attributes
   * "LineBuffer" implementation is preferred over "Encoded" for most use cases. This attribute only applies to io_stream.
 
   * Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, Coyote
+
+* conv_implementation: list [im2col,winograd,combination] (Default: im2col)
+
+  * "im2col" turns the convolution into a matrix multiplication. "winograd" uses the Winograd algorithm, which needs fewer multiplications but is available only for some filter sizes and is less exact. "combination" uses Winograd where it is available and im2col elsewhere.
+
+  * Available in: Altera
 
 SeparableConv2D
 ===============
@@ -1442,6 +1466,12 @@ Backend-specific attributes
   * "LineBuffer" implementation is preferred over "Encoded" for most use cases. This attribute only applies to io_stream.
 
   * Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, Coyote
+
+* conv_implementation: list [im2col,winograd,combination] (Default: im2col)
+
+  * "im2col" turns the convolution into a matrix multiplication. "winograd" uses the Winograd algorithm, which needs fewer multiplications but is available only for some filter sizes and is less exact. "combination" uses Winograd where it is available and im2col elsewhere.
+
+  * Available in: Altera
 
 Conv1DTranspose
 ===============
@@ -3823,6 +3853,12 @@ Backend-specific attributes
 
   * Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, Coyote
 
+* conv_implementation: list [im2col,winograd,combination] (Default: im2col)
+
+  * "im2col" turns the convolution into a matrix multiplication. "winograd" uses the Winograd algorithm, which needs fewer multiplications but is available only for some filter sizes and is less exact. "combination" uses Winograd where it is available and im2col elsewhere.
+
+  * Available in: Altera
+
 PointwiseConv2D
 ===============
 Base attributes
@@ -3914,3 +3950,9 @@ Backend-specific attributes
   * "LineBuffer" implementation is preferred over "Encoded" for most use cases. This attribute only applies to io_stream.
 
   * Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, Coyote
+
+* conv_implementation: list [im2col,winograd,combination] (Default: im2col)
+
+  * "im2col" turns the convolution into a matrix multiplication. "winograd" uses the Winograd algorithm, which needs fewer multiplications but is available only for some filter sizes and is less exact. "combination" uses Winograd where it is available and im2col elsewhere.
+
+  * Available in: Altera

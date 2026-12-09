@@ -265,7 +265,6 @@ formats between pytorch and keras (hls4ml follows keras conventions internally).
 <span class="w">    </span><span class="nt">Dense</span><span class="p">:</span>
 <span class="w">      </span><span class="nt">ReuseFactor</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2</span>
 <span class="w">      </span><span class="nt">Strategy</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Resource</span>
-<span class="w">      </span><span class="nt">Compression</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">True</span>
 </pre></div>
 </div>
 <p>There are a number of configuration options that you have.  Let’s go through them.  You have basic setup parameters:</p>
@@ -317,6 +316,7 @@ Then you have some optimization parameters for how your algorithm runs:</p></li>
 </pre></div>
 </div>
 <p>In this case, all variables in any <code class="docutils literal notranslate"><span class="pre">Dense</span></code> layers will be represented with <code class="docutils literal notranslate"><span class="pre">fixed&lt;14,5&gt;</span></code> while any other layer types will use <code class="docutils literal notranslate"><span class="pre">fixed&lt;16,6&gt;</span></code>.</p>
+<p>The names under <code class="docutils literal notranslate"><span class="pre">LayerType</span></code> are the names of the hls4ml layer classes, which can differ from the names in the original model. For example, <code class="docutils literal notranslate"><span class="pre">Pooling2D</span></code> covers both <code class="docutils literal notranslate"><span class="pre">MaxPooling2D</span></code> and <code class="docutils literal notranslate"><span class="pre">AveragePooling2D</span></code> layers, and <code class="docutils literal notranslate"><span class="pre">Input</span></code> covers the input layer. The configuration created with <code class="docutils literal notranslate"><span class="pre">granularity='type'</span></code> uses these names.</p>
 <p>A specific layer can be targeted like this:</p>
 <div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nt">HLSConfig</span><span class="p">:</span>
 <span class="w">   </span><span class="nt">Model</span><span class="p">:</span>
@@ -345,6 +345,11 @@ Then you have some optimization parameters for how your algorithm runs:</p></li>
 <span class="w">    </span><span class="nt">dense2</span><span class="p">:</span>
 <span class="w">       </span><span class="l l-Scalar l-Scalar-Plain">...</span>
 </pre></div>
+</div>
+<p>A setting can be given at more than one level. A value given for a layer name takes priority over a value given for its layer type, which takes priority over a value given for the whole <code class="docutils literal notranslate"><span class="pre">Model</span></code>. A <code class="docutils literal notranslate"><span class="pre">Model</span></code> value applies to every layer that has the setting, unless the layer gets a value for it at another level, so for example <code class="docutils literal notranslate"><span class="pre">ConvImplementation</span></code> under <code class="docutils literal notranslate"><span class="pre">Model</span></code> applies to all convolution and pooling layers that support it. This includes layers whose default for the setting is different: <code class="docutils literal notranslate"><span class="pre">TableSize</span></code> under <code class="docutils literal notranslate"><span class="pre">Model</span></code> also sets the table size of <code class="docutils literal notranslate"><span class="pre">LayerNormalization</span></code> on Vivado and Vitis, whose default is 4096 rather than the 1024 of the activations. Values that come from the model itself, such as the parallelization factor of an HGQ layer, take priority over <code class="docutils literal notranslate"><span class="pre">Model</span></code> values but not over values given for the layer type or name.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>The configurations created with <code class="docutils literal notranslate"><span class="pre">granularity='type'</span></code> and <code class="docutils literal notranslate"><span class="pre">granularity='name'</span></code> write the default value of each setting into every layer type or layer, for example <code class="docutils literal notranslate"><span class="pre">ConvImplementation:</span> <span class="pre">LineBuffer</span></code> when the configuration is made for a backend. These entries take priority over a value added later under <code class="docutils literal notranslate"><span class="pre">Model</span></code>, and with <code class="docutils literal notranslate"><span class="pre">granularity='name'</span></code> also over one added under <code class="docutils literal notranslate"><span class="pre">LayerType</span></code>, so such a value has no effect. Change the setting in the per-type or per-layer entries instead, or remove those entries.</p>
 </div>
 <p>For more information on the optimization parameters and what they mean, you can visit the <a class="reference internal" href="concepts.html"><span class="doc">Concepts</span></a> section.</p>
 </section>

@@ -44,14 +44,6 @@ hls4ml.backends.catapult.passes.convolution\_templates module
    :show-inheritance:
    :undoc-members:
 
-hls4ml.backends.catapult.passes.convolution\_winograd module
-------------------------------------------------------------
-
-.. automodule:: hls4ml.backends.catapult.passes.convolution_winograd
-   :members:
-   :show-inheritance:
-   :undoc-members:
-
 hls4ml.backends.catapult.passes.core\_templates module
 ------------------------------------------------------
 
