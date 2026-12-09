@@ -543,6 +543,31 @@ def test_external_po2(test_case_id, layer, external, io_type):
     np.testing.assert_array_equal(hls_external.predict(X).reshape(y_b.shape), y_b)
 
 
+def test_external_bias_with_infer_no_bias(test_case_id, monkeypatch):
+    """The inferred types leave room for an external bias, even if it is zero at conversion."""
+    monkeypatch.setattr(hls4ml.model.optimizer.get_optimizer('infer_precision_types'), 'infer_no_bias', True)
+    output_dir = test_root_path / test_case_id
+    hls_models = {}
+    for name, bias in [('external', 0), ('constant_b', 7)]:
+        model = tf.keras.models.Sequential([Input((2,), name='inp'), Dense(1, name='dense')])
+        model.layers[-1].set_weights([np.full((2, 1), 0.5), np.full(1, bias)])
+        config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Altera')
+        config['LayerName']['inp']['Precision']['result'] = 'fixed<8,1>'
+        config['LayerName']['dense']['Precision'].update(weight='fixed<8,1>', bias='fixed<8,4>')
+        if name == 'external':
+            config['LayerName']['dense']['ExternalParameters'] = ['bias']
+        hls_models[name] = hls4ml.converters.convert_from_keras_model(
+            model, hls_config=config, output_dir=str(output_dir / name), backend='Altera'
+        )
+    hls_external = hls_models['external']
+    hls_external.compile()
+
+    X = np.array([[0.5, 0.25], [-0.5, -0.75]])
+    np.testing.assert_array_equal(hls_external.predict(X).flatten(), [0.375, -0.625])
+    hls4ml.backends.get_backend('Altera').load_parameters(hls_external, hls_models['constant_b'])
+    np.testing.assert_array_equal(hls_external.predict(X).flatten(), [7.375, 6.375])
+
+
 def test_load_po2_out_of_range(test_case_id):
     """Loading a power of two whose exponent does not fit in the type of the external parameter is an error."""
     qkeras = pytest.importorskip('qkeras')

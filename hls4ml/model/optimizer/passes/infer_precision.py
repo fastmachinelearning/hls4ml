@@ -230,7 +230,8 @@ class InferPrecisionTypes(ConfigurableOptimizerPass):
             bias_width = node.types['bias_t'].precision.width
             bias_integers = node.types['bias_t'].precision.integer
             bias_signed = node.types['bias_t'].precision.signed
-            no_bias = node.weights['bias'].nonzeros == 0 and self.infer_no_bias  # no bias
+            external_bias = 'bias' in (node.get_attr('external_parameters') or ())
+            no_bias = node.weights['bias'].nonzeros == 0 and self.infer_no_bias and not external_bias  # no bias
 
             # using math.ceil instead of np.ceil because it returns an int
             bitwidth = weight_width + input_width + math.ceil(np.log2(n_ops))
