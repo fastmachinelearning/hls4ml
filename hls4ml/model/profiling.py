@@ -356,16 +356,21 @@ def activations_hlsmodel(model, X, fmt='summary', plot='boxplot'):
     elif fmt == 'summary':
         data = []
 
-    _, trace = model.trace(_hlsmodel_inputs(model, X))
+    X = _hlsmodel_inputs(model, X)
+    _, trace = model.trace(X)
 
     if len(trace) == 0:
         raise RuntimeError('ModelGraph must have tracing on for at least 1 layer (this can be set in its config)')
 
-    for layer in trace.keys():
+    inputs = X if isinstance(X, list) else [X]
+    input_names = [var.name for var in model.get_input_variables()]
+    outputs = dict(zip(input_names, inputs))
+    outputs.update({name: value for name, value in trace.items() if name not in outputs})
+    for layer, output in outputs.items():
         print(f'   {layer}')
 
         if fmt == 'summary':
-            y = trace[layer].flatten()
+            y = np.asarray(output).flatten()
             y = abs(y[y != 0])
 
             if len(y) == 0:
@@ -423,9 +428,14 @@ def activations_keras(model, X, fmt='longform', plot='boxplot'):
         [layer for layer in model.layers if not isinstance(layer, keras.layers.InputLayer)], X, model.inputs
     )
     outputs = dict(zip([layer.name for layer in model.layers if not isinstance(layer, keras.layers.InputLayer)], outputs))
+    input_names = [tensor.name for tensor in model.inputs]
+    inputs = [X[name] for name in input_names] if isinstance(X, dict) else X
+    if not isinstance(inputs, (tuple, list)):
+        inputs = [inputs]
+    outputs = {**dict(zip(input_names, inputs)), **outputs}
     for layer_name, output in outputs.items():
         print(f'   {layer_name}')
-        y = output.flatten()
+        y = np.asarray(output).flatten()
         y = abs(y[y != 0])
         if len(y) == 0:
             print(f'Activations for {layer_name} are only zeros, ignoring.')
@@ -455,7 +465,7 @@ def activations_torch(model, X, fmt='longform', plot='boxplot'):
     elif fmt == 'summary':
         data = []
 
-    for lname, output in get_ymodel_torch(model, X).items():
+    for lname, output in get_ymodel_torch(model, X, include_inputs=True).items():
         print(f'   {lname}')
         y = output.flatten()
         y = abs(y[y != 0])
@@ -644,7 +654,7 @@ def get_ymodel_keras(keras_model, X):
     return ymodel
 
 
-def get_ymodel_torch(torch_model, X):
+def get_ymodel_torch(torch_model, X, *, include_inputs=False):
     """Calculate the output of each layer of a PyTorch model and put them into a dictionary.
 
     The model is traced with the same tracer that the PyTorch converter uses, so the keys are
@@ -656,6 +666,7 @@ def get_ymodel_torch(torch_model, X):
         X (ndarray, list of ndarray or dict): Test data on which to evaluate the model. For models with
             multiple inputs, pass a list holding one array per input of ``forward()``, in order,
             or a dict mapping the input names of ``forward()`` to arrays.
+        include_inputs (bool): Include input placeholders for activation profiling.
 
     Returns:
         dict: A dictionary in the form {"layer_name": output array of layer}.
@@ -675,7 +686,8 @@ def get_ymodel_torch(torch_model, X):
     class _Recorder(torch.fx.Interpreter):
         def run_node(self, node):
             result = super().run_node(node)
-            if node.op in ('call_module', 'call_function', 'call_method') and isinstance(result, torch.Tensor):
+            record = node.op in ('call_module', 'call_function', 'call_method') or (include_inputs and node.op == 'placeholder')
+            if record and isinstance(result, torch.Tensor):
                 # Copy: the array shares memory with the tensor, which a later in-place op may change
                 ymodel[node.name] = result.detach().cpu().numpy().copy()
             return result
