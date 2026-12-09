@@ -499,7 +499,7 @@ def test_external_unsupported_layer(test_case_id):
 
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 @pytest.mark.parametrize('external', ['all', 'weight'])
-@pytest.mark.parametrize('layer', ['QDense', 'QConv2D'])
+@pytest.mark.parametrize('layer', ['QDense', 'QConv2D', 'QConv2DBatchnorm'])
 def test_external_po2(test_case_id, layer, external, io_type):
     """The types of external power-of-two parameters, and those inferred from them, must hold every value of the
     quantizer, not only the values at conversion."""
@@ -511,13 +511,16 @@ def test_external_po2(test_case_id, layer, external, io_type):
         if layer == 'QDense':
             input_shape, q_layer = (8,), qkeras.QDense(4, **kwargs)
         else:
-            input_shape, q_layer = (5, 5, 3), qkeras.QConv2D(4, (3, 3), **kwargs)
+            input_shape, q_layer = (5, 5, 3), getattr(qkeras, layer)(4, (3, 3), **kwargs)
         model = tf.keras.models.Sequential([Input(input_shape), q_layer])
         rng = np.random.default_rng(1)
         # Powers of two: scale or scale / 2, of either sign
         scales = [scale, scale if external == 'all' else 0.5]
-        shapes = [w.shape for w in q_layer.get_weights()]
-        q_layer.set_weights([s / rng.choice([1, 2], n) * rng.choice([-1, 1], n) for s, n in zip(scales, shapes)])
+        for w, s in zip([q_layer.kernel, q_layer.bias], scales):
+            w.assign(s / rng.choice([1, 2], w.shape) * rng.choice([-1, 1], w.shape))
+        if layer == 'QConv2DBatchnorm':
+            # A batch normalization that does nothing
+            q_layer.batchnorm.moving_variance.assign(np.full(4, 1 - q_layer.batchnorm.epsilon))
         config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Altera')
         if roles:
             config['LayerName']['layer']['ExternalParameters'] = roles

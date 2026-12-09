@@ -307,6 +307,12 @@ class Layer(Serializable):
             name='bias', var_name='b{index}', type_name=type_name, precision=precision, data=data, quantizer=quantizer
         )
 
+    def _get_po2_bias_precision(self, po2_precision, data):
+        if 'bias' in (self.get_attr('external_parameters') or ()):
+            # Other values can be loaded later
+            return po2_precision.range_precision()
+        return po2_precision.value_precision(data)
+
     def add_weights_variable(
         self, name, var_name=None, type_name=None, precision=None, data=None, quantizer=None, compression=False
     ):
@@ -335,10 +341,7 @@ class Layer(Serializable):
             type_name = name + '{index}_t'
             data = quantizer(data)
             if isinstance(quantizer.hls_type, ExponentPrecisionType) and name == 'bias':
-                if name in (self.get_attr('external_parameters') or ()):
-                    precision = quantizer.hls_type.range_precision()
-                else:
-                    precision = quantizer.hls_type.value_precision(data)
+                precision = self._get_po2_bias_precision(quantizer.hls_type, data)
             elif isinstance(quantizer.hls_type, ExponentPrecisionType):
                 exponent_type = True
 
@@ -716,7 +719,9 @@ class Conv2DBatchnorm(Conv2D):
         if bias_q is not None:
             self.weights['bias'].data = bias_q(folded_bias)
             if isinstance(bias_q.hls_type, ExponentPrecisionType):
-                self.weights['bias'].update_precision(bias_q.hls_type.value_precision(self.weights['bias'].data))
+                self.weights['bias'].update_precision(
+                    self._get_po2_bias_precision(bias_q.hls_type, self.weights['bias'].data)
+                )
         else:
             self.weights['bias'].data = folded_bias
 
