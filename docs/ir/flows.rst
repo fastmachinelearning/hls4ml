@@ -54,3 +54,10 @@ that requires additional flows and produces an IP. It runs no optimizers itself,
 The convert and optimize flows defined above are some of these required sub-flows.
 
 Another example is the FIFO buffer depth optimization explained in the :ref:`FIFO Buffer Depth Optimization` section.
+
+Skipping optimizer passes
+-------------------------
+Individual optimizer passes can be excluded for a model without modifying global flow definitions by setting
+``SkipOptimizers`` under ``HLSConfig`` to a list of registered pass names (for example,
+``config['SkipOptimizers'] = ['vivado:optimize_pointwise_conv']``). Any matching pass is skipped whenever flows and
+their required sub-flows are applied to that model, while leaving other models unaffected.

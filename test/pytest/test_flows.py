@@ -1,6 +1,8 @@
+import numpy as np
 import pytest
 
 import hls4ml
+from hls4ml.model.graph import HLSConfig
 
 """
 Tests for model flows.
@@ -51,9 +53,12 @@ DummyFlowBReqA = hls4ml.model.flow.register_flow('BReqA', ['B'], requires=[Dummy
 DummyFlowCReqBReqA = hls4ml.model.flow.register_flow('CReqBReqA', ['C'], requires=[DummyFlowBReqA])
 
 
-def dummy_flow_model():
+def dummy_flow_model(skip_optimizers=None):
     layers = [{'class_name': 'Input', 'name': 'layer0_input', 'input_shape': [1]}]
-    config = {'HLSConfig': {'Model': {'Precision': 'ap_fixed<32,16>', 'ReuseFactor': 1}, 'Flows': []}}
+    hls_config = {'Model': {'Precision': 'ap_fixed<32,16>', 'ReuseFactor': 1}, 'Flows': []}
+    if skip_optimizers is not None:
+        hls_config['SkipOptimizers'] = skip_optimizers
+    config = {'HLSConfig': hls_config}
     model = hls4ml.model.ModelGraph.from_layer_list(config, layers)
     return model
 
@@ -125,3 +130,192 @@ def test_update_dynamic_flow():
     dynamic_flow = hls4ml.model.flow.register_flow('TestDynamicFlowUpdate', lambda: ['A', 'B'])
     hls4ml.model.flow.update_flow(dynamic_flow, add_optimizers=['C'], remove_optimizers=['A'])
     assert set(hls4ml.model.flow.get_flow(dynamic_flow).optimizers) == {'B', 'C'}
+
+
+@pytest.mark.parametrize(
+    'flows, skip_optimizers, expected',
+    [
+        (['AB'], ['A'], ['B']),
+        (['AB'], ['A', 'B'], []),
+        (['BReqA'], ['A'], ['B']),
+        (['CReqBReqA'], ['B'], ['A', 'C']),
+        (['CReqBReqA'], 'A', ['B', 'C']),
+    ],
+)
+def test_skip_optimizers_in_flows(flows, skip_optimizers, expected):
+    model = dummy_flow_model(skip_optimizers=skip_optimizers)
+    model.test_flow_passes = []
+    for flow in flows:
+        model.apply_flow(flow)
+    assert model.test_flow_passes == expected
+
+    # Skipping optimizers on one model must not affect subsequent models.
+    clean_model = dummy_flow_model()
+    clean_model.test_flow_passes = []
+    clean_model.apply_flow('CReqBReqA')
+    assert clean_model.test_flow_passes == ['A', 'B', 'C']
+
+
+def test_skip_optimizers_dynamic_flow():
+    dynamic_flow = hls4ml.model.flow.register_flow('TestDynamicFlowSkip', lambda: ['A', 'B'])
+    model = dummy_flow_model(skip_optimizers=['A'])
+    model.test_flow_passes = []
+    model.apply_flow(dynamic_flow)
+    assert model.test_flow_passes == ['B']
+    assert hls4ml.model.flow.get_flow(dynamic_flow).optimizers == ['A', 'B']
+
+
+def test_skip_optimizers_validation_and_warning():
+    # Explicit None behaves like unset.
+    layers = [{'class_name': 'Input', 'name': 'layer0_input', 'input_shape': [1]}]
+    config = {
+        'HLSConfig': {
+            'Model': {'Precision': 'ap_fixed<32,16>', 'ReuseFactor': 1},
+            'Flows': [],
+            'SkipOptimizers': None,
+        }
+    }
+    model_none = hls4ml.model.ModelGraph.from_layer_list(config, layers)
+    assert model_none.config.skip_optimizers == []
+
+    with pytest.warns(UserWarning, match='nonexistent_pass'):
+        model_warn = dummy_flow_model(skip_optimizers=['A', 'nonexistent_pass'])
+    model_warn.test_flow_passes = []
+    model_warn.apply_flow('AB')
+    assert model_warn.test_flow_passes == ['B']
+
+
+def test_skip_optimizers_serialization_roundtrip():
+    model = dummy_flow_model(skip_optimizers=['A'])
+    state = model.config.serialize()
+    assert state['skip_optimizers'] == ['A']
+
+    restored = HLSConfig.deserialize(state)
+    assert restored.skip_optimizers == ['A']
+
+    # Deserializing older saved configs without skip_optimizers defaults to empty.
+    legacy_state = state.copy()
+    legacy_state.pop('skip_optimizers')
+    legacy_state['config'] = {'HLSConfig': {'Model': {'Precision': 'ap_fixed<32,16>', 'ReuseFactor': 1}, 'Flows': []}}
+    restored_legacy = HLSConfig.deserialize(legacy_state)
+    assert restored_legacy.skip_optimizers == []
+
+
+@pytest.mark.parametrize(
+    'backend, skip_pass, io_type, run_csim',
+    [
+        ('Vivado', 'vivado:optimize_pointwise_conv', 'io_parallel', True),
+        ('Vivado', 'vivado:optimize_pointwise_conv', 'io_stream', True),
+        ('Vitis', 'vivado:optimize_pointwise_conv', 'io_parallel', True),
+        ('Vitis', 'vivado:optimize_pointwise_conv', 'io_stream', True),
+        ('Altera', 'altera:optimize_pointwise_conv', 'io_parallel', False),
+        ('Catapult', 'catapult:optimize_pointwise_conv', 'io_stream', False),
+    ],
+)
+def test_skip_pointwise_conv_optimizer(tmp_path, test_case_id, backend, skip_pass, io_type, run_csim):
+    w = np.linspace(0.1, 1.2, 12, dtype=np.float32).reshape(1, 3, 4)
+    b = np.array([0.5, -0.5, 0.25, -0.25], dtype=np.float32)
+    layers = [
+        {'class_name': 'InputLayer', 'name': 'input_1', 'input_shape': [8, 3]},
+        {
+            'class_name': 'Conv1D',
+            'name': 'conv1d_1',
+            'in_width': 8,
+            'out_width': 8,
+            'n_chan': 3,
+            'n_filt': 4,
+            'filt_width': 1,
+            'stride_width': 1,
+            'pad_left': 0,
+            'pad_right': 0,
+            'data_format': 'channels_last',
+            'weight_data': w,
+            'bias_data': b,
+        },
+    ]
+
+    skip_dir = tmp_path / f'{test_case_id}_skip'
+    cfg_skip = {
+        'Backend': backend,
+        'IOType': io_type,
+        'OutputDir': str(skip_dir),
+        'ProjectName': 'myprj',
+        'HLSConfig': {
+            'Model': {'Precision': 'ap_fixed<32,16>', 'ReuseFactor': 1},
+            'SkipOptimizers': [skip_pass],
+        },
+    }
+    model_skip = hls4ml.model.ModelGraph.from_layer_list(cfg_skip, layers)
+    assert model_skip.graph['conv1d_1'].class_name == 'Conv1D'
+
+    if run_csim:
+        rng = np.random.default_rng(42)
+        x = rng.uniform(-1, 1, size=(4, 8, 3)).astype(np.float32)
+        expected = np.einsum('nwc,cf->nwf', x, w[0]) + b
+        model_skip.compile()
+        y = model_skip.predict(x).reshape(expected.shape)
+        np.testing.assert_allclose(y, expected, rtol=0, atol=1e-3)
+        cpp = (skip_dir / 'firmware' / 'myprj.cpp').read_text()
+        assert 'pointwise_conv_1d' not in cpp
+
+    cfg_default = {
+        'Backend': backend,
+        'IOType': io_type,
+        'OutputDir': str(tmp_path / f'{test_case_id}_default'),
+        'ProjectName': 'myprj',
+        'HLSConfig': {'Model': {'Precision': 'ap_fixed<32,16>', 'ReuseFactor': 1}},
+    }
+    model_default = hls4ml.model.ModelGraph.from_layer_list(cfg_default, layers)
+    assert model_default.graph['conv1d_1'].class_name == 'PointwiseConv1D'
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'Catapult', 'Libero'])
+def test_skip_core_optimizer_across_backends(tmp_path, test_case_id, backend):
+    layers = [
+        {'class_name': 'InputLayer', 'name': 'input_1', 'input_shape': [4]},
+        {
+            'class_name': 'Dense',
+            'name': 'dense_1',
+            'n_in': 4,
+            'n_out': 4,
+            'weight_data': np.eye(4, dtype=np.float32),
+            'bias_data': np.zeros(4, dtype=np.float32),
+        },
+        {
+            'class_name': 'BatchNormalization',
+            'name': 'bn_1',
+            'n_in': 4,
+            'n_out': 4,
+            'n_filt': -1,
+            'scale_data': np.full(4, 2.0, dtype=np.float32),
+            'bias_data': np.full(4, 0.5, dtype=np.float32),
+        },
+    ]
+
+    base_hls_config = {
+        'Model': {'Precision': 'ap_fixed<32,16>', 'ReuseFactor': 1},
+        'LayerName': {'dense_1': {'Precision': {'result': 'auto'}}},
+    }
+
+    cfg_default = {
+        'Backend': backend,
+        'IOType': 'io_parallel',
+        'OutputDir': str(tmp_path / f'{test_case_id}_default'),
+        'ProjectName': 'myprj',
+        'HLSConfig': base_hls_config.copy(),
+    }
+    model_default = hls4ml.model.ModelGraph.from_layer_list(cfg_default, layers)
+    assert 'bn_1' not in model_default.graph
+
+    cfg_skip = {
+        'Backend': backend,
+        'IOType': 'io_parallel',
+        'OutputDir': str(tmp_path / f'{test_case_id}_skip'),
+        'ProjectName': 'myprj',
+        'HLSConfig': {
+            **base_hls_config,
+            'SkipOptimizers': ['fuse_batch_normalization'],
+        },
+    }
+    model_skip = hls4ml.model.ModelGraph.from_layer_list(cfg_skip, layers)
+    assert 'bn_1' in model_skip.graph
