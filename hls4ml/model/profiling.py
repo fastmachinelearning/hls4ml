@@ -11,6 +11,7 @@ import seaborn as sb
 
 from hls4ml.model.graph import ModelGraph
 from hls4ml.model.layers import GRU, LSTM, SeparableConv1D, SeparableConv2D
+from hls4ml.model.types import UnspecifiedPrecisionType
 from hls4ml.utils.transpose_utils import to_native_layout
 
 try:
@@ -52,10 +53,8 @@ def get_unoptimized_hlsmodel(model):
     while os.path.exists(new_output_dir):
         new_output_dir = uuid.uuid4().hex
 
-    if 'SkipOptimizers' in new_config['HLSConfig']:
-        del new_config['HLSConfig']['SkipOptimizers']
-
-    new_config['HLSConfig']['Optimizers'] = []
+    # Only the flow that turns an ONNX graph into hls4ml layers, so no optimization changes the model
+    new_config['HLSConfig']['Flows'] = ['parse_qonnx']
     new_config['OutputDir'] = new_output_dir
 
     return convert_from_config(new_config), new_output_dir
@@ -212,7 +211,8 @@ def types_hlsmodel(model):
         for iw, weight in enumerate(layer.get_weights()):
             wname = f'{layer.name}/{suffix[iw]}'
             T = weight.type
-            if T.name != 'model':
+            # Before optimization, a type set to 'auto' is not chosen yet and has nothing to show
+            if T.name != 'model' and not isinstance(T.precision, UnspecifiedPrecisionType):
                 W, I, F, S = ap_fixed_WIFS(T.precision)
                 data['layer'].append(wname)
                 data['low'].append(-F)
@@ -231,6 +231,8 @@ def activation_types_hlsmodel(model):
     data['high'].append(I - 1 if S else I)
     for layer in model.get_layers():
         T = layer.get_output_variable().type.precision
+        if isinstance(T, UnspecifiedPrecisionType):
+            continue
         W, I, F, S = ap_fixed_WIFS(T)
         data['layer'].append(layer.name)
         data['low'].append(-F)

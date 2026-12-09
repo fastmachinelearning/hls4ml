@@ -137,7 +137,6 @@ class CatapultBackend(FPGABackend):
             'catapult:generate_conv_streaming_instructions',
             'catapult:apply_resource_strategy',
             'catapult:generate_conv_im2col',
-            'catapult:apply_winograd_kernel_transformation',
         ]
         catapult_types_flow = register_flow('specific_types', catapult_types, requires=[init_flow], backend=self.name)
 
@@ -279,16 +278,11 @@ class CatapultBackend(FPGABackend):
     @layer_optimizer(Dense)
     def init_dense(self, layer):
         index_t = IntegerPrecisionType(width=1, signed=False)
-        compression = layer.model.config.get_compression(layer)
         if layer.model.config.is_resource_strategy(layer):
             n_in, n_out = self.get_layer_mult_size(layer)
             self.set_target_reuse_factor(layer)
             self.set_closest_reuse_factor(layer, n_in, n_out)
-            if compression:
-                layer.set_attr('strategy', 'compressed')
-                index_t = layer.get_weights('weight').type.index_precision
-            else:
-                layer.set_attr('strategy', 'resource')
+            layer.set_attr('strategy', 'resource')
         else:
             layer.set_attr('strategy', 'latency')
         layer.set_attr('index_t', NamedType(f'layer{layer.index}_index', index_t))
@@ -308,7 +302,7 @@ class CatapultBackend(FPGABackend):
             layer.set_attr('strategy', 'latency')
 
         out_width = layer.get_output_variable().shape[0]
-        chosen_pf = layer.model.config.get_layer_config_value(layer, 'ParallelizationFactor', 1)
+        chosen_pf = layer.get_attr('parallelization_factor')
         valid_pf = self.get_valid_conv_partition_splits(1, out_width)
         if chosen_pf not in valid_pf:
             closest_pf = self.get_closest_reuse_factor(valid_pf, chosen_pf)
@@ -320,8 +314,6 @@ class CatapultBackend(FPGABackend):
         else:
             closest_pf = chosen_pf
         layer.set_attr('n_partitions', out_width // closest_pf)
-
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
 
         self._validate_conv_strategy(layer)
 
@@ -337,7 +329,6 @@ class CatapultBackend(FPGABackend):
         layer.set_attr(
             'n_partitions', 1
         )  # TODO Once we have SeparableConv implementation for io_parallel this should be set properly
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
 
         # Set the output type of the depthwise phase
         dw_out_precision, _ = layer.model.config.get_precision(layer, 'dw_output')
@@ -363,7 +354,7 @@ class CatapultBackend(FPGABackend):
 
         out_height = layer.get_output_variable().shape[0]
         out_width = layer.get_output_variable().shape[1]
-        chosen_pf = layer.model.config.get_layer_config_value(layer, 'ParallelizationFactor', 1)
+        chosen_pf = layer.get_attr('parallelization_factor')
         valid_pf = self.get_valid_conv_partition_splits(out_height, out_width)
         if chosen_pf not in valid_pf:
             closest_pf = self.get_closest_reuse_factor(valid_pf, chosen_pf)
@@ -375,8 +366,6 @@ class CatapultBackend(FPGABackend):
         else:
             closest_pf = chosen_pf
         layer.set_attr('n_partitions', out_height * out_width // closest_pf)
-
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
 
         self._validate_conv_strategy(layer)
 
@@ -392,7 +381,6 @@ class CatapultBackend(FPGABackend):
         layer.set_attr(
             'n_partitions', 1
         )  # TODO Once we have SeparableConv implementation for io_parallel this should be set properly
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
 
         # Set the output type of the depthwise phase
         dw_out_precision, _ = layer.model.config.get_precision(layer, 'dw_output')
@@ -415,7 +403,6 @@ class CatapultBackend(FPGABackend):
         layer.set_attr(
             'n_partitions', 1
         )  # TODO Once we have SeparableConv implementation for io_parallel this should be set properly
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
 
         # Set the output type of the depthwise phase
         dw_out_precision, _ = layer.model.config.get_precision(layer, 'dw_output')
@@ -438,14 +425,10 @@ class CatapultBackend(FPGABackend):
         pool_size = layer.get_attr('pool_width')
         self._set_pooling_accum_t(layer, pool_size)
 
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
-
     @layer_optimizer(Pooling2D)
     def init_pooling2d(self, layer):
         pool_size = layer.get_attr('pool_height') * layer.get_attr('pool_width')
         self._set_pooling_accum_t(layer, pool_size)
-
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
 
     @layer_optimizer(GlobalPooling1D)
     def init_global_pooling1d(self, layer):

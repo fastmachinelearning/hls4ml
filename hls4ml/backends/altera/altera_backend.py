@@ -6,7 +6,7 @@ from warnings import warn
 import numpy as np
 
 from hls4ml.backends import FPGABackend
-from hls4ml.model.attributes import ConfigurableAttribute, TypeAttribute
+from hls4ml.model.attributes import ChoiceAttribute, ConfigurableAttribute, TypeAttribute
 from hls4ml.model.flow import register_flow
 from hls4ml.model.layers import (
     GRU,
@@ -51,7 +51,7 @@ class AlteraBackend(FPGABackend):
             attrs.append(TypeAttribute('table', default=FixedPrecisionType(18, 8), description=descriptions.table_type))
             self.attribute_map[layer] = attrs
 
-        # Add ParallelizationFactor to Conv1D/2D
+        # Add ParallelizationFactor and ConvImplementation to Conv1D/2D
         pf_layers = [
             Conv1D,
             Conv2D,
@@ -60,6 +60,14 @@ class AlteraBackend(FPGABackend):
         for layer in pf_layers:
             attrs = self.attribute_map.get(layer, [])
             attrs.append(ConfigurableAttribute('parallelization_factor', default=1, description=descriptions.conv_pf))
+            attrs.append(
+                ChoiceAttribute(
+                    'conv_implementation',
+                    choices=['im2col', 'winograd', 'combination'],
+                    default='im2col',
+                    description=descriptions.conv_implementation_winograd,
+                )
+            )
             self.attribute_map[layer] = attrs
 
     def _register_flows(self):
@@ -252,16 +260,9 @@ class AlteraBackend(FPGABackend):
         layer.set_attr('rfpad', 0)
         layer.set_attr('bfpad', 0)
 
-        if layer.model.config.get_compression(layer):
-            layer.set_attr('strategy', 'compressed')
-        else:
-            n_in, n_out = self.get_layer_mult_size(layer)
-            self.set_closest_reuse_factor(layer, n_in, n_out)
-            layer.set_attr('strategy', 'resource')
-
-        if layer.model.config.is_resource_strategy(layer):
-            if layer.model.config.get_compression(layer):
-                index_t = layer.get_weights('weight').type.index_precision
+        n_in, n_out = self.get_layer_mult_size(layer)
+        self.set_closest_reuse_factor(layer, n_in, n_out)
+        layer.set_attr('strategy', 'resource')
 
         layer.set_attr('index_t', NamedType(f'layer{layer.index}_index', index_t))
 
@@ -327,16 +328,10 @@ class AlteraBackend(FPGABackend):
         n_in, n_out = self.get_layer_mult_size(layer)
         self.set_target_reuse_factor(layer)
         self.set_closest_reuse_factor(layer, n_in, n_out)
-        layer.set_attr('parallelization', layer.model.config.get_layer_config_value(layer, 'ParallelizationFactor', 1))
+        layer.set_attr('parallelization', layer.get_attr('parallelization_factor'))
 
         # impl_filt_width determines the filter size post-Winograd transformation
         layer.set_attr('impl_filt_width', layer.get_attr('filt_width'))
-
-        # Implementation:
-        # - combination - at compile-time, the decision between Winograd and im2col is made
-        # - im2col - specifically use im2col
-        # - Winograd - use Winograd, if possible
-        layer.set_attr('implementation', layer.model.config.get_layer_config_value(layer, 'Implementation', 'im2col'))
 
         layer.set_attr(
             'n_partitions', 1
@@ -357,17 +352,11 @@ class AlteraBackend(FPGABackend):
         n_in, n_out = self.get_layer_mult_size(layer)
         self.set_target_reuse_factor(layer)
         self.set_closest_reuse_factor(layer, n_in, n_out)
-        layer.set_attr('parallelization', layer.model.config.get_layer_config_value(layer, 'ParallelizationFactor', 1))
+        layer.set_attr('parallelization', layer.get_attr('parallelization_factor'))
 
         # impl_filt_width & impl_filt_height determine the filter size post-Winograd transformation
         layer.set_attr('impl_filt_height', layer.get_attr('filt_height'))
         layer.set_attr('impl_filt_width', layer.get_attr('filt_width'))
-
-        # Implementation:
-        # - combination - at compile-time, the decision between Winograd and im2col is made
-        # - im2col - specifically use im2col
-        # - Winograd - use Winograd, if possible
-        layer.set_attr('implementation', layer.model.config.get_layer_config_value(layer, 'Implementation', 'im2col'))
 
         layer.set_attr(
             'n_partitions', 1
@@ -401,7 +390,6 @@ class AlteraBackend(FPGABackend):
                     0 : layer.get_attr('n_in'), i * layer.get_attr('n_out') : (i + 1) * layer.get_attr('n_out')
                 ],
                 quantizer=layer.get_attr('weight_quantizer'),
-                compression=None,
             )
             layer.add_weights_variable(
                 name=f'recurrent_weight_{weight_types[i]}',
@@ -411,7 +399,6 @@ class AlteraBackend(FPGABackend):
                     0 : layer.get_attr('n_out'), i * layer.get_attr('n_out') : (i + 1) * layer.get_attr('n_out')
                 ],
                 quantizer=layer.get_attr('weight_quantizer'),
-                compression=None,
             )
             layer.add_weights_variable(
                 name=f'bias_{weight_types[i]}',
@@ -419,7 +406,6 @@ class AlteraBackend(FPGABackend):
                 precision=copy.deepcopy(layer.types['bias_t'].precision),
                 data=bias_data[i * layer.get_attr('n_out') : (i + 1) * (layer.get_attr('n_out'))],
                 quantizer=layer.get_attr('weight_quantizer'),
-                compression=None,
             )
 
     @layer_optimizer(SimpleRNN)
@@ -480,7 +466,7 @@ class AlteraBackend(FPGABackend):
         pf = layer.attributes.get('parallelization_factor', recipe['L0'])
         layer.attributes['parallelization_factor'] = pf
 
-        layer.add_weights(compression=layer.model.config.get_compression(layer))
+        layer.add_weights()
         layer.add_bias()
 
         strategy: str | None = layer.model.config.get_strategy(layer)
