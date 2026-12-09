@@ -15,7 +15,7 @@ import numpy.ctypeslib as npc
 from hls4ml.backends import get_backend
 from hls4ml.model.flow import get_flow
 from hls4ml.model.layers import Layer, layer_map
-from hls4ml.model.optimizer import get_available_passes, optimize_model
+from hls4ml.model.optimizer import optimize_model
 from hls4ml.model.types import Serializable
 from hls4ml.utils.string_utils import convert_to_snake_case
 
@@ -47,15 +47,7 @@ class HLSConfig(Serializable):
         self.layer_type_strategy = {}
         self.layer_name_strategy = {}
 
-        self.model_conv_implementation = 'LineBuffer'
-        self.layer_type_conv_implementation = {}
-        self.layer_name_conv_implementation = {}
-
-        self.model_compression = False
-        self.layer_type_compression = {}
-        self.layer_name_compression = {}
-
-        self.trace_output = self.get_config_value('TraceOutput', False)
+        self.trace_output = False
 
         self.pipeline_style = 'auto'
         self.pipeline_ii = None
@@ -86,23 +78,6 @@ class HLSConfig(Serializable):
 
     def get_output_dir(self):
         return self.get_config_value('OutputDir')
-
-    def get_layer_config_value(self, layer, key, default=None):
-        hls_config = self.config['HLSConfig']
-
-        name_config = hls_config.get('LayerName', {}).get(layer.name, None)
-        if name_config is not None:
-            return name_config.get(key, default)
-
-        type_config = hls_config.get('LayerType', {}).get(layer.class_name, None)
-        if type_config is not None:
-            return type_config.get(key, default)
-
-        model_config = hls_config.get('Model', None)
-        if model_config is not None:
-            return model_config.get(key, default)
-
-        return default
 
     def get_layer_config(self, layer):
         hls_config = self.config['HLSConfig']
@@ -172,7 +147,7 @@ class HLSConfig(Serializable):
     def get_target_cycles(self, layer):
         targ_cycles = self.layer_name_targ_cycles.get(layer.name.lower())
         if targ_cycles is None:
-            targ_cycles = self.layer_name_targ_cycles.get(layer.__class__.__name__.lower())
+            targ_cycles = self.layer_type_targ_cycles.get(layer.class_name.lower())
         if targ_cycles is None:
             targ_cycles = self.model_targ_cycles
 
@@ -187,26 +162,8 @@ class HLSConfig(Serializable):
 
         return strategy
 
-    def get_conv_implementation(self, layer):
-        conv_implementation = self.layer_name_conv_implementation.get(layer.name.lower())
-        if conv_implementation is None:
-            conv_implementation = self.layer_type_conv_implementation.get(layer.__class__.__name__.lower())
-        if conv_implementation is None:
-            conv_implementation = self.model_conv_implementation
-
-        return conv_implementation
-
     def is_resource_strategy(self, layer):
         return self.get_strategy(layer).lower() == 'resource'
-
-    def get_compression(self, layer):
-        compression = self.layer_name_compression.get(layer.name.lower())
-        if compression is None:
-            compression = self.layer_type_compression.get(layer.class_name.lower())
-        if compression is None:
-            compression = self.model_compression
-
-        return compression
 
     def parse_name_config(self, layer_name, layer_cfg):
         """This is used by _parse_hls_config below, but also in optimizers when a new layer config is created"""
@@ -229,14 +186,6 @@ class HLSConfig(Serializable):
         if strategy is not None:
             self.layer_name_strategy[layer_name.lower()] = convert_to_snake_case(strategy)
 
-        conv_implementation = layer_cfg.get('ConvImplementation')
-        if conv_implementation is not None:
-            self.layer_name_conv_implementation[layer_name.lower()] = conv_implementation
-
-        compression = layer_cfg.get('Compression')
-        if compression is not None:
-            self.layer_name_compression[layer_name.lower()] = bool(compression)
-
     def get_writer_config(self):
         return self.writer_config
 
@@ -246,20 +195,6 @@ class HLSConfig(Serializable):
         self.flows = hls_config.get('Flows')
         if self.flows is None:
             self.flows = [self.backend.get_default_flow()]
-
-        # TODO this is now effectively broken
-        self.optimizers = hls_config.get('Optimizers')
-        if 'SkipOptimizers' in hls_config:
-            if self.optimizers is not None:
-                raise Exception('Invalid optimizer configuration, please use either "Optimizers" or "SkipOptimizers".')
-            skip_optimizers = hls_config.get('SkipOptimizers')
-            selected_optimizers = get_available_passes()
-            for opt in skip_optimizers:
-                try:
-                    selected_optimizers.remove(opt)
-                except ValueError:
-                    pass
-            self.optimizers = selected_optimizers
 
         model_cfg = hls_config.get('Model')
         if model_cfg is not None:
@@ -274,9 +209,7 @@ class HLSConfig(Serializable):
             self.model_bf = model_cfg.get('BramFactor', np.inf)  # Weight threshold to be external BRAM
             self.model_rf = model_cfg.get('ReuseFactor')
             self.model_targ_cycles = model_cfg.get('TargetCycles')
-            self.model_conv_implementation = model_cfg.get('ConvImplementation', 'LineBuffer')
             self.model_strategy = convert_to_snake_case(model_cfg.get('Strategy', 'Latency'))
-            self.model_compression = bool(model_cfg.get('Compression', 0))
             self.pipeline_style = model_cfg.get('PipelineStyle', 'auto')
             self.pipeline_ii = model_cfg.get('PipelineInterval', None)
 
@@ -301,14 +234,6 @@ class HLSConfig(Serializable):
                 strategy = layer_cfg.get('Strategy')
                 if strategy is not None:
                     self.layer_type_strategy[layer_type.lower()] = convert_to_snake_case(strategy)
-
-                conv_implementation = layer_cfg.get('ConvImplementation')
-                if conv_implementation is not None:
-                    self.layer_type_conv_implementation[layer_type.lower()] = conv_implementation
-
-                compression = layer_cfg.get('Compression')
-                if compression is not None:
-                    self.layer_type_compression[layer_type.lower()] = bool(compression)
 
         layer_name_cfg = hls_config.get('LayerName')
         if layer_name_cfg is not None:
@@ -341,20 +266,11 @@ class HLSConfig(Serializable):
         state['layer_type_strategy'] = self.layer_type_strategy.copy()
         state['layer_name_strategy'] = self.layer_name_strategy.copy()
 
-        state['model_conv_implementation'] = self.model_conv_implementation
-        state['layer_type_conv_implementation'] = self.layer_type_conv_implementation.copy()
-        state['layer_name_conv_implementation'] = self.layer_name_conv_implementation.copy()
-
-        state['model_compression'] = self.model_compression
-        state['layer_type_compression'] = self.layer_type_compression.copy()
-        state['layer_name_compression'] = self.layer_name_compression.copy()
-
         state['trace_output'] = self.trace_output
         state['pipeline_style'] = self.pipeline_style
         state['pipeline_ii'] = self.pipeline_ii
         state['writer_config'] = self.writer_config.copy()
         state['flows'] = self.flows.copy()
-        state['optimizers'] = self.optimizers.copy() if self.optimizers is not None else None
         state['model_bf'] = self.model_bf
 
         return state
@@ -379,20 +295,11 @@ class HLSConfig(Serializable):
         config.layer_type_strategy = state['layer_type_strategy']
         config.layer_name_strategy = state['layer_name_strategy']
 
-        config.model_conv_implementation = state['model_conv_implementation']
-        config.layer_type_conv_implementation = state['layer_type_conv_implementation']
-        config.layer_name_conv_implementation = state['layer_name_conv_implementation']
-
-        config.model_compression = state['model_compression']
-        config.layer_type_compression = state['layer_type_compression']
-        config.layer_name_compression = state['layer_name_compression']
-
         config.trace_output = state['trace_output']
         config.pipeline_style = state['pipeline_style']
         config.pipeline_ii = state['pipeline_ii']
         config.writer_config = state['writer_config']
         config.flows = state['flows']
-        config.optimizers = state['optimizers']
         config.model_bf = state['model_bf']
 
         return config
