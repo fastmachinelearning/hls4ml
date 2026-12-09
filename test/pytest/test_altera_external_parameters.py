@@ -269,6 +269,18 @@ def test_external_multidimensional_dense(test_case_id, input_shape, io_type):
     np.testing.assert_array_equal(hls_external.predict(X), hls_models['constant_b'].predict(X))
 
 
+def test_external_multidimensional_dense_with_conv(test_case_id):
+    """The generated configuration of a convolution in the model must not override the setting of the Dense type."""
+    model = tf.keras.models.Sequential([Input((8, 3)), Conv1D(4, 3, name='conv'), Dense(2, name='dense')])
+    config = hls4ml.utils.config_from_keras_model(model, granularity='type', backend='Altera')
+    config['LayerType']['Dense']['ExternalParameters'] = ['weight']
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend='Altera'
+    )
+    external = [w.name for w in hls_model.get_weight_variables() if w.storage == 'external']
+    assert external == [hls_model.graph['dense'].weights['weight'].name]
+
+
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_external_batchnorm_that_does_nothing(test_case_id, io_type):
     """A batch normalization that does nothing is removed, unless its parameters are external."""
