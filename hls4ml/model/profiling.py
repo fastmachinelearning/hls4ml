@@ -11,6 +11,7 @@ import seaborn as sb
 
 from hls4ml.model.graph import ModelGraph
 from hls4ml.model.layers import GRU, LSTM, SeparableConv1D, SeparableConv2D
+from hls4ml.utils.transpose_utils import to_native_layout
 
 try:
     import keras
@@ -765,6 +766,21 @@ def _channels_last_inputs(X):
     return move(X)
 
 
+def _native_inputs(hls_model, X):
+    """Reorder test data from source layout to the layout in which ``hls_model`` stores its inputs."""
+    perms = {entry['name']: entry['perm'] for entry in hls_model.get_io_layouts()['inputs']}
+
+    def move(name, x):
+        return to_native_layout(x, perms[name]) if name in perms and np.ndim(x) == len(perms[name]) + 1 else x
+
+    names = [var.name for var in hls_model.get_input_variables()]
+    if isinstance(X, dict):
+        return {name: move(name, x) for name, x in X.items()}
+    if isinstance(X, (list, tuple)):
+        return [move(name, x) for name, x in zip(names, X)]
+    return move(names[0], X)
+
+
 def compare(keras_model, hls_model, X, plot_type='dist_diff'):
     """Compare each layer's output in keras and hls model. Note that the hls_model should not be compiled before using this.
 
@@ -793,20 +809,27 @@ def compare(keras_model, hls_model, X, plot_type='dist_diff'):
     is_torch = __torch_profiling_enabled__ and isinstance(keras_model, torch.nn.Module)
     if is_torch:
         ymodel = get_ymodel_torch(keras_model, X)
+        if hls_model.tensor_layouts is not None:
+            X_hls = _native_inputs(hls_model, X)
         # With 'internal', the converted model expects channels-last inputs.
-        if hls_model.config.config['HLSConfig']['Model'].get('ChannelsLastConversion', 'off') == 'internal':
+        elif hls_model.config.config['HLSConfig']['Model'].get('ChannelsLastConversion', 'off') == 'internal':
             X_hls = _channels_last_inputs(X)
     else:
         ymodel = get_ymodel_keras(keras_model, X)
     _, ysim = hls_model.trace(_hlsmodel_inputs(hls_model, X_hls))
     if is_torch:
-        # Layers converted by ChannelsLastConverter compute their outputs channels-last, so move the
-        # channel axis of their reference outputs to the end. The shape check is only a sanity check.
+        # Bring the reference outputs into the order in which hls4ml stores them: the order layout inference
+        # chose for each tensor, or channels-last for layers converted by ChannelsLastConverter. The shape check
+        # is only a sanity check.
         for name, y in ymodel.items():
             layer = hls_model.graph.get(name)
             if name not in ysim or layer is None or y.ndim <= 2:
                 continue
-            if layer.get_attr('data_format') == 'channels_last':
+            if hls_model.tensor_layouts is not None:
+                perm = hls_model.tensor_layouts.get(layer.outputs[0])
+                if perm is not None and len(perm) == y.ndim - 1:
+                    ymodel[name] = to_native_layout(y, perm)
+            elif layer.get_attr('data_format') == 'channels_last':
                 moved = np.moveaxis(y, 1, -1)
                 if moved.shape[1:] == np.shape(ysim[name])[1:]:
                     ymodel[name] = moved

@@ -417,6 +417,7 @@ class ModelGraph(Serializable):
         self.index = initial_index
         self.output_vars = {}
         self.io_layouts = None
+        self.tensor_layouts = None
         self._top_function_lib = None
 
     @classmethod

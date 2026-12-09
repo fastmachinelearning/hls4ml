@@ -174,6 +174,7 @@ class LayoutInference(ModelOptimizerPass):
             entry['name'] = name
 
         model.io_layouts = io_layouts
+        model.tensor_layouts = {name: list(state) for name, state in self.states.items()}
         for kind in ('inputs', 'outputs'):
             for entry in io_layouts[kind]:
                 if entry['layout'] == 'native' and entry['perm'] != sorted(entry['perm']):
