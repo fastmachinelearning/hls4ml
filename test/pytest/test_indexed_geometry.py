@@ -340,3 +340,22 @@ def test_conv_explicit_bias_precision(test_case_id, io_type, pack_neighbors):
         hls_config['LayerName']['conv_1']['PackNeighbors'] = True
 
     _convert_and_compare(kmodel, hls_config, str(test_root_path / test_case_id), io_type, atol=0.05)
+
+
+def test_conv_invalid_reuse_factor(test_case_id):
+    """An invalid ReuseFactor in io_stream is adjusted to a valid one instead of aborting the process."""
+    neighbor_indices = _circular_neighbor_map()
+
+    inp = tf.keras.Input(shape=(N_PIXELS, N_FEATURES), name='input_1')
+    x = NeighborGatherLayer(neighbor_indices=neighbor_indices, use_3d_conv=False, name='gather_1')(inp)
+    x = IndexedConvolutionLayer(use_3d_conv=False, temporal_kernel_size=1, filters=N_FEATURES, name='conv_1')(x)
+    x = tf.keras.layers.GlobalAveragePooling1D(name='gap')(x)
+    x = tf.keras.layers.Dense(2, activation='linear', name='output_dense')(x)
+    kmodel = tf.keras.Model(inputs=inp, outputs=x)
+
+    hls_config = hls4ml.utils.config_from_keras_model(
+        kmodel, granularity='name', backend='Vitis', default_precision='fixed<24,12>'
+    )
+    hls_config['LayerName']['conv_1']['ReuseFactor'] = 3
+
+    _convert_and_compare(kmodel, hls_config, str(test_root_path / test_case_id), 'io_stream')

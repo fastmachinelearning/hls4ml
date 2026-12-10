@@ -244,8 +244,13 @@ class HIndexedConv2DConfigTemplate(hls4ml.backends.template.LayerConfigTemplate)
         n_features_in = node.get_attr('n_features_in')
         n_features_out = node.get_attr('n_features_out')
 
-        # reuse_factor is set globally via hls_config and stored in the node
-        reuse_factor = node.get_attr('reuse_factor', 1)
+        if node.get_attr('reuse_factor') is None:
+            node.set_attr('reuse_factor', 1)
+        pack_neighbors = node.get_attr('pack_neighbors', False)
+        if node.model.config.get_config_value('IOType') == 'io_stream' and not pack_neighbors:
+            # Only this path forwards the reuse factor to nnet::dense_resource, which aborts on invalid values.
+            node.model.config.backend.set_closest_reuse_factor(node, n_features_in, n_features_out)
+        reuse_factor = node.get_attr('reuse_factor')
         n_macs = n_neighbors * n_features_in * n_features_out
         multiplier_limit = max(1, n_macs // reuse_factor)
 
@@ -255,7 +260,7 @@ class HIndexedConv2DConfigTemplate(hls4ml.backends.template.LayerConfigTemplate)
         params['n_features_out'] = n_features_out
         params['reuse_factor'] = reuse_factor
         params['multiplier_limit'] = multiplier_limit
-        params['pack_neighbors'] = 'true' if node.get_attr('pack_neighbors', False) else 'false'
+        params['pack_neighbors'] = 'true' if pack_neighbors else 'false'
 
         main_config = self.template.format(**params)
 
