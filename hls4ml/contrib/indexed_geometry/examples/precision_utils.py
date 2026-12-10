@@ -1,6 +1,6 @@
 """
 precision_utils.py
-====================
+==================
 Utility functions for converting Keras models with non-standard pixel
 geometry to hls4ml firmware, with automatic fixed-point precision
 inference.
@@ -12,11 +12,10 @@ magnitude per layer, then automatically selects per-layer ``ap_fixed``
 precisions with sufficient integer width to avoid overflow.
 
 This is an example-only helper, not part of the ``indexed_geometry``
-contrib package itself: it isn't specific to the custom layers, and
-hls4ml's own built-in 'auto' precision inference is the recommended
-starting point for new models (see the package README, "Choosing
-precision"). It's kept here because both examples in this directory
-were originally developed and validated against it.
+contrib package. hls4ml's built-in 'auto' precision inference does not
+cover the indexed_geometry layers (see the package README, "Choosing
+precision"), so the examples in this directory use this profiling-based
+helper instead.
 
 Typical usage
 -------------
@@ -37,16 +36,11 @@ Typical usage
 
 Notes
 -----
-- The profiling pass runs entirely in Keras/NumPy -- no HLS compilation
+- The profiling pass runs entirely in Keras/NumPy, so no HLS compilation
   is required at this stage.
-- ``NeighborGatherLayer`` models can be profiled and run directly with
-  real neighbor indices (``-1`` included): its zero-masking is a
-  multiplicative mask applied regardless of what "garbage" index
-  ``tf.gather`` substitutes internally for ``-1``, so ``predict()``
-  already returns the correct, zero-masked result without any index
-  substitution. The optional ``profile_model`` parameter below is for
-  models that genuinely need a different network for profiling than for
-  conversion; it is not needed to work around ``-1`` indices.
+- Models containing ``NeighborGatherLayer`` can be profiled directly with
+  real neighbor indices (``-1`` included): the layer zero-masks border
+  slots itself.
 """
 
 import math
@@ -99,7 +93,7 @@ def _profile_activations(model, x_sample):
     ----------
     model : tf.keras.Model
         Model to profile. Must be executable with ``predict()`` on
-        ``x_sample`` without errors (i.e. no ``-1`` neighbor indices).
+        ``x_sample``.
     x_sample : np.ndarray
         Representative input batch.
 
@@ -118,14 +112,6 @@ def _profile_activations(model, x_sample):
         layer_names.append(layer.name)
 
     debug_model = tf.keras.Model(inputs=model.inputs, outputs=layer_outputs)
-
-    for layer in model.layers:
-        try:
-            debug_layer = debug_model.get_layer(layer.name)
-            if layer.get_weights():
-                debug_layer.set_weights(layer.get_weights())
-        except ValueError:
-            pass
 
     results = debug_model.predict(x_sample, verbose=0)
     if not isinstance(results, list):
@@ -157,17 +143,15 @@ def get_hls_config(
     ----------
     model : tf.keras.Model
         The Keras model to convert. May contain neighbor indices with
-        ``-1`` values (border pixels): ``NeighborGatherLayer`` handles
-        these correctly on its own, so no index substitution is needed.
+        ``-1`` values (border pixels), which ``NeighborGatherLayer``
+        zero-masks itself.
     x_sample : np.ndarray
         A representative input batch (typically 10-50 samples). Used
-        only for profiling -- no HLS compilation is performed.
+        only for profiling; no HLS compilation is performed.
     profile_model : tf.keras.Model, optional
-        An alternative model used exclusively for the profiling pass,
-        for cases where profiling genuinely needs a different network
-        than the one being converted (not needed to work around ``-1``
-        neighbor indices; see the module docstring). Precision decisions
-        are still applied to ``model``.
+        An alternative model used exclusively for the profiling pass, for
+        cases where profiling needs a different network than the one being
+        converted. Precision decisions are still applied to ``model``.
     default_frac_bits : int
         Number of fractional bits for all ``ap_fixed`` types (default 16).
     safety_margin : int
@@ -191,7 +175,7 @@ def get_hls_config(
     """
     if verbose:
         print('=' * 60)
-        print('  precision_utils -- automatic precision inference')
+        print('  precision_utils: automatic precision inference')
         print('=' * 60)
         print(f'  Profiling {len(x_sample)} sample(s)...')
 
@@ -228,9 +212,11 @@ def get_hls_config(
 
         if name in hls_config['LayerName']:
             cfg = hls_config['LayerName'][name]
-            cfg['Precision'] = {'result': precision}
+            layer_precision = dict(cfg['Precision']) if isinstance(cfg.get('Precision'), dict) else {}
+            layer_precision['result'] = precision
             if isinstance(layer, (tf.keras.layers.Dense, tf.keras.layers.BatchNormalization)):
-                cfg['Precision']['accum'] = precision
+                layer_precision['accum'] = precision
+            cfg['Precision'] = layer_precision
 
         if verbose:
             display_name = name if len(name) <= 45 else name[:42] + '...'
