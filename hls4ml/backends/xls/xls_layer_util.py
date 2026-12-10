@@ -184,12 +184,17 @@ def xls_extra_func_params(node: Layer) -> list[XLSConstDefinition]:
         assert len(layer.outputs) == 1, f'Reshape layer should have exactly one output variable, got {layer.outputs}'
         return list(layer.get_output_variable().xls_dims)
     elif class_name == 'Softmax':
+        # The exponent sum is resized into inv_inp_t before indexing the inverse table.
+        inv_inp_modes = xls_named_type_definitions(layer, 'inv_inp_t', keys=['rounding_mode', 'overflow_mode'])
         match layer.get_attr('implementation'):
             case 'stable':
-                return xls_named_type_definitions(layer, 'inp_norm_t')
+                return (
+                    xls_named_type_definitions(layer, 'accum_t')
+                    + xls_named_type_definitions(layer, 'inp_norm_t')
+                    + inv_inp_modes
+                )
             case 'latency':
-                # The exponent sum is resized into inv_inp_t before indexing the inverse table.
-                return xls_named_type_definitions(layer, 'inv_inp_t', keys=['rounding_mode', 'overflow_mode'])
+                return xls_named_type_definitions(layer, 'accum_t') + inv_inp_modes
             case _:
                 return []
     elif class_name == 'Transpose':

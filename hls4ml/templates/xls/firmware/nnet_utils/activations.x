@@ -404,29 +404,68 @@ fn argmax_test() {
 // =========================================================================
 // ------------------------------ Softmax ----------------------------------
 
+// Sum with the balanced adder tree of the C++ reference (nnet::reduce with Op_add<accum_t>):
+// each level adds pairs of neighbouring partial sums, and an unpaired last one moves up unchanged.
+fn reduce_add
+    <NB: u32, BE: s32, ROUNDING: RoundingMode, OVERFLOW: OverflowMode, DIM: u32,
+    LEVELS: u32 = {std::clog2(DIM)}>
+(x: FixedPoint<NB, BE>[DIM]) -> FixedPoint<NB, BE> {
+    let sums = for (level, sums) in u32:0..LEVELS {
+        let stride = u32:1 << level;
+        for (i, sums) in u32:0..DIM {
+            if (i & ((stride << 1) - u32:1)) == u32:0 && i + stride < DIM {
+                update(sums, i, fixed_point_util::resize<NB, BE, ROUNDING, OVERFLOW>(
+                    fixed_point::add(sums[i], sums[i + stride])
+                ))
+            } else {
+                sums
+            }
+        }(sums)
+    }(x);
+    sums[0]
+}
+
+// The order matters when the sum saturates
+#[test]
+fn test_reduce_add() {
+    let R = RoundingMode::TRN;
+    let O = OverflowMode::SAT;
+    let x = fixed_point_util::make_fixed_points_1d<0>([s4:7]);
+    assert_eq(fixed_point::make_fixed_point<0>(s4:7), reduce_add<4, 0, R, O>(x));
+    // (7 + 7) + -8 = 7 + -8 = -1
+    let x = fixed_point_util::make_fixed_points_1d<0>([s4:7, 7, -8]);
+    assert_eq(fixed_point::make_fixed_point<0>(s4:-1), reduce_add<4, 0, R, O>(x));
+    // (7 + 7) + (-8 + -8) = 7 + -8 = -1. Left to right, the sum would be -8.
+    let x = fixed_point_util::make_fixed_points_1d<0>([s4:7, 7, -8, -8]);
+    assert_eq(fixed_point::make_fixed_point<0>(s4:-1), reduce_add<4, 0, R, O>(x));
+    // ((7 + 7) + (-8 + -8)) + 7 = 6. Left to right, the sum would be -1.
+    let x = fixed_point_util::make_fixed_points_1d<0>([s4:7, 7, -8, -8, 7]);
+    assert_eq(fixed_point::make_fixed_point<0>(s4:6), reduce_add<4, 0, R, O>(x));
+}
+
 pub fn softmax_latency
     <NB_OUT: u32, BE_OUT: s32,
     ROUNDING: RoundingMode,
     OVERFLOW: OverflowMode,
+    NB_ACCUM: u32, BE_ACCUM: s32, ROUNDING_ACCUM: RoundingMode, OVERFLOW_ACCUM: OverflowMode,
     ROUNDING_INV_IN: RoundingMode, OVERFLOW_INV_IN: OverflowMode,
     NB_IN: u32, BE_IN: s32,
     NB_EXP: u32, BE_EXP: s32, SIZE_EXP: u32, LOG2_STEP_EXP: s32,
     NB_INV_IN: u32, BE_INV_IN: s32, NB_INV: u32, BE_INV: s32, SIZE_INV: u32, LOG2_STEP_INV: s32,
-    DIM: u32,
-    NB_SUM_EXP: u32 = {NB_EXP + std::clog2(DIM)},
-    BE_SUM_EXP: s32 = {BE_EXP}>(
+    DIM: u32>(
         y: FixedPoint<NB_IN, BE_IN>[DIM],
         exp_lut: LookupTable<NB_IN, BE_IN, NB_EXP, BE_EXP, SIZE_EXP, LOG2_STEP_EXP>,
         inv_lut: LookupTable<NB_INV_IN, BE_INV_IN, NB_INV, BE_INV, SIZE_INV, LOG2_STEP_INV>,
     ) -> FixedPoint<NB_OUT, BE_OUT>[DIM] {
 
-    // Compute exp() with Lookup Tables
+    // Compute exp() with Lookup Tables, as ACCUM_T
     let exp = lookup_table::eval_1d(exp_lut, y);
+    let exp = for (i, acc) in 0..DIM {
+        update(acc, i, fixed_point_util::resize<NB_ACCUM, BE_ACCUM, ROUNDING_ACCUM, OVERFLOW_ACCUM>(exp[i]))
+    }(zero!<FixedPoint<NB_ACCUM, BE_ACCUM>[DIM]>());
 
     // Sum all exponents
-    let sum_exp = for (i, acc) in 0..DIM {
-        fixed_point_util::add_already_widened(exp[i], acc)
-    }(zero!<FixedPoint<NB_SUM_EXP, BE_SUM_EXP>>());
+    let sum_exp = reduce_add<NB_ACCUM, BE_ACCUM, ROUNDING_ACCUM, OVERFLOW_ACCUM>(exp);
     let sum_exp = fixed_point_util::resize<NB_INV_IN, BE_INV_IN, ROUNDING_INV_IN, OVERFLOW_INV_IN>(sum_exp);
     let inv_sum_exp = lookup_table::eval(inv_lut, sum_exp);
 
@@ -447,15 +486,14 @@ pub fn softmax_stable
     <NB_OUT: u32, BE_OUT: s32,
     ROUNDING: RoundingMode,
     OVERFLOW: OverflowMode,
+    NB_ACCUM: u32, BE_ACCUM: s32, ROUNDING_ACCUM: RoundingMode, OVERFLOW_ACCUM: OverflowMode,
     // x_max - x_i
     NB_INP_NORM: u32, BE_INP_NORM: s32, ROUNDING_INP_NORM: RoundingMode, OVERFLOW_INP_NORM: OverflowMode,
+    ROUNDING_INV_IN: RoundingMode, OVERFLOW_INV_IN: OverflowMode,
     NB_IN: u32, BE_IN: s32,
     NB_EXP: u32, BE_EXP: s32, SIZE_EXP: u32, LOG2_STEP_EXP: s32,
     NB_INV_IN: u32, BE_INV_IN: s32, NB_INV: u32, BE_INV: s32, SIZE_INV: u32, LOG2_STEP_INV: s32,
-    DIM: u32,
-    // sum(exp(-(x_max-x_i)
-    NB_SUM_EXP: u32 = {NB_EXP + std::clog2(DIM)},
-    BE_SUM_EXP: s32 = {BE_EXP}>(
+    DIM: u32>(
         x: FixedPoint<NB_IN, BE_IN>[DIM],
         // f(x) = exp(-x)
         exp_neg_lut: LookupTable<NB_INP_NORM, BE_INP_NORM, NB_EXP, BE_EXP, SIZE_EXP, LOG2_STEP_EXP>,
@@ -471,15 +509,12 @@ pub fn softmax_stable
             fixed_point::sub(x_max, x[i])
         );
         let exp_dx = lookup_table::eval(exp_neg_lut, d_xmax_xi);
-        update(acc, i, exp_dx)
-    }(zero!<FixedPoint<NB_EXP, BE_EXP>[DIM]>());
+        update(acc, i, fixed_point_util::resize<NB_ACCUM, BE_ACCUM, ROUNDING_ACCUM, OVERFLOW_ACCUM>(exp_dx))
+    }(zero!<FixedPoint<NB_ACCUM, BE_ACCUM>[DIM]>());
 
     // Sum all exponents
-    let sum_exp = for (i, acc) in 0..DIM {
-        fixed_point_util::add_already_widened(exp[i], acc)
-    }(zero!<FixedPoint<NB_SUM_EXP, BE_SUM_EXP>>());
-    // Truncate.
-    let sum_exp = fixed_point_util::resize<NB_INV_IN, BE_INV_IN, ROUNDING, OVERFLOW>(sum_exp);
+    let sum_exp = reduce_add<NB_ACCUM, BE_ACCUM, ROUNDING_ACCUM, OVERFLOW_ACCUM>(exp);
+    let sum_exp = fixed_point_util::resize<NB_INV_IN, BE_INV_IN, ROUNDING_INV_IN, OVERFLOW_INV_IN>(sum_exp);
     // 1 / sum(exp)
     let inv_sum_exp = lookup_table::eval(inv_lut, sum_exp);
 
