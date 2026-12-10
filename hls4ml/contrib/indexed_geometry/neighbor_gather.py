@@ -29,10 +29,6 @@ import hls4ml.backends.template
 import hls4ml.converters
 import hls4ml.model.layers
 
-# ============================================================
-# 1.  hls4ml IR layer class
-# ============================================================
-
 
 class HNeighborGather2D(hls4ml.model.layers.Layer):
     """
@@ -70,11 +66,6 @@ class HNeighborGather2D(hls4ml.model.layers.Layer):
         else:
             out_shape = [n_pixels, n_neighbors, n_features]
         self.add_output_variable(out_shape)
-
-
-# ============================================================
-# 2.  Keras v2 parser
-# ============================================================
 
 
 def parse_neighbor_gather_layer(keras_layer, input_names, input_shapes, data_reader):
@@ -138,11 +129,6 @@ def parse_neighbor_gather_layer(keras_layer, input_names, input_shapes, data_rea
     return layer, out_shape
 
 
-# ============================================================
-# 3.  Helper: C array literal from neighbor indices
-# ============================================================
-
-
 def _indices_to_c_array(indices_list):
     """
     Flatten a list-of-lists of integer neighbor indices into a C
@@ -161,10 +147,6 @@ def _indices_to_c_array(indices_list):
             flat.append(int(row))
     return '{' + ', '.join(str(v) for v in flat) + '}'
 
-
-# ============================================================
-# 4.  HLS config and function call templates
-# ============================================================
 
 _gather2d_config_template = """\
 struct config{index} : nnet::neighbor_gather_config {{
@@ -214,11 +196,6 @@ class HNeighborGather2DFunctionTemplate(hls4ml.backends.template.FunctionCallTem
         return self.template.format(**params)
 
 
-# ============================================================
-# 5.  Registration (executed automatically on import)
-# ============================================================
-
-
 def _register():
     from hls4ml.converters.keras_v2_to_hls import layer_handlers
     from hls4ml.model.layers import layer_map
@@ -239,7 +216,7 @@ def _register():
     for backend_name in ['Vivado', 'Vitis']:
         try:
             backend = hls4ml.backends.get_backend(backend_name)
-        except Exception:
+        except KeyError:
             continue
         backend.register_template(HNeighborGather2DConfigTemplate)
         backend.register_template(HNeighborGather2DFunctionTemplate)

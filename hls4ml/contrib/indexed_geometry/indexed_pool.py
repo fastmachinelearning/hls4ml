@@ -34,10 +34,6 @@ import hls4ml.converters
 import hls4ml.model.layers
 from hls4ml.model.attributes import TypeAttribute
 
-# ============================================================
-# 1.  hls4ml IR layer class
-# ============================================================
-
 
 class HIndexedPool2D(hls4ml.model.layers.Layer):
     """
@@ -79,11 +75,6 @@ class HIndexedPool2D(hls4ml.model.layers.Layer):
 
         out_shape = [n_pixels, n_features]
         self.add_output_variable(out_shape)
-
-
-# ============================================================
-# 2.  Keras v2 parser
-# ============================================================
 
 
 def parse_indexed_pooling_layer(keras_layer, input_names, input_shapes, data_reader):
@@ -134,10 +125,6 @@ def parse_indexed_pooling_layer(keras_layer, input_names, input_shapes, data_rea
     return layer, out_shape
 
 
-# ============================================================
-# 3.  HLS config and function call templates
-# ============================================================
-
 _indexed_pool_config_template = """\
 struct config{index} : nnet::indexed_pool_config {{
     static const unsigned n_pixels    = {n_pixels};
@@ -185,11 +172,6 @@ class HIndexedPool2DFunctionTemplate(hls4ml.backends.template.FunctionCallTempla
             return _indexed_avgpool_function_template.format(**params)
 
 
-# ============================================================
-# 4.  Registration (executed automatically on import)
-# ============================================================
-
-
 def _register():
     from hls4ml.converters.keras_v2_to_hls import layer_handlers
     from hls4ml.model.layers import layer_map
@@ -210,7 +192,7 @@ def _register():
     for backend_name in ['Vivado', 'Vitis']:
         try:
             backend = hls4ml.backends.get_backend(backend_name)
-        except Exception:
+        except KeyError:
             continue
         backend.register_template(HIndexedPool2DConfigTemplate)
         backend.register_template(HIndexedPool2DFunctionTemplate)

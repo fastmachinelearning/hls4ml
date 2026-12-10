@@ -49,10 +49,6 @@ import hls4ml.model.layers
 from hls4ml.converters.keras_v2_to_hls import get_weights_data
 from hls4ml.model.attributes import TypeAttribute
 
-# ============================================================
-# 1.  hls4ml IR layer class
-# ============================================================
-
 
 class HIndexedConv2D(hls4ml.model.layers.Layer):
     """
@@ -117,11 +113,6 @@ class HIndexedConv2D(hls4ml.model.layers.Layer):
             data=self.get_attr('bias_data'),
             quantizer=self.get_attr('bias_quantizer'),
         )
-
-
-# ============================================================
-# 2.  Keras v2 parser
-# ============================================================
 
 
 def parse_indexed_convolution_layer(keras_layer, input_names, input_shapes, data_reader):
@@ -190,10 +181,6 @@ def parse_indexed_convolution_layer(keras_layer, input_names, input_shapes, data
     out_shape = [None, n_pixels, n_features_out]
     return layer, out_shape
 
-
-# ============================================================
-# 3.  HLS config and function call templates
-# ============================================================
 
 _indexed_conv_config_template = """\
 struct config{index} : nnet::indexed_conv_config {{
@@ -295,11 +282,6 @@ class HIndexedConv2DFunctionTemplate(hls4ml.backends.template.FunctionCallTempla
         return self.template.format(**params)
 
 
-# ============================================================
-# 4.  Registration (executed automatically on import)
-# ============================================================
-
-
 def _register():
     from hls4ml.converters.keras_v2_to_hls import layer_handlers
     from hls4ml.model.layers import layer_map
@@ -320,7 +302,7 @@ def _register():
     for backend_name in ['Vivado', 'Vitis']:
         try:
             backend = hls4ml.backends.get_backend(backend_name)
-        except Exception:
+        except KeyError:
             continue
         backend.register_template(HIndexedConv2DConfigTemplate)
         backend.register_template(HIndexedConv2DFunctionTemplate)
