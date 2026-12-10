@@ -15,6 +15,9 @@ from hls4ml.utils.dependency import requires
 if typing.TYPE_CHECKING:
     from hls4ml.model import ModelGraph
 
+# Backends that use the Vivado or Vitis HLS code of the kernels
+_vitis_flavor_backends = ('vivado', 'vitis', 'vivadoaccelerator', 'coyote', 'vitisunified')
+
 
 def add_kernel_wrapper(index: int, n_in: int, n_out: int):
     wrapper = f"""template <typename inp_t, typename out_t, typename DUMMY> struct dense_da_wrapper_{index} {{
@@ -121,8 +124,11 @@ class DistributedArithmeticCodegen(OptimizerPass):
             bias = node.attributes['bias'].data.ravel()
             assert len(bias) == n_out
             out += bias
-        backend = model.config.get_config_value('Backend').lower()
-        assert backend in ('vitis', 'vivado')
+        backend = model.config.get_config_value('Backend')
+        if backend.lower() not in _vitis_flavor_backends:
+            raise NotImplementedError(
+                f'The {backend} backend does not support the distributed arithmetic strategy (layer {node.name})'
+            )
         comb = trace(inp, out)
         node.attributes['da_kernel_cost'] = comb.cost
         flavor = 'vitis'
@@ -357,8 +363,11 @@ class DistributedArithmeticEinsumCodegen(OptimizerPass):
         fn_strs = []
         fn_calls = []
 
-        backend = model.config.get_config_value('Backend').lower()
-        assert backend in ('vitis', 'vivado')
+        backend = model.config.get_config_value('Backend')
+        if backend.lower() not in _vitis_flavor_backends:
+            raise NotImplementedError(
+                f'The {backend} backend does not support the distributed arithmetic strategy (layer {node.name})'
+            )
         flavor = 'vitis'
 
         node.attributes['da_kernel_cost'] = 0.0
@@ -415,15 +424,15 @@ class DACombinationalTemplate(OptimizerPass):
             node.attributes['da_comb_logic'] = comb
 
         comb = node.attributes['da_comb_logic']
-        backend = model.config.get_config_value('Backend').lower()
+        backend = model.config.get_config_value('Backend')
         node.attributes['da_comb_logic'] = comb
 
-        if backend in ('vitis', 'vivado'):
+        if backend.lower() in _vitis_flavor_backends:
             flavor = 'vitis'
-        elif backend == 'altera':
+        elif backend.lower() == 'altera':
             flavor = 'altera'
         else:
-            raise ValueError(f'Unsupported backend {backend} for DACombinational layer.')
+            raise NotImplementedError(f'The {backend} backend does not support DACombinational layers (layer {node.name})')
 
         fn_name = f'da_comblogic_{node.index}'
 
