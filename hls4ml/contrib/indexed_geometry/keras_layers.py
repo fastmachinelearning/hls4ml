@@ -86,8 +86,8 @@ class IndexedConvolutionLayer(tf.keras.layers.Layer):
     Applies a depthwise convolution over the neighbor dimension per pixel.
 
     Wraps a ``Conv2D`` (when ``use_3d_conv=False``) or ``Conv3D``
-    (when ``use_3d_conv=True``) with ``kernel_size=(1, 7)`` /
-    ``(1, 7, temporal_kernel_size)``, ``padding='valid'``,
+    (when ``use_3d_conv=True``) with ``kernel_size=(1, n_neighbors)`` /
+    ``(1, n_neighbors, temporal_kernel_size)``, ``padding='valid'``,
     ``activation='relu'``.
 
     Input shape:
@@ -117,22 +117,29 @@ class IndexedConvolutionLayer(tf.keras.layers.Layer):
         self.use_3d_conv = use_3d_conv
         self.temporal_kernel_size = temporal_kernel_size
         self.filters = filters
-        if use_3d_conv:
+        self.conv = None
+
+    def build(self, input_shape):
+        n_neighbors = input_shape[2]
+        if n_neighbors is None:
+            raise ValueError(f'{self.name}: the neighbor dimension (axis 2) of the input must be statically known.')
+        if self.use_3d_conv:
             self.conv = tf.keras.layers.Conv3D(
-                filters=filters,
-                kernel_size=(1, 7, temporal_kernel_size),
+                filters=self.filters,
+                kernel_size=(1, n_neighbors, self.temporal_kernel_size),
                 padding='valid',
                 activation='relu',
-                name=f'{name}_internal_conv3d',
+                name=f'{self.name}_internal_conv3d',
             )
         else:
             self.conv = tf.keras.layers.Conv2D(
-                filters=filters,
-                kernel_size=(1, 7),
+                filters=self.filters,
+                kernel_size=(1, n_neighbors),
                 padding='valid',
                 activation='relu',
-                name=f'{name}_internal_conv2d',
+                name=f'{self.name}_internal_conv2d',
             )
+        super().build(input_shape)
 
     def call(self, x):
         x = self.conv(x)
@@ -160,7 +167,7 @@ class IndexedPoolingLayer(tf.keras.layers.Layer):
 
     Wraps a ``MaxPool2D`` / ``AveragePooling2D`` (when ``use_3d_conv=False``)
     or ``MaxPool3D`` / ``AveragePooling3D`` (when ``use_3d_conv=True``) with
-    ``pool_size=(1, 7)`` / ``(1, 7, temporal_pool_size)``,
+    ``pool_size=(1, n_neighbors)`` / ``(1, n_neighbors, temporal_pool_size)``,
     ``padding='valid'``.
 
     Input shape:
@@ -190,21 +197,28 @@ class IndexedPoolingLayer(tf.keras.layers.Layer):
         self.use_3d_conv = use_3d_conv
         self.pooling_type = pooling_type.lower()
         self.temporal_pool_size = temporal_pool_size
-        pool_layer_name = f'{name}_internal_pool'
+        self.pool = None
+
+    def build(self, input_shape):
+        n_neighbors = input_shape[2]
+        if n_neighbors is None:
+            raise ValueError(f'{self.name}: the neighbor dimension (axis 2) of the input must be statically known.')
+        pool_layer_name = f'{self.name}_internal_pool'
         if self.use_3d_conv:
             PoolLayer = tf.keras.layers.MaxPool3D if self.pooling_type == 'max' else tf.keras.layers.AveragePooling3D
             self.pool = PoolLayer(
-                pool_size=(1, 7, self.temporal_pool_size),
+                pool_size=(1, n_neighbors, self.temporal_pool_size),
                 padding='valid',
                 name=pool_layer_name,
             )
         else:
             PoolLayer = tf.keras.layers.MaxPool2D if self.pooling_type == 'max' else tf.keras.layers.AveragePooling2D
             self.pool = PoolLayer(
-                pool_size=(1, 7),
+                pool_size=(1, n_neighbors),
                 padding='valid',
                 name=pool_layer_name,
             )
+        super().build(input_shape)
 
     def call(self, x):
         x = self.pool(x)
