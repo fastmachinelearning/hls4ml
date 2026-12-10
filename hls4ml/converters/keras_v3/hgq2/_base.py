@@ -31,15 +31,6 @@ def extract_fixed_quantizer_config(q, tensor: 'KerasTensor', is_input: bool) -> 
     k, B, I = ops.convert_to_numpy(k), ops.convert_to_numpy(B), ops.convert_to_numpy(I)
     I = np.where(B > 0, I, 0)  # type: ignore
 
-    if np.size(k) != 1:
-        k = np.broadcast_to(k.astype(np.int16), (1,) + shape)  # type: ignore
-        B = np.broadcast_to(B.astype(np.int16), (1,) + shape)  # type: ignore
-        I = np.broadcast_to(I.astype(np.int16), (1,) + shape)
-    else:
-        k = np.ravel(k).astype(np.int16)
-        B = np.ravel(B).astype(np.int16)
-        I = np.ravel(I).astype(np.int16)
-
     # A channel can be trained down to a negative total width. Clamp to 0, not 1: B == 0 is the
     # constant-zero encoding generate_mask_fn understands, while B == 1 would bring the channel
     # back as a live 1-bit one. I is legitimately negative and already zeroed for these above.
@@ -50,6 +41,15 @@ def extract_fixed_quantizer_config(q, tensor: 'KerasTensor', is_input: bool) -> 
             stacklevel=2,
         )
     B = np.maximum(B, 0)
+
+    if np.size(k) != 1:
+        k = np.broadcast_to(k.astype(np.int16), (1,) + shape)  # type: ignore
+        B = np.broadcast_to(B.astype(np.int16), (1,) + shape)  # type: ignore
+        I = np.broadcast_to(I.astype(np.int16), (1,) + shape)
+    else:
+        k = np.ravel(k).astype(np.int16)
+        B = np.ravel(B).astype(np.int16)
+        I = np.ravel(I).astype(np.int16)
 
     overflow_mode: str = internal_q.overflow_mode
     round_mode: str = internal_q.round_mode
