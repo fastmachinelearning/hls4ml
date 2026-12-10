@@ -453,3 +453,25 @@ def test_neighbor_index_isolated_pixel_warns(test_case_id):
     neighbor_indices[5, :] = -1
     with pytest.warns(UserWarning, match='no valid neighbor'):
         _convert_gather_only(neighbor_indices, str(test_root_path / test_case_id))
+
+
+@pytest.mark.parametrize('pack_neighbors', [False, True])
+def test_border_pixels_io_stream(test_case_id, pack_neighbors):
+    """Border slots (index -1) are zero-masked in io_stream, packed and unpacked."""
+    neighbor_indices = _circular_neighbor_map(with_border=True)
+
+    inp = tf.keras.Input(shape=(N_PIXELS, N_FEATURES), name='input_1')
+    x = NeighborGatherLayer(neighbor_indices=neighbor_indices, use_3d_conv=False, name='gather_1')(inp)
+    x = IndexedConvolutionLayer(use_3d_conv=False, temporal_kernel_size=1, filters=N_FILT_1, name='conv_1')(x)
+    x = tf.keras.layers.GlobalAveragePooling1D(name='gap')(x)
+    x = tf.keras.layers.Dense(2, activation='linear', name='output_dense')(x)
+    kmodel = tf.keras.Model(inputs=inp, outputs=x)
+
+    hls_config = hls4ml.utils.config_from_keras_model(
+        kmodel, granularity='name', backend='Vitis', default_precision='fixed<24,12>'
+    )
+    if pack_neighbors:
+        hls_config['LayerName']['gather_1']['PackNeighbors'] = True
+        hls_config['LayerName']['conv_1']['PackNeighbors'] = True
+
+    _convert_and_compare(kmodel, hls_config, str(test_root_path / test_case_id), 'io_stream')

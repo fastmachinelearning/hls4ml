@@ -89,24 +89,33 @@ Loop_Pixels:
 // convention (see e.g. nnet::conv_1d_cl in nnet_conv1d.h /
 // nnet_conv1d_stream.h). Consumes one
 // nnet::array<data_T, n_features>-wide packet per pixel (input order
-// p = 0..n_pixels-1) and produces one
-// nnet::array<res_T, n_neighbors * n_features> packet per pixel,
-// containing the K gathered neighbor feature-vectors flattened as
-// [k * n_features + f] — the same flat layout already used by the
-// io_parallel kernel and by nnet_indexed_conv.h / nnet_indexed_pool.h.
+// p = 0..n_pixels-1).
 //
-// Two-stage dataflow, mirroring the manual streaming pattern validated:
-// (1) buffer all pixels, replicated n_neighbors times to
-// allow parallel random-access reads; (2) for each output pixel, fetch
-// its n_neighbors neighbors via CONFIG_T::indices uniformly (no
-// special-casing of any slot) and emit the gathered packet. Border
-// slots (index == -1) are zero-masked, matching io_parallel semantics
-// exactly.
+// Unpacked mode (pack_neighbors = false) produces n_neighbors packets of
+// width n_features per pixel, one per cycle, so the input buffer is
+// stored once. Packed mode (pack_neighbors = true) produces one packet of
+// width n_neighbors * n_features per pixel, flattened as
+// [k * n_features + f] (the same layout as the io_parallel kernel and
+// nnet_indexed_conv.h / nnet_indexed_pool.h). All neighbors are read in the
+// same cycle, so the input buffer is replicated n_neighbors times.
+//
+// Two-stage dataflow: (1) buffer all pixels; (2) for each output pixel,
+// fetch its neighbors via CONFIG_T::indices and emit the gathered
+// packet. Border slots (index == -1) are zero-masked, matching io_parallel.
+
+// Tag used to select the packed or unpacked implementation at compile
+// time, so that only the selected one is instantiated.
+template <bool pack_neighbors> struct gather_pack_tag {};
+
+// Number of copies of the input buffer: one per neighbor in packed mode, one otherwise.
+template <typename CONFIG_T> struct gather_buffer_copies {
+    static const unsigned value = CONFIG_T::pack_neighbors ? CONFIG_T::n_neighbors : 1;
+};
 
 template <class data_T, typename CONFIG_T>
-void store_gather_input_stream(
-    hls::stream<data_T> &data_stream,
-    typename data_T::value_type local_buffer[CONFIG_T::n_neighbors][CONFIG_T::n_pixels][CONFIG_T::n_features]) {
+void store_gather_input_stream(hls::stream<data_T> &data_stream,
+                               typename data_T::value_type local_buffer[gather_buffer_copies<CONFIG_T>::value]
+                                                                       [CONFIG_T::n_pixels][CONFIG_T::n_features]) {
     #pragma HLS INLINE off
 
 Loop_Pixels:
@@ -114,7 +123,7 @@ Loop_Pixels:
         #pragma HLS PIPELINE II=1
         data_T in_pack = data_stream.read();
     Loop_Replicate:
-        for (unsigned k = 0; k < CONFIG_T::n_neighbors; k++) {
+        for (unsigned k = 0; k < gather_buffer_copies<CONFIG_T>::value; k++) {
         #pragma HLS UNROLL
         Loop_Features:
             for (unsigned f = 0; f < CONFIG_T::n_features; f++) {
@@ -127,14 +136,12 @@ Loop_Pixels:
 
 template <class res_T, typename CONFIG_T>
 void fetch_gather_output_stream(
-    typename res_T::value_type local_buffer[CONFIG_T::n_neighbors][CONFIG_T::n_pixels][CONFIG_T::n_features],
+    typename res_T::value_type local_buffer[gather_buffer_copies<CONFIG_T>::value][CONFIG_T::n_pixels][CONFIG_T::n_features],
     hls::stream<res_T> &res_stream) {
 #pragma HLS INLINE off
 
-// hls4ml packs the neighbor dimension as successive stream writes
-// (one res_T packet of width n_features per neighbor), not as a
-// single wide packet of n_neighbors*n_features -- confirmed against
-// the generated layer2_t = nnet::array<T, n_features> in defines.h.
+// The neighbor dimension is emitted as successive stream writes: one res_T
+// packet of width n_features per neighbor.
 Loop_Pixels:
     for (unsigned p = 0; p < CONFIG_T::n_pixels; p++) {
     Loop_Neighbors:
@@ -145,7 +152,7 @@ Loop_Pixels:
         Loop_Features:
             for (unsigned f = 0; f < CONFIG_T::n_features; f++) {
                 #pragma HLS UNROLL
-                out_pack[f] = (idx != -1) ? static_cast<typename res_T::value_type>(local_buffer[k][idx][f])
+                out_pack[f] = (idx != -1) ? static_cast<typename res_T::value_type>(local_buffer[0][idx][f])
                                           : static_cast<typename res_T::value_type>(0);
             }
             res_stream.write(out_pack);
@@ -155,13 +162,12 @@ Loop_Pixels:
 
 template <class res_T, typename CONFIG_T>
 void fetch_gather_output_stream_packed(
-    typename res_T::value_type local_buffer[CONFIG_T::n_neighbors][CONFIG_T::n_pixels][CONFIG_T::n_features],
+    typename res_T::value_type local_buffer[gather_buffer_copies<CONFIG_T>::value][CONFIG_T::n_pixels][CONFIG_T::n_features],
     hls::stream<res_T> &res_stream) {
 #pragma HLS INLINE off
 
-// Packed variant: one res_T packet of width n_neighbors*n_features
-// per pixel, all K neighbors gathered in the same cycle via
-// UNROLL (mirrors the manual fetch_gather_output pattern).
+// One res_T packet of width n_neighbors * n_features per pixel, with all
+// neighbors gathered in the same cycle.
 Loop_Pixels:
     for (unsigned p = 0; p < CONFIG_T::n_pixels; p++) {
         #pragma HLS PIPELINE II=1
@@ -183,21 +189,43 @@ Loop_Pixels:
 }
 
 template <class data_T, class res_T, typename CONFIG_T>
-void neighbor_gather_2d(hls::stream<data_T> &data_stream, hls::stream<res_T> &res_stream) {
+void neighbor_gather_2d_stream_impl(hls::stream<data_T> &data_stream, hls::stream<res_T> &res_stream,
+                                    gather_pack_tag<true>) {
     #pragma HLS INLINE off
     #pragma HLS DATAFLOW
 
-    typename data_T::value_type local_buffer[CONFIG_T::n_neighbors][CONFIG_T::n_pixels][CONFIG_T::n_features];
+    typename data_T::value_type local_buffer[gather_buffer_copies<CONFIG_T>::value][CONFIG_T::n_pixels]
+                                            [CONFIG_T::n_features];
     #pragma HLS ARRAY_PARTITION variable=local_buffer complete dim=1
     #pragma HLS ARRAY_PARTITION variable=local_buffer complete dim=3
     #pragma HLS STREAM variable=local_buffer type=pipo
 
     store_gather_input_stream<data_T, CONFIG_T>(data_stream, local_buffer);
-    if (CONFIG_T::pack_neighbors) {
-        fetch_gather_output_stream_packed<res_T, CONFIG_T>(local_buffer, res_stream);
-    } else {
-        fetch_gather_output_stream<res_T, CONFIG_T>(local_buffer, res_stream);
-    }
+    fetch_gather_output_stream_packed<res_T, CONFIG_T>(local_buffer, res_stream);
+}
+
+template <class data_T, class res_T, typename CONFIG_T>
+void neighbor_gather_2d_stream_impl(hls::stream<data_T> &data_stream, hls::stream<res_T> &res_stream,
+                                    gather_pack_tag<false>) {
+    #pragma HLS INLINE off
+    #pragma HLS DATAFLOW
+
+    typename data_T::value_type local_buffer[gather_buffer_copies<CONFIG_T>::value][CONFIG_T::n_pixels]
+                                            [CONFIG_T::n_features];
+    #pragma HLS ARRAY_PARTITION variable=local_buffer complete dim=1
+    #pragma HLS ARRAY_PARTITION variable=local_buffer complete dim=3
+    #pragma HLS STREAM variable=local_buffer type=pipo
+
+    store_gather_input_stream<data_T, CONFIG_T>(data_stream, local_buffer);
+    fetch_gather_output_stream<res_T, CONFIG_T>(local_buffer, res_stream);
+}
+
+template <class data_T, class res_T, typename CONFIG_T>
+void neighbor_gather_2d(hls::stream<data_T> &data_stream, hls::stream<res_T> &res_stream) {
+    #pragma HLS INLINE
+
+    neighbor_gather_2d_stream_impl<data_T, res_T, CONFIG_T>(data_stream, res_stream,
+                                                            gather_pack_tag<CONFIG_T::pack_neighbors>());
 }
 
 } // namespace nnet
