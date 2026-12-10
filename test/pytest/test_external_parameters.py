@@ -114,6 +114,18 @@ def test_invalid_selection_fails_at_conversion(tmp_path, cfg, error):
         _convert(_model((8,), 4), tmp_path, external=None, **cfg)
 
 
+def test_model_level_selection(tmp_path):
+    """A value under Model reaches every layer whose own entry does not set ExternalParameters."""
+    model = _model((8,), 4, hidden=6)
+    config = hls4ml.utils.config_from_keras_model(model, granularity='model', backend='Vitis', default_precision=PRECISION)
+    config['Model'].update({'Strategy': 'Resource', 'ReuseFactor': 2, 'ExternalParameters': ['weight', 'bias']})
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=str(tmp_path), backend='Vitis'
+    )
+    selected = {(p.layer, p.role) for p in ExternalParameterManifest.from_model(hls_model)}
+    assert selected == {('d1', 'weight'), ('d1', 'bias'), ('d', 'weight'), ('d', 'bias')}
+
+
 def test_bram_factor_is_deprecated(tmp_path):
     with pytest.warns(FutureWarning, match='BramFactor is deprecated'):
         _convert(_model((8,), 4), tmp_path, external=None, model_config={'BramFactor': 0})
