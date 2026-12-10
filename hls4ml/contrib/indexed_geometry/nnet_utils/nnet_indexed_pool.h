@@ -16,7 +16,7 @@ namespace nnet {
 // Input  (flat): [n_pixels * n_neighbors * n_features]
 // Output (flat): [n_pixels * n_features]
 //
-// No learned parameters — pure reduction over the neighbor dimension.
+// No learned parameters: pure reduction over the neighbor dimension.
 //
 // Border slots (index == -1) are zero-masked by neighbor_gather_2d
 // before pooling. For MaxPool this means border slots contribute 0

@@ -97,7 +97,7 @@ def test_neighbor_gather_packed_shape(test_case_id):
     parameters_h = Path(output_dir) / 'firmware' / 'parameters.h'
     params_content = parameters_h.read_text()
     assert 'pack_neighbors  = true' in params_content or 'pack_neighbors = true' in params_content, (
-        'pack_neighbors=true not found in generated config -- check '
+        'pack_neighbors=true not found in generated config, check '
         "HNeighborGather2DConfigTemplate.format() and the 'PackNeighbors' key resolution."
     )
 
@@ -247,7 +247,7 @@ def test_full_chain_with_batchnorm(test_case_id):
     # NeighborGatherLayer's own zero-masking (a multiplicative mask on
     # index == -1, applied regardless of which "garbage" index tf.gather
     # substitutes internally for -1) already handles border pixels
-    # correctly on its own -- no separate "safe indices" substitution is
+    # correctly on its own, with no separate "safe indices" substitution is
     # needed or, in fact, correct: substituting -1 -> 0 changes what the
     # layer computes at border pixels (real neighbor-0 data instead of
     # zero), which would make the Keras reference model compute a

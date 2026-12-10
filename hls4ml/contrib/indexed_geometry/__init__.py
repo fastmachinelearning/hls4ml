@@ -7,9 +7,9 @@ detector-pixel geometries indexed by a static neighbor map.
 Provides three custom Keras layers, and their hls4ml Extension API
 registration for the Vivado/Vitis backends (io_parallel and io_stream):
 
-    - ``NeighborGatherLayer``      -- gathers neighbor features per pixel
-    - ``IndexedConvolutionLayer``  -- applies a Conv2D per pixel
-    - ``IndexedPoolingLayer``      -- applies a MaxPool/AvgPool per pixel
+    - ``NeighborGatherLayer``: gathers neighbor features per pixel
+    - ``IndexedConvolutionLayer``: applies a Conv2D per pixel
+    - ``IndexedPoolingLayer``: applies a MaxPool/AvgPool per pixel
 
 Usage
 -----
@@ -18,7 +18,7 @@ Usage
     )
 
 Importing this package registers the three layers with hls4ml
-(idempotent -- safe to import more than once, or alongside code that
+(idempotent: safe to import more than once, or alongside code that
 already imported one of the submodules directly).
 
 See README.md for a worked example, and the ``precision_utils`` helper

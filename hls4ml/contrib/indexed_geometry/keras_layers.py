@@ -6,9 +6,9 @@ Keras layer definitions for hexagonal-camera CNN models.
 This file defines the three custom ``tf.keras.layers.Layer`` subclasses
 required by the ``indexed_geometry`` hls4ml Extension API package:
 
-    - ``NeighborGatherLayer``      — gathers neighbor features per pixel
-    - ``IndexedConvolutionLayer``  — applies a Conv2D/Conv3D per pixel
-    - ``IndexedPoolingLayer``      — applies a MaxPool/AvgPool per pixel
+    - ``NeighborGatherLayer``: gathers neighbor features per pixel
+    - ``IndexedConvolutionLayer``: applies a Conv2D/Conv3D per pixel
+    - ``IndexedPoolingLayer``: applies a MaxPool/AvgPool per pixel
 
 These layer definitions must be available at model-load time when using
 ``tf.keras.models.load_model()`` with ``custom_objects``.

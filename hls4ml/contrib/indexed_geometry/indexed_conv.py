@@ -163,12 +163,9 @@ def parse_indexed_convolution_layer(keras_layer, input_names, input_shapes, data
     if kernel is None or bias is None:
         raise ValueError(f"IndexedConvolutionLayer '{cfg['name']}': kernel or bias weights not found in the model.")
 
-    # weight_data_stream layout: (K, C_out, C_in), matching
-    # nnet::dense_resource_rf_leq_nin's internal weight indexing
-    # convention (weights[out_index * n_in + in_index], i.e.
-    # output-major/input-minor -- the transpose of dense_latency's
-    # weights[in*n_out+out] convention). Confirmed by tracing the
-    # ReuseLoop/MultLoop index arithmetic in nnet_dense_resource.h.
+    # weight_data_stream layout: (K, C_out, C_in), matching the weight indexing of
+    # nnet::dense_resource (weights[out_index * n_in + in_index]), which is the
+    # transpose of dense_latency's weights[in * n_out + out].
     weight_flat_parallel = kernel[0].transpose(2, 0, 1).flatten().astype(np.float32)
     weight_flat_stream = kernel[0].transpose(0, 2, 1).flatten().astype(np.float32)
 

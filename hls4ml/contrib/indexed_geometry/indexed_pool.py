@@ -18,7 +18,7 @@ The equivalent hls4ml operations (``io_parallel``) are::
     AvgPool: output[p, f] = (1/K) * sum_{k=0..K-1} input[p, k, f]
 
 Border slots (``index == -1``) are zero-masked by ``NeighborGatherLayer``
-before pooling, so they contribute 0 to both max and average -- consistent
+before pooling, so they contribute 0 to both max and average, consistent
 with Keras behavior.
 
 IR shape contract
@@ -43,7 +43,7 @@ class HIndexedPool2D(hls4ml.model.layers.Layer):
     Input shape  (excl. batch): [n_pixels, n_neighbors, n_features]  (3D)
     Output shape (excl. batch): [n_pixels, n_features]               (2D)
 
-    No learned parameters -- pure reduction over the neighbor dimension.
+    No learned parameters: pure reduction over the neighbor dimension.
     """
 
     _expected_attributes = [TypeAttribute('accum')]
