@@ -2,6 +2,7 @@ import os
 import re
 import shutil
 import subprocess
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -15,6 +16,8 @@ from hls4ml.model.types import FixedPrecisionType
 
 PRECISION = 'ap_fixed<16,6>'
 FRACTION = 10
+
+test_root_path = Path(__file__).parent
 
 
 def _model(shape, n_out, seed=0, hidden=None):
@@ -102,7 +105,6 @@ def test_unbankable_parameters_warn_at_conversion(tmp_path, strategy, reuse_fact
     'cfg, error',
     [
         ({'layer_config': {'d': {'ExternalParameters': ['weight', 'gamma']}}}, "'gamma'"),
-        ({'model_config': {'ExternalParameters': ['weight']}}, "not under 'Model'"),
         ({'layer_config': {'d': {'ExternalParameters': 'weight'}}}, 'external_parameters'),
         ({'backend': 'Vivado', 'layer_config': {'d': {'ExternalParameters': ['weight']}}}, 'only by the Vitis backend'),
     ],
@@ -167,15 +169,17 @@ _built = {}
 
 
 @pytest.fixture
-def banked(request, tmp_path_factory, synthesis_config):
+def banked(request, test_case_id, synthesis_config):
     """A synthesized and packaged design per case, shared by the tests that need RTL."""
     if not synthesis_config['run_synthesis']:
         pytest.skip('set RUN_SYNTHESIS=true to run synthesis tests')
+    if not shutil.which('xvlog'):
+        pytest.skip('requires xsim')
     kind = request.param
     if kind not in _built:
         case = CASES[kind]
         models = [_model(case['shape'], case['n_out'], seed, case['hidden']) for seed in range(3)]
-        out_dir = tmp_path_factory.mktemp(f'banked_{kind}')
+        out_dir = test_root_path / test_case_id
         hls_model = _convert(models[0], out_dir, reuse_factors=case['reuse_factors'])
         hls_model.write()
         hls_model.build(**synthesis_config['build_args']['Vitis'], log_to_stdout=False)
@@ -222,7 +226,7 @@ def _simulate(out_dir, summary, requests, loads, work):
     tb += ['    @(negedge ap_clk) ap_start = 0;', '    repeat (1000) @(posedge ap_clk);', '    $fclose(f);']
     tb += ['    $display("TB_DONE errors=%0d", errors);', '    $finish;', '  end', 'endmodule']
 
-    os.makedirs(work)
+    os.makedirs(work, exist_ok=True)
     (work / 'tb.sv').write_text('\n'.join(tb) + '\n')
     hls_rtl = out_dir / 'myproject_prj' / 'solution1' / 'syn' / 'verilog'
     for data in [*rtl.glob('*.mem'), *hls_rtl.glob('*.dat')]:
@@ -247,8 +251,6 @@ def _simulate(out_dir, summary, requests, loads, work):
 @pytest.mark.parametrize('banked', list(CASES), indirect=True)
 def test_banks_match_predict(banked, tmp_path):
     """Every output of the banked RTL equals predict() of the model whose parameters its bank holds."""
-    if not shutil.which('xvlog'):
-        pytest.skip('requires xsim')
     case, models, hls_model, summary, out_dir = banked
 
     rng = np.random.default_rng(1)
@@ -266,7 +268,7 @@ def test_banks_match_predict(banked, tmp_path):
         for name, image in pack_banks(hls_model, [references[source]]).items()
         for addr, word in enumerate(image.per_bank[0])
     ]
-    values = _simulate(out_dir, summary, requests, loads, tmp_path / 'xsim')
+    values = _simulate(out_dir, summary, requests, loads, out_dir / 'xsim')
 
     held = {bank: bank for bank in range(case['n_banks'])} | {target: source}
     for bank in sorted(set(banks)):

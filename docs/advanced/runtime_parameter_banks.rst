@@ -18,8 +18,10 @@ inference.
 Exposing parameters
 -------------------
 
-Name, per layer, the parameter roles that must be selectable at runtime. This
-is per-layer configuration, so create the config with ``granularity='name'``::
+Name the parameter roles that must be selectable at runtime. Like other layer
+settings, they can be given per layer name, per layer type or for the whole
+``Model``; here they are set per layer, so the config is created with
+``granularity='name'``::
 
     config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vitis')
     config['Model']['Strategy'] = 'Resource'

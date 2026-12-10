@@ -24,15 +24,16 @@ class RegisterBramWeights(OptimizerPass):
                     raise ValueError(f'{node.name}: parameter {w_name!r} cannot be made external in this backend')
                 node.set_attr(w_name, BramWeightVariableConverter.convert(w_var))
             elif has_storage and np.prod(w_var.shape) > bramport_size:
-                warn(f'{node.name}: BramFactor is deprecated, select the parameters with ExternalParameters', FutureWarning)
+                if model.config.backend.name == 'Vitis':
+                    warn(
+                        f'{node.name}: BramFactor is deprecated, select the parameters with ExternalParameters',
+                        FutureWarning,
+                    )
                 node.set_attr(w_name, BramWeightVariableConverter.convert(w_var))
 
     @staticmethod
     def _external_roles(model, node):
         """The roles selected with ``ExternalParameters`` on this layer."""
-        hls_config = model.config.get_config_value('HLSConfig', {})
-        if 'ExternalParameters' in hls_config.get('Model', {}):
-            raise ValueError("ExternalParameters must be set per layer (LayerName or LayerType), not under 'Model'")
         roles = node.get_attr('external_parameters')
         if not roles:
             return set()
