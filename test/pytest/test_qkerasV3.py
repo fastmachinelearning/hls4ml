@@ -785,7 +785,7 @@ def test_quantised_po2_bit_width(test_case_id, backend, io_type, strategy):
 
 
 def assert_rnn_weights_quantized(hls_layer, quantizers, backend):
-    """Check that the weights of a recurrent layer are the QKeras-quantized values of the model's weights.
+    """Check that each weight of a recurrent layer is the model's weight quantized with its own quantizer.
 
     ``quantizers`` maps weight names to quantizers. Altera stores the kernels transposed.
     """
@@ -811,12 +811,15 @@ def test_qsimplernn(test_case_id, backend):
         QSimpleRNN(
             4,
             kernel_quantizer='quantized_bits(16, 0, alpha=1)',
-            recurrent_quantizer='quantized_bits(16, 0, alpha=1)',
-            bias_quantizer='quantized_bits(16, 0, alpha=1)',
+            recurrent_quantizer='quantized_bits(12, 0, alpha=1)',
+            bias_quantizer='quantized_bits(8, 0, alpha=1)',
             state_quantizer='quantized_bits(16, 0, alpha=1)',
             activation='relu',
         )
     )
+    # a bias that only its own quantizer rounds to zero
+    *weights, bias = model.layers[0].get_weights()
+    model.layers[0].set_weights([*weights, np.full_like(bias, 2**-10)])
     model.compile()
 
     config = hls4ml.utils.config_from_keras_model(
@@ -830,9 +833,14 @@ def test_qsimplernn(test_case_id, backend):
     y_hls4ml = hls_model.predict(X)
 
     np.testing.assert_allclose(y_qkeras, y_hls4ml.reshape(y_qkeras.shape), atol=0.1)
-    q = quantized_bits(16, 0, alpha=1)
     assert_rnn_weights_quantized(
-        hls_model.graph[model.layers[0].name], {'weight': q, 'recurrent_weight': q, 'bias': q}, backend
+        hls_model.graph[model.layers[0].name],
+        {
+            'weight': quantized_bits(16, 0, alpha=1),
+            'recurrent_weight': quantized_bits(12, 0, alpha=1),
+            'bias': quantized_bits(8, 0, alpha=1),
+        },
+        backend,
     )
 
 
@@ -850,13 +858,16 @@ def test_qlstm(test_case_id, backend):
         QLSTM(
             4,
             kernel_quantizer='quantized_bits(8, 0, alpha=1)',
-            recurrent_quantizer='quantized_bits(8, 0, alpha=1)',
-            bias_quantizer='quantized_bits(8, 0, alpha=1)',
+            recurrent_quantizer='quantized_bits(6, 0, alpha=1)',
+            bias_quantizer='quantized_bits(4, 0, alpha=1)',
             state_quantizer='quantized_bits(8, 0, alpha=1)',
             activation='tanh',
             recurrent_activation='sigmoid',
         )
     )
+    # a bias that only its own quantizer rounds to zero
+    *weights, bias = model.layers[0].get_weights()
+    model.layers[0].set_weights([*weights, np.full_like(bias, 2**-5)])
     model.compile()
 
     config = hls4ml.utils.config_from_keras_model(
@@ -870,9 +881,14 @@ def test_qlstm(test_case_id, backend):
     y_hls4ml = hls_model.predict(X)
 
     np.testing.assert_allclose(y_qkeras, y_hls4ml.reshape(y_qkeras.shape), atol=0.1)
-    q = quantized_bits(8, 0, alpha=1)
     assert_rnn_weights_quantized(
-        hls_model.graph[model.layers[0].name], {'weight': q, 'recurrent_weight': q, 'bias': q}, backend
+        hls_model.graph[model.layers[0].name],
+        {
+            'weight': quantized_bits(8, 0, alpha=1),
+            'recurrent_weight': quantized_bits(6, 0, alpha=1),
+            'bias': quantized_bits(4, 0, alpha=1),
+        },
+        backend,
     )
 
 
@@ -890,14 +906,17 @@ def test_qgru(test_case_id, backend):
         QGRU(
             4,
             kernel_quantizer='quantized_bits(8, 0, alpha=1)',
-            recurrent_quantizer='quantized_bits(8, 0, alpha=1)',
-            bias_quantizer='quantized_bits(8, 0, alpha=1)',
+            recurrent_quantizer='quantized_bits(6, 0, alpha=1)',
+            bias_quantizer='quantized_bits(4, 0, alpha=1)',
             state_quantizer='quantized_bits(8, 0, alpha=1)',
             activation='tanh',
             recurrent_activation='sigmoid',
             reset_after='False',
         )
     )
+    # a bias that only its own quantizer rounds to zero
+    *weights, bias = model.layers[0].get_weights()
+    model.layers[0].set_weights([*weights, np.full_like(bias, 2**-5)])
     model.compile()
 
     config = hls4ml.utils.config_from_keras_model(
@@ -911,10 +930,14 @@ def test_qgru(test_case_id, backend):
     y_hls4ml = hls_model.predict(X)
 
     np.testing.assert_allclose(y_qkeras, y_hls4ml.reshape(y_qkeras.shape), atol=0.1)
-    q = quantized_bits(8, 0, alpha=1)
     assert_rnn_weights_quantized(
         hls_model.graph[model.layers[0].name],
-        {'weight': q, 'recurrent_weight': q, 'bias': q, 'recurrent_bias': q},
+        {
+            'weight': quantized_bits(8, 0, alpha=1),
+            'recurrent_weight': quantized_bits(6, 0, alpha=1),
+            'bias': quantized_bits(4, 0, alpha=1),
+            'recurrent_bias': quantized_bits(4, 0, alpha=1),
+        },
         backend,
     )
 
@@ -928,7 +951,7 @@ RNN_QUANTIZERS = {
     'quantized_po2': {
         'weight': 'quantized_po2(4)',
         'recurrent_weight': 'quantized_po2(5)',
-        'bias': 'quantized_bits(8, 0, alpha=1)',
+        'bias': 'quantized_po2(3)',
     },
 }
 
@@ -955,9 +978,11 @@ def make_qrnn_model(layer, quantizers):
 
 
 @pytest.mark.parametrize('layer', ['QSimpleRNN', 'QLSTM', 'QGRU'])
-@pytest.mark.parametrize('quantizers', list(RNN_QUANTIZERS))
-@pytest.mark.parametrize('strategy', ['Latency', 'Resource'])
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize(
+    'quantizers, strategy, backend',
+    [(q, s, b) for q in RNN_QUANTIZERS for s in ('Latency', 'Resource') for b in ('Vivado', 'Vitis')]
+    + [('quantized_bits', 'Latency', 'Altera')],  # no power-of-two kernels: Altera's SimpleRNN and LSTM do not compile
+)
 def test_qrnn_weight_quantizers(test_case_id, layer, quantizers, strategy, backend):
     """The kernel, recurrent and bias quantizers of a QKeras recurrent layer are applied to its weights, so hls4ml
     computes with the same weights as QKeras. The three quantizers differ, so each weight has to get its own."""

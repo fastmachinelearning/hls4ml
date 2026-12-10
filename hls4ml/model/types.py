@@ -762,9 +762,7 @@ class ExponentWeightVariable(WeightVariable):
         # Use an XnorBinary-like representation for the sign
         sign = np.where(y < 0, np.zeros_like(y), np.ones_like(y))
         # Take the logarithm, since this is what we will write to the header
-        # for the optimized product using shifts. A power of two is never zero, but the data can be padded with
-        # zeros (the Resource strategy of recurrent layers); those get the smallest exponent of the type, the value
-        # closest to zero it can represent.
+        # for the optimized product using shifts. Zero padding gets the smallest exponent.
         precision = self.type.precision
         exponent = np.full(y.shape, -(2 ** (precision.width - 1)) if precision.signed else 0, dtype='int')
         nonzero = y != 0

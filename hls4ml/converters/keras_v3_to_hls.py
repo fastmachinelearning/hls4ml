@@ -242,6 +242,8 @@ class KerasV3HandlerDispatcher:
 
         import keras
 
+        from .keras_v2_to_hls import recurrent_layers  # Delayed import to avoid circular import
+
         config = layer.get_config()
         layer_dict = {'config': config, 'class_name': layer.__class__.__name__}
 
@@ -260,8 +262,8 @@ class KerasV3HandlerDispatcher:
         ret = (ret,)
 
         activation = getattr(layer, 'activation', None)
-        if key in ('SimpleRNN', 'LSTM', 'GRU', 'QSimpleRNN', 'QLSTM', 'QGRU', 'Bidirectional'):
-            activation = None  # a recurrent layer applies its activation itself, as in the Keras v2 converter
+        if key in recurrent_layers:
+            activation = None  # applied inside the layer
         if activation not in (keras.activations.linear, None):
             assert isinstance(activation, FunctionType), f'Activation function for layer {layer.name} is not a function'
             intermediate_tensor_name = f'{output_names[0]}_activation'
