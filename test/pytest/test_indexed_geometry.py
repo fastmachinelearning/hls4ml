@@ -275,3 +275,68 @@ def test_full_chain_with_batchnorm(test_case_id):
 
     assert agreement >= 95.0, f'Classification agreement {agreement:.1f}% is below the 95% threshold.'
     assert abs_diff.mean() < 0.05, f'Mean probability difference {abs_diff.mean():.4f} exceeds the 0.05 threshold.'
+
+
+def _convert_and_compare(kmodel, hls_config, output_dir, io_type, atol=0.1, x_test=None):
+    hmodel = hls4ml.converters.convert_from_keras_model(
+        kmodel, output_dir=output_dir, backend='Vitis', io_type=io_type, hls_config=hls_config
+    )
+    hmodel.compile()
+    if x_test is None:
+        rng = np.random.default_rng(42)
+        x_test = rng.standard_normal((4, N_PIXELS, N_FEATURES)).astype(np.float32)
+    y_keras = kmodel.predict(x_test, verbose=0)
+    y_hls = hmodel.predict(x_test).reshape(y_keras.shape)
+    np.testing.assert_allclose(y_keras, y_hls, rtol=0, atol=atol, verbose=True)
+    return y_hls
+
+
+@pytest.mark.parametrize('pooling_type', ['max', 'average'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+def test_pool_default_config(test_case_id, io_type, pooling_type):
+    """gather -> pool -> GAP -> Dense with the default per-layer config must compile (no undeclared accum type)."""
+    neighbor_indices = _circular_neighbor_map()
+
+    inp = tf.keras.Input(shape=(N_PIXELS, N_FEATURES), name='input_1')
+    x = NeighborGatherLayer(neighbor_indices=neighbor_indices, use_3d_conv=False, name='gather_1')(inp)
+    x = IndexedPoolingLayer(use_3d_conv=False, pooling_type=pooling_type, temporal_pool_size=1, name='pool_1')(x)
+    x = tf.keras.layers.GlobalAveragePooling1D(name='gap')(x)
+    x = tf.keras.layers.Dense(2, activation='linear', name='output_dense')(x)
+    kmodel = tf.keras.Model(inputs=inp, outputs=x)
+
+    hls_config = hls4ml.utils.config_from_keras_model(
+        kmodel, granularity='name', backend='Vitis', default_precision='fixed<24,12>'
+    )
+    _convert_and_compare(kmodel, hls_config, str(test_root_path / test_case_id), io_type)
+
+
+@pytest.mark.parametrize('pack_neighbors', [False, True])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+def test_conv_explicit_bias_precision(test_case_id, io_type, pack_neighbors):
+    """A bias precision narrower than the accumulator must compile and agree with Keras in both io types."""
+    if pack_neighbors and io_type == 'io_parallel':
+        pytest.skip('pack_neighbors is only meaningful for io_stream')
+
+    neighbor_indices = _circular_neighbor_map()
+
+    inp = tf.keras.Input(shape=(N_PIXELS, N_FEATURES), name='input_1')
+    x = NeighborGatherLayer(neighbor_indices=neighbor_indices, use_3d_conv=False, name='gather_1')(inp)
+    x = IndexedConvolutionLayer(use_3d_conv=False, temporal_kernel_size=1, filters=N_FILT_1, name='conv_1')(x)
+    x = tf.keras.layers.GlobalAveragePooling1D(name='gap')(x)
+    x = tf.keras.layers.Dense(2, activation='linear', name='output_dense')(x)
+    kmodel = tf.keras.Model(inputs=inp, outputs=x)
+
+    hls_config = hls4ml.utils.config_from_keras_model(
+        kmodel, granularity='name', backend='Vitis', default_precision='fixed<24,12>'
+    )
+    hls_config['LayerName']['conv_1']['Precision'] = {
+        'weight': 'ap_fixed<16,6>',
+        'bias': 'ap_fixed<8,4>',
+        'accum': 'ap_fixed<24,10>',
+        'result': 'ap_fixed<16,6>',
+    }
+    if pack_neighbors:
+        hls_config['LayerName']['gather_1']['PackNeighbors'] = True
+        hls_config['LayerName']['conv_1']['PackNeighbors'] = True
+
+    _convert_and_compare(kmodel, hls_config, str(test_root_path / test_case_id), io_type, atol=0.05)

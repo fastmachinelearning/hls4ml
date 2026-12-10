@@ -33,6 +33,7 @@ import hls4ml
 import hls4ml.backends.template
 import hls4ml.converters
 import hls4ml.model.layers
+from hls4ml.model.attributes import TypeAttribute
 
 # ============================================================
 # 1.  hls4ml IR layer class
@@ -49,6 +50,8 @@ class HIndexedPool2D(hls4ml.model.layers.Layer):
 
     No learned parameters -- pure reduction over the neighbor dimension.
     """
+
+    _expected_attributes = [TypeAttribute('accum')]
 
     def initialize(self):
         inp = self.get_input_variable()
@@ -169,13 +172,7 @@ class HIndexedPool2DConfigTemplate(hls4ml.backends.template.LayerConfigTemplate)
         params['n_pixels'] = inp.shape[0]
         params['n_neighbors'] = node.get_attr('n_neighbors')
         params['n_features'] = node.get_attr('n_features')
-        # Scalar accumulator type for the average-pooling sum-then-divide.
-        # Must be a scalar precision (not the packed array/stream packet
-        # type), since it's used element-wise as accum_T sum[n_features].
-        # model_default_t is hls4ml's own always-present scalar fallback
-        # type (same one already used automatically for weight_t/bias_t
-        # in indexed_conv_2d's generated calls).
-        params['accum_t'] = 'model_default_t'
+        params['accum_t'] = node.get_attr('accum_t').name
         params['pack_neighbors'] = 'true' if node.get_attr('pack_neighbors', False) else 'false'
         return self.template.format(**params)
 

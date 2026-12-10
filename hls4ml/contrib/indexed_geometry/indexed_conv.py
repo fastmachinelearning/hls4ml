@@ -47,6 +47,7 @@ import hls4ml
 import hls4ml.backends.template
 import hls4ml.converters
 import hls4ml.model.layers
+from hls4ml.model.attributes import TypeAttribute
 
 # ============================================================
 # 1.  hls4ml IR layer class
@@ -61,6 +62,12 @@ class HIndexedConv2D(hls4ml.model.layers.Layer):
     Input shape  (excl. batch): [n_pixels, n_neighbors, n_features_in]  (3D)
     Output shape (excl. batch): [n_pixels, n_features_out]               (2D)
     """
+
+    _expected_attributes = [
+        TypeAttribute('accum'),
+        TypeAttribute('weight'),
+        TypeAttribute('bias'),
+    ]
 
     def initialize(self):
         inp = self.get_input_variable()
@@ -259,7 +266,7 @@ class HIndexedConv2DConfigTemplate(hls4ml.backends.template.LayerConfigTemplate)
         dense_params = dict(params)
         dense_params['weight_t'] = node.get_weights('weight').type.name
         dense_params['bias_t'] = node.get_weights('bias').type.name
-        dense_params['accum_t'] = 'model_default_t'
+        dense_params['accum_t'] = node.get_attr('accum_t').name
         dense_config = self.dense_template.format(**dense_params)
 
         return dense_config + '\n' + main_config
