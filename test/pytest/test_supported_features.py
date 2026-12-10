@@ -388,8 +388,11 @@ def test_register_feature_and_template(monkeypatch):
     dilation = {'dilation': {'description': 'dilated convolution', 'when': {'dilation': {'not_in': [1]}}}}
     backend.register_feature(Conv2D, limitations=dilation)
     assert [limitation.name for limitation in backend.supported_features.get_limitations(Conv2D)] == ['dilation']
-    with pytest.raises(ValueError, match='Conv2D already has an entry'):
-        backend.register_feature(Conv2D)
+    stride = {'stride': {'description': 'strides other than 1', 'when': {'stride_width': {'not_in': [1]}}}}
+    backend.register_feature(Conv2D, limitations=stride)
+    assert [limitation.name for limitation in backend.supported_features.get_limitations(Conv2D)] == ['dilation', 'stride']
+    with pytest.raises(ValueError, match=re.escape('layers.Conv2D.dilation is already a limitation')):
+        backend.register_feature(Conv2D, limitations=dilation)
 
     with pytest.warns(DeprecationWarning, match='register_feature'):
         backend.register_template(UnlistedFunctionTemplate)

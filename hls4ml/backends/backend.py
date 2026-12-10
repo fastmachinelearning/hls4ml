@@ -179,7 +179,9 @@ class Backend:
                 update_flow(f, add_optimizers=[opt_name])
 
     def register_feature(self, layer_class, templates=(), limitations=None):
-        """Declare that the backend supports a layer, and register the templates that write the layer's code.
+        """Declare that the backend supports a layer, and register the templates that write the layer's code. For a
+        layer the backend already supports, such as when adding another implementation of it, the templates are
+        registered and the limitations are added to those the layer has.
 
         Example::
 
@@ -200,10 +202,11 @@ class Backend:
                 function call template. Defaults to no templates.
             limitations (dict, optional): The cases of the layer the backend does not support, in the form of a layer
                 entry of a supported features file: each key names a limitation and holds its ``description`` and
-                ``when``. Defaults to ``None``, meaning the layer is fully supported.
+                ``when``. Defaults to ``None``, meaning the layer is fully supported, or keeps the limitations it has.
 
         Raises:
-            ValueError: If the backend already has an entry for the layer, or a limitation does not follow the format.
+            ValueError: If the layer already has a limitation of the same name, or a limitation does not follow the
+                format.
         """
 
         if self.supported_features is not None:

@@ -239,26 +239,26 @@ class SupportedFeatures:
             self._add_to_entry(self.layers.setdefault(layer, {}), limitations, f'{source}: layers.{layer}')
 
     def add_layer(self, layer, limitations=None, source='supported features'):
-        """Mark a layer as supported.
+        """Mark a layer as supported. If the layer already has an entry, add the limitations to it.
 
         Args:
             layer (str or type): The layer class, or its name.
             limitations (dict, optional): The limitations of the layer, in the form of a layer entry of a supported
                 features file: each key names a limitation and holds its ``description`` and ``when``. Defaults to
-                ``None``, meaning the layer is fully supported.
+                ``None``, meaning the layer is fully supported, or keeps the limitations it has.
             source (str, optional): Where the entry comes from, for error messages.
 
         Raises:
-            ValueError: If the layer already has an entry, or a limitation does not follow the format.
+            ValueError: If the layer already has a limitation of the same name, or a limitation does not follow the
+                format.
         """
 
         layer = self._layer_name(layer)
-        if layer in self.layers:
-            raise ValueError(f'{source}: {layer} already has an entry')
-        self.layers[layer] = {
-            name: Limitation.from_dict(name, entry, f'{source}: layers.{layer}.{name}')
-            for name, entry in (limitations or {}).items()
+        where = f'{source}: layers.{layer}'
+        limitations = {
+            name: Limitation.from_dict(name, entry, f'{where}.{name}') for name, entry in (limitations or {}).items()
         }
+        self._add_to_entry(self.layers.setdefault(layer, {}), limitations, where)
 
     def _add_to_entry(self, entry, limitations, where):
         repeated = [name for name in limitations if name in entry]

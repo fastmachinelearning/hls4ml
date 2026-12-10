@@ -199,6 +199,9 @@ hold for it to apply. The format is the one of the files that list the features 
         },
     )
 
+``register_feature`` can also be called for a layer the backend already supports, for example to register the
+templates of another implementation of the layer. The limitations it is given are then added to those the layer has.
+
 ``register_template``, which registers only a template, is deprecated. It still works, and marks the layers of the
 template as fully supported.
 
