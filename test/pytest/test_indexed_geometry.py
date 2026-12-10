@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import keras
 import numpy as np
 import pytest
 import tensorflow as tf
@@ -384,6 +385,10 @@ def test_n_neighbors_other_than_seven(test_case_id, io_type, n_neighbors, layer_
     _convert_and_compare(kmodel, hls_config, str(test_root_path / test_case_id), io_type)
 
 
+@pytest.mark.skipif(
+    int(keras.__version__.split('.')[0]) >= 3,
+    reason='the HDF5 reader of hls4ml does not support models saved by Keras 3',
+)
 def test_conversion_from_h5(test_case_id, tmp_path):
     """Weights are read through the data reader, so conversion from a saved H5 file works."""
     neighbor_indices = _circular_neighbor_map()
