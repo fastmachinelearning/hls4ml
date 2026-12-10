@@ -206,6 +206,7 @@ softmax_config_template = """struct {type}_config{index} : nnet::activ_config {{
     static constexpr unsigned n_slice = {n_slice};
     static constexpr unsigned n_outer = {n_outer};
     static constexpr unsigned n_inner = {n_inner};
+    static constexpr int parallelization_factor = {parallelization_factor};
     static constexpr unsigned table_size = {table_size};
 
     static constexpr unsigned exp_table_size = {exp_table_size};
