@@ -310,6 +310,14 @@ def test_table_layers_have_templates(backend_name):
     assert set(backend.supported_features.layers) - templated - written_without_template == set()
 
 
+@pytest.mark.parametrize('backend_name', backends)
+def test_default_flow_checks_support(backend_name):
+    """A backend whose default flow does not run the check accepts every model, whatever its table says."""
+
+    backend = hls4ml.backends.get_backend(backend_name)
+    assert 'check_supported_features' in flow_passes(backend.get_default_flow(), set())
+
+
 def flow_passes(flow_name, seen):
     if flow_name in seen:
         return []
