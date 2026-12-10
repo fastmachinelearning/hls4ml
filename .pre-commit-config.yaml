@@ -40,12 +40,6 @@ repos:
   - id: check-manifest
     stages: [manual]
 
-- repo: https://github.com/codespell-project/codespell
-  rev: v2.4.3
-  hooks:
-    - id: codespell
-      additional_dependencies: ["tomli; python_version < '3.11'"]
-
 - repo: https://github.com/pre-commit/pygrep-hooks
   rev: v1.10.0
   hooks:
