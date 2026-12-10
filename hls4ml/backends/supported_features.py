@@ -10,7 +10,7 @@ def _same(a, b):
     return a == b
 
 
-class _UniqueKeyLoader(yaml.SafeLoader):
+class _UniqueKeyLoader(getattr(yaml, 'CSafeLoader', yaml.SafeLoader)):
     """YAML loader that rejects a key repeated in the same mapping, which the default loader silently overwrites."""
 
     def construct_mapping(self, node, deep=False):
