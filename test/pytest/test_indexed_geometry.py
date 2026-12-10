@@ -277,6 +277,22 @@ def test_pool_default_config(test_case_id, io_type, pooling_type):
     _convert_and_compare(kmodel, hls_config, str(test_root_path / test_case_id), io_type)
 
 
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+def test_conv_without_dense_layer(test_case_id, io_type):
+    """gather -> conv alone must compile: the convolution header must not depend on a Dense layer being present."""
+    neighbor_indices = _circular_neighbor_map()
+
+    inp = tf.keras.Input(shape=(N_PIXELS, N_FEATURES), name='input_1')
+    x = NeighborGatherLayer(neighbor_indices=neighbor_indices, use_3d_conv=False, name='gather_1')(inp)
+    x = IndexedConvolutionLayer(use_3d_conv=False, temporal_kernel_size=1, filters=4, name='conv_1')(x)
+    kmodel = tf.keras.Model(inputs=inp, outputs=x)
+
+    hls_config = hls4ml.utils.config_from_keras_model(
+        kmodel, granularity='name', backend='Vitis', default_precision='fixed<24,12>'
+    )
+    _convert_and_compare(kmodel, hls_config, str(test_root_path / test_case_id), io_type)
+
+
 @pytest.mark.parametrize('pack_neighbors', [False, True])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_conv_explicit_bias_precision(test_case_id, io_type, pack_neighbors):
