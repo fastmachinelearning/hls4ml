@@ -589,11 +589,14 @@ pub fn resize<
 
     let SHIFT: s32 = BE_IN - BE_OUT;
 
+    // When dropping LSBs, keep one extra MSB, so that rounding up cannot overflow here.
+    // As in ap_fixed, overflow is checked only against NB_OUT.
     let NB_ALIGNED = if (SHIFT >= s32:0) {
         NB_IN + std::to_unsigned(SHIFT)
-    }
-    else {
-        std::usub_or_zero(NB_IN, std::to_unsigned(-SHIFT))
+    } else if (std::to_unsigned(-SHIFT) >= NB_IN) {
+        u32:0
+    } else {
+        NB_IN + u32:1 - std::to_unsigned(-SHIFT)
     };
 
     // Align exponent
@@ -604,7 +607,7 @@ pub fn resize<
             // TODO: move this case inside truncate_lsbs?
             zero!<sN[NB_ALIGNED]>()
         } else {
-            truncate_lsbs<NB_ALIGNED, ROUNDING, OVERFLOW>(x.significand)
+            truncate_lsbs<NB_ALIGNED, ROUNDING, OVERFLOW>(x.significand as sN[NB_IN + u32:1])
         };
 
     // Resize width
@@ -788,6 +791,25 @@ fn test_resize_overflow_modes() {
     resize_overflow_test_case<OverflowMode::SAT_SYM>(s5:-16, s3:-3);
     resize_overflow_test_case<OverflowMode::SAT_SYM>(s5:-16, s5:-15);
     resize_overflow_test_case<OverflowMode::SAT_SYM>(s5:15, s5:15);
+}
+
+// Rounding up can carry into a bit the input does not have. As in ap_fixed, overflow is checked only against the output.
+#[test]
+fn test_resize_rounding_carry() {
+    // 127 * 2^-5 = 3.96875 rounds to 4.0 = 64 * 2^-4, which fits <10, -4>
+    resize_test_case<RoundingMode::RND_CONV, OverflowMode::WRAP>(
+        fixed_point::make_fixed_point<-5>(s8:127),
+        fixed_point::make_fixed_point<-4>(s10:64)
+    );
+    // 4.0 does not fit <7, -4>
+    resize_test_case<RoundingMode::RND, OverflowMode::SAT>(
+        fixed_point::make_fixed_point<-5>(s8:127),
+        fixed_point::make_fixed_point<-4>(s7:63)
+    );
+    resize_test_case<RoundingMode::RND, OverflowMode::WRAP>(
+        fixed_point::make_fixed_point<-5>(s8:127),
+        fixed_point::make_fixed_point<-4>(s7:-64)
+    );
 }
 
 
