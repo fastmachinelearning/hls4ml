@@ -47,6 +47,7 @@ import hls4ml
 import hls4ml.backends.template
 import hls4ml.converters
 import hls4ml.model.layers
+from hls4ml.converters.keras_v2_to_hls import get_weights_data
 from hls4ml.model.attributes import TypeAttribute
 
 # ============================================================
@@ -168,8 +169,9 @@ def parse_indexed_convolution_layer(keras_layer, input_names, input_shapes, data
     layer['n_neighbors_in'] = int(n_neighbors_in)
     layer['n_features_in'] = int(n_features_in)
 
-    keras_conv_layer = data_reader.model.get_layer(cfg['name']).conv
-    kernel, bias = keras_conv_layer.get_weights()  # (1, K, C_in, C_out), (C_out,)
+    kernel, bias = get_weights_data(data_reader, cfg['name'], ['kernel', 'bias'])  # (1, K, C_in, C_out), (C_out,)
+    if kernel is None or bias is None:
+        raise ValueError(f"IndexedConvolutionLayer '{cfg['name']}': kernel or bias weights not found in the model.")
 
     # weight_data_stream layout: (K, C_out, C_in), matching
     # nnet::dense_resource_rf_leq_nin's internal weight indexing

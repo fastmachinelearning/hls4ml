@@ -382,3 +382,35 @@ def test_n_neighbors_other_than_seven(test_case_id, io_type, n_neighbors, layer_
         kmodel, granularity='name', backend='Vitis', default_precision='fixed<24,12>'
     )
     _convert_and_compare(kmodel, hls_config, str(test_root_path / test_case_id), io_type)
+
+
+def test_conversion_from_h5(test_case_id, tmp_path):
+    """Weights are read through the data reader, so conversion from a saved H5 file works."""
+    neighbor_indices = _circular_neighbor_map()
+
+    inp = tf.keras.Input(shape=(N_PIXELS, N_FEATURES), name='input_1')
+    x = NeighborGatherLayer(neighbor_indices=neighbor_indices, use_3d_conv=False, name='gather_1')(inp)
+    x = IndexedConvolutionLayer(use_3d_conv=False, temporal_kernel_size=1, filters=N_FILT_1, name='conv_1')(x)
+    x = tf.keras.layers.GlobalAveragePooling1D(name='gap')(x)
+    x = tf.keras.layers.Dense(2, activation='linear', name='output_dense')(x)
+    kmodel = tf.keras.Model(inputs=inp, outputs=x)
+
+    h5_path = str(tmp_path / 'model.h5')
+    kmodel.save(h5_path)
+
+    config = {
+        'KerasH5': h5_path,
+        'OutputDir': str(test_root_path / test_case_id),
+        'ProjectName': 'myproject',
+        'Backend': 'Vitis',
+        'IOType': 'io_parallel',
+        'HLSConfig': {'Model': {'Precision': 'fixed<24,12>', 'ReuseFactor': 1}},
+    }
+    hmodel = hls4ml.converters.keras_v2_to_hls(config)
+    hmodel.compile()
+
+    rng = np.random.default_rng(42)
+    x_test = rng.standard_normal((4, N_PIXELS, N_FEATURES)).astype(np.float32)
+    y_keras = kmodel.predict(x_test, verbose=0)
+    y_hls = hmodel.predict(x_test).reshape(y_keras.shape)
+    np.testing.assert_allclose(y_keras, y_hls, rtol=0, atol=0.1, verbose=True)
