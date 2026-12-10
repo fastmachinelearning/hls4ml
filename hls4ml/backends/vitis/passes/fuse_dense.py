@@ -37,8 +37,8 @@ FUSED = 'fused'
 def _reads_interval(node):
     """Whether ReuseFactorAsInterval is set for this layer.
 
-    Not read with get_layer_config_value, which looks only in the first section it finds, and so misses
-    a value set for the model when the layer has a section of its own.
+    Read from the configuration, not from an attribute: the layers do not declare this setting, so a value set for
+    the model is not copied to them.
     """
 
     sections = node.model.config.config['HLSConfig']

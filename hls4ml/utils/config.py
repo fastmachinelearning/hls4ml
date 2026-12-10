@@ -92,8 +92,13 @@ def _get_precision_from_quantizer(quantizer):
             signed = False
 
     elif quantizer['class_name'] in ['binary', 'stochastic_binary', 'binary_tanh']:
-        bits = 2
-        integer = 2
+        if quantizer['config'].get('use_01', False):
+            bits = 1
+            integer = 1
+            signed = False
+        else:
+            bits = 2
+            integer = 2
 
     elif quantizer['class_name'] in ['ternary', 'stochastic_ternary', 'ternary_tanh']:
         bits = 2
@@ -109,6 +114,16 @@ def _get_precision_from_quantizer(quantizer):
         )
     else:
         return hls4ml.model.types.IntegerPrecisionType(width=integer, signed=signed)
+
+
+def _get_layer_class(layer):
+    cls_name = layer['class_name']
+    if 'config' in layer.keys():
+        if 'activation' in layer['config'].keys():
+            if layer['config']['activation'] == 'softmax':
+                cls_name = 'Softmax'
+
+    return hls4ml.model.layers.layer_map[cls_name]
 
 
 def config_from_keras_model(
@@ -173,13 +188,7 @@ def config_from_keras_model(
             layer_list, *_ = hls4ml.converters.parse_keras_model(model_arch, reader)
 
     def make_layer_config(layer):
-        cls_name = layer['class_name']
-        if 'config' in layer.keys():
-            if 'activation' in layer['config'].keys():
-                if layer['config']['activation'] == 'softmax':
-                    cls_name = 'Softmax'
-
-        layer_cls = hls4ml.model.layers.layer_map[cls_name]
+        layer_cls = _get_layer_class(layer)
         if backend is not None:
             layer_cls = backend.create_layer_class(layer_cls)
 
@@ -260,17 +269,17 @@ def config_from_keras_model(
     model_config['ReuseFactor'] = default_reuse_factor
     model_config['Strategy'] = 'Latency'
     model_config['BramFactor'] = 1_000_000_000
-    model_config['TraceOutput'] = False
 
     config['Model'] = model_config
 
     if granularity.lower() == 'type':
         type_config = {}
         for layer in layer_list:
-            if layer['class_name'] in type_config:
+            # Settings for a layer type are looked up by the hls4ml class name, not by the name in the original model
+            layer_type = _get_layer_class(layer).__name__
+            if layer_type in type_config:
                 continue
-            layer_config = make_layer_config(layer)
-            type_config[layer['class_name']] = layer_config
+            type_config[layer_type] = make_layer_config(layer)
 
         config['LayerType'] = type_config
 
@@ -357,7 +366,6 @@ def config_from_pytorch_model(
     model_config['TransposeOutputs'] = transpose_outputs
     model_config['Strategy'] = 'Latency'
     model_config['BramFactor'] = 1_000_000_000
-    model_config['TraceOutput'] = False
 
     config['Model'] = model_config
     config['PytorchModel'] = model
@@ -382,13 +390,7 @@ def config_from_pytorch_model(
     ) = parse_pytorch_model(config, verbose=False)
 
     def make_layer_config(layer):
-        cls_name = layer['class_name']
-        if 'config' in layer.keys():
-            if 'activation' in layer['config'].keys():
-                if layer['config']['activation'] == 'softmax':
-                    cls_name = 'Softmax'
-
-        layer_cls = hls4ml.model.layers.layer_map[cls_name]
+        layer_cls = _get_layer_class(layer)
         if backend is not None:
             layer_cls = backend.create_layer_class(layer_cls)
 
@@ -426,10 +428,11 @@ def config_from_pytorch_model(
     if granularity.lower() == 'type':
         type_config = {}
         for layer in layer_list:
-            if layer['class_name'] in type_config:
+            # Settings for a layer type are looked up by the hls4ml class name, not by the name in the original model
+            layer_type = _get_layer_class(layer).__name__
+            if layer_type in type_config:
                 continue
-            layer_config = make_layer_config(layer)
-            type_config[layer['class_name']] = layer_config
+            type_config[layer_type] = make_layer_config(layer)
 
         config['LayerType'] = type_config
 
@@ -497,16 +500,13 @@ def config_from_onnx_model(
     model_config['ReuseFactor'] = default_reuse_factor
     model_config['Strategy'] = 'Latency'
     model_config['BramFactor'] = 1_000_000_000
-    model_config['TraceOutput'] = False
 
     config['Model'] = model_config
 
     layer_list, _, _ = hls4ml.converters.parse_onnx_model(model)
 
     def make_layer_config(layer):
-        cls_name = layer['class_name']
-
-        layer_cls = hls4ml.model.layers.layer_map[cls_name]
+        layer_cls = _get_layer_class(layer)
         if backend is not None:
             layer_cls = backend.create_layer_class(layer_cls)
 
@@ -540,10 +540,11 @@ def config_from_onnx_model(
     if granularity.lower() == 'type':
         type_config = {}
         for layer in layer_list:
-            if layer['class_name'] in type_config:
+            # Settings for a layer type are looked up by the hls4ml class name, not by the name in the original model
+            layer_type = _get_layer_class(layer).__name__
+            if layer_type in type_config:
                 continue
-            layer_config = make_layer_config(layer)
-            type_config[layer['class_name']] = layer_config
+            type_config[layer_type] = make_layer_config(layer)
 
         config['LayerType'] = type_config
 

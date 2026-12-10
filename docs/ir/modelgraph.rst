@@ -94,7 +94,17 @@ The returned ``report`` object will contain the result of the build step, which 
 
 The trace method is an advanced version of the ``predict`` method. It's used to trace individual outputs from each layer of the hls_model. This is useful for debugging and setting the appropriate configuration.
 
-**Return:** A dictionary where the keys are the names of the layers, and the values are the layers' outputs.
+Only layers with ``Trace`` set to ``True`` in their configuration are traced. It can be set per layer type or per layer name, for example with a configuration created with ``granularity='name'``:
+
+.. code-block:: python
+
+   config = hls4ml.utils.config_from_keras_model(keras_model, granularity='name', backend='Vitis')
+   for layer in config['LayerName'].keys():
+       config['LayerName'][layer]['Trace'] = True
+
+``trace`` enables tracing and recompiles the model before running it, so it does not need a separate call to ``compile()``. The model stays compiled with tracing enabled afterwards.
+
+**Return:** A tuple of the predictions, as returned by ``predict``, and a dictionary where the keys are the names of the traced layers, and the values are the layers' outputs.
 
 .. code-block:: python
 
