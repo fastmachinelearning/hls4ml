@@ -124,15 +124,20 @@ Loop_Pixels:
 // indexed_maxpool_2d / indexed_avgpool_2d (io_stream overload)
 //
 // Same convention as neighbor_gather_2d and indexed_conv_2d: overloaded
-// on parameter type (hls::stream<T>& vs. flat array). Consumes
-// CONFIG_T::n_neighbors packets of width n_features per pixel (the
-// layout emitted by neighbor_gather_2d's io_stream overload -- one
-// packet per neighbor) and produces one packet of width n_features per
-// pixel, reducing over the K neighbor packets.
+// on parameter type (hls::stream<T>& vs. flat array). In unpacked mode it
+// consumes CONFIG_T::n_neighbors packets of width n_features per pixel
+// (the layout emitted by neighbor_gather_2d's io_stream overload). In
+// packed mode it consumes one packet of width n_neighbors * n_features
+// per pixel. Both produce one packet of width n_features per pixel,
+// reducing over the neighbors.
+
+// Tag used to select the packed or unpacked implementation at compile
+// time, so that only the selected one is instantiated.
+template <bool pack_neighbors> struct pool_pack_tag {};
 
 // Updates max_val[] with one neighbor's already-extracted C-wide
-// feature vector. Shared by both the packed and unpacked io_stream
-// paths of indexed_maxpool_2d.
+// feature vector. Shared by the packed and unpacked io_stream paths of
+// indexed_maxpool_2d.
 template <class scalar_T, typename CONFIG_T>
 void indexed_maxpool_2d_process_neighbor(scalar_T in_arr[CONFIG_T::n_features], scalar_T max_val[CONFIG_T::n_features],
                                          bool is_first_neighbor) {
@@ -150,7 +155,7 @@ Update_Max:
 }
 
 // Updates sum[] with one neighbor's already-extracted C-wide feature
-// vector. Shared by both the packed and unpacked io_stream paths of
+// vector. Shared by the packed and unpacked io_stream paths of
 // indexed_avgpool_2d.
 template <class scalar_T, class accum_T, typename CONFIG_T>
 void indexed_avgpool_2d_process_neighbor(scalar_T in_arr[CONFIG_T::n_features], accum_T sum[CONFIG_T::n_features]) {
@@ -163,6 +168,108 @@ Update_Sum:
     }
 }
 
+// Reads one pixel from the stream and reduces its neighbors into max_val[].
+template <class data_T, typename CONFIG_T>
+void indexed_maxpool_2d_read_pixel(hls::stream<data_T> &data_stream,
+                                   typename data_T::value_type max_val[CONFIG_T::n_features], pool_pack_tag<true>) {
+    #pragma HLS INLINE
+
+    typedef typename data_T::value_type scalar_T;
+    const unsigned C = CONFIG_T::n_features;
+    const unsigned K = CONFIG_T::n_neighbors;
+
+    data_T in_pack_wide = data_stream.read();
+
+Loop_Neighbors_Packed:
+    for (unsigned k = 0; k < K; k++) {
+        #pragma HLS UNROLL
+        scalar_T in_arr[CONFIG_T::n_features];
+    #pragma HLS ARRAY_PARTITION variable=in_arr complete
+    Copy_In_Packed:
+        for (unsigned f = 0; f < C; f++) {
+            #pragma HLS UNROLL
+            in_arr[f] = in_pack_wide[k * C + f];
+        }
+        indexed_maxpool_2d_process_neighbor<scalar_T, CONFIG_T>(in_arr, max_val, k == 0);
+    }
+}
+
+template <class data_T, typename CONFIG_T>
+void indexed_maxpool_2d_read_pixel(hls::stream<data_T> &data_stream,
+                                   typename data_T::value_type max_val[CONFIG_T::n_features], pool_pack_tag<false>) {
+    #pragma HLS INLINE
+
+    typedef typename data_T::value_type scalar_T;
+    const unsigned C = CONFIG_T::n_features;
+    const unsigned K = CONFIG_T::n_neighbors;
+
+Loop_Neighbors:
+    for (unsigned k = 0; k < K; k++) {
+        #pragma HLS PIPELINE II=1
+        data_T in_pack = data_stream.read();
+
+        scalar_T in_arr[CONFIG_T::n_features];
+    #pragma HLS ARRAY_PARTITION variable=in_arr complete
+    Copy_In:
+        for (unsigned f = 0; f < C; f++) {
+            #pragma HLS UNROLL
+            in_arr[f] = in_pack[f];
+        }
+        indexed_maxpool_2d_process_neighbor<scalar_T, CONFIG_T>(in_arr, max_val, k == 0);
+    }
+}
+
+// Reads one pixel from the stream and accumulates its neighbors into sum[].
+template <class data_T, class accum_T, typename CONFIG_T>
+void indexed_avgpool_2d_read_pixel(hls::stream<data_T> &data_stream, accum_T sum[CONFIG_T::n_features],
+                                   pool_pack_tag<true>) {
+    #pragma HLS INLINE
+
+    typedef typename data_T::value_type scalar_T;
+    const unsigned C = CONFIG_T::n_features;
+    const unsigned K = CONFIG_T::n_neighbors;
+
+    data_T in_pack_wide = data_stream.read();
+
+Loop_Neighbors_Packed:
+    for (unsigned k = 0; k < K; k++) {
+        #pragma HLS UNROLL
+        scalar_T in_arr[CONFIG_T::n_features];
+    #pragma HLS ARRAY_PARTITION variable=in_arr complete
+    Copy_In_Packed:
+        for (unsigned f = 0; f < C; f++) {
+            #pragma HLS UNROLL
+            in_arr[f] = in_pack_wide[k * C + f];
+        }
+        indexed_avgpool_2d_process_neighbor<scalar_T, accum_T, CONFIG_T>(in_arr, sum);
+    }
+}
+
+template <class data_T, class accum_T, typename CONFIG_T>
+void indexed_avgpool_2d_read_pixel(hls::stream<data_T> &data_stream, accum_T sum[CONFIG_T::n_features],
+                                   pool_pack_tag<false>) {
+    #pragma HLS INLINE
+
+    typedef typename data_T::value_type scalar_T;
+    const unsigned C = CONFIG_T::n_features;
+    const unsigned K = CONFIG_T::n_neighbors;
+
+Loop_Neighbors:
+    for (unsigned k = 0; k < K; k++) {
+        #pragma HLS PIPELINE II=1
+        data_T in_pack = data_stream.read();
+
+        scalar_T in_arr[CONFIG_T::n_features];
+    #pragma HLS ARRAY_PARTITION variable=in_arr complete
+    Copy_In:
+        for (unsigned f = 0; f < C; f++) {
+            #pragma HLS UNROLL
+            in_arr[f] = in_pack[f];
+        }
+        indexed_avgpool_2d_process_neighbor<scalar_T, accum_T, CONFIG_T>(in_arr, sum);
+    }
+}
+
 template <class data_T, class res_T, typename CONFIG_T>
 void indexed_maxpool_2d(hls::stream<data_T> &data_stream, hls::stream<res_T> &res_stream) {
     #pragma HLS INLINE off
@@ -170,7 +277,6 @@ void indexed_maxpool_2d(hls::stream<data_T> &data_stream, hls::stream<res_T> &re
     typedef typename data_T::value_type scalar_T;
 
     const unsigned C = CONFIG_T::n_features;
-    const unsigned K = CONFIG_T::n_neighbors;
 
 Loop_Pixels:
     for (unsigned p = 0; p < CONFIG_T::n_pixels; p++) {
@@ -178,37 +284,7 @@ Loop_Pixels:
         scalar_T max_val[CONFIG_T::n_features];
         #pragma HLS ARRAY_PARTITION variable=max_val complete
 
-        if (CONFIG_T::pack_neighbors) {
-            data_T in_pack_wide = data_stream.read();
-
-        Loop_Neighbors_Packed:
-            for (unsigned k = 0; k < K; k++) {
-                #pragma HLS UNROLL
-                scalar_T in_arr[CONFIG_T::n_features];
-            #pragma HLS ARRAY_PARTITION variable=in_arr complete
-            Copy_In_Packed:
-                for (unsigned f = 0; f < C; f++) {
-                    #pragma HLS UNROLL
-                    in_arr[f] = in_pack_wide[k * C + f];
-                }
-                indexed_maxpool_2d_process_neighbor<scalar_T, CONFIG_T>(in_arr, max_val, k == 0);
-            }
-        } else {
-        Loop_Neighbors:
-            for (unsigned k = 0; k < K; k++) {
-                #pragma HLS PIPELINE II=1
-                data_T in_pack = data_stream.read();
-
-                scalar_T in_arr[CONFIG_T::n_features];
-            #pragma HLS ARRAY_PARTITION variable=in_arr complete
-            Copy_In:
-                for (unsigned f = 0; f < C; f++) {
-                    #pragma HLS UNROLL
-                    in_arr[f] = in_pack[f];
-                }
-                indexed_maxpool_2d_process_neighbor<scalar_T, CONFIG_T>(in_arr, max_val, k == 0);
-            }
-        }
+        indexed_maxpool_2d_read_pixel<data_T, CONFIG_T>(data_stream, max_val, pool_pack_tag<CONFIG_T::pack_neighbors>());
 
         res_T out_pack;
     Write_Out:
@@ -225,7 +301,6 @@ void indexed_avgpool_2d(hls::stream<data_T> &data_stream, hls::stream<res_T> &re
     #pragma HLS INLINE off
 
     typedef typename CONFIG_T::accum_t accum_T;
-    typedef typename data_T::value_type scalar_T;
 
     const unsigned C = CONFIG_T::n_features;
     const unsigned K = CONFIG_T::n_neighbors;
@@ -244,37 +319,8 @@ Loop_Pixels:
             sum[f] = static_cast<accum_T>(0);
         }
 
-        if (CONFIG_T::pack_neighbors) {
-            data_T in_pack_wide = data_stream.read();
-
-        Loop_Neighbors_Packed:
-            for (unsigned k = 0; k < K; k++) {
-                #pragma HLS UNROLL
-                scalar_T in_arr[CONFIG_T::n_features];
-            #pragma HLS ARRAY_PARTITION variable=in_arr complete
-            Copy_In_Packed:
-                for (unsigned f = 0; f < C; f++) {
-                    #pragma HLS UNROLL
-                    in_arr[f] = in_pack_wide[k * C + f];
-                }
-                indexed_avgpool_2d_process_neighbor<scalar_T, accum_T, CONFIG_T>(in_arr, sum);
-            }
-        } else {
-        Loop_Neighbors:
-            for (unsigned k = 0; k < K; k++) {
-                #pragma HLS PIPELINE II=1
-                data_T in_pack = data_stream.read();
-
-                scalar_T in_arr[CONFIG_T::n_features];
-            #pragma HLS ARRAY_PARTITION variable=in_arr complete
-            Copy_In:
-                for (unsigned f = 0; f < C; f++) {
-                    #pragma HLS UNROLL
-                    in_arr[f] = in_pack[f];
-                }
-                indexed_avgpool_2d_process_neighbor<scalar_T, accum_T, CONFIG_T>(in_arr, sum);
-            }
-        }
+        indexed_avgpool_2d_read_pixel<data_T, accum_T, CONFIG_T>(data_stream, sum,
+                                                                 pool_pack_tag<CONFIG_T::pack_neighbors>());
 
         res_T out_pack;
     Write_Out:
