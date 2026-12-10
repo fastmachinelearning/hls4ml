@@ -63,3 +63,26 @@ def test_hgq2_softmax_signed_wrap(test_case_id, backend, stable):
     model_hls.compile()
     r_hls = model_hls.predict(data).reshape(r_keras.shape)
     np.testing.assert_array_equal(r_hls, r_keras)
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+def test_hgq2_softmax_wrapped_input_overflows_exp(test_case_id, backend):
+    """With many integer bits, a wrapped normalized input is negative enough that its exp overflows float to inf.
+    The table entry must saturate as HGQ's does."""
+    keras.utils.set_random_seed(0)
+    iq_conf = QuantizerConfig('kif', 'datalane', k0=1, i0=10, f0=2, round_mode='RND', overflow_mode='SAT')
+    exp_iq_conf = QuantizerConfig('kif', 'table', k0=1, i0=9, f0=2, round_mode='RND', overflow_mode='WRAP')
+    inp = keras.layers.Input((8,))
+    out = QSoftmax(stable=True, enable_iq=True, iq_conf=iq_conf, exp_iq_conf=exp_iq_conf, name='smax')(inp)
+    model = keras.Model(inp, out)
+
+    data = np.round(np.random.default_rng(0).uniform(-500, 500, (2000, 8)) * 4) / 4
+    data = data.astype(np.float32)
+    r_keras = np.asarray(model(data))
+
+    model_hls = convert_from_keras_model(
+        model, output_dir=str(test_path / test_case_id), backend=backend, io_type='io_parallel'
+    )
+    model_hls.compile()
+    r_hls = model_hls.predict(data).reshape(r_keras.shape)
+    np.testing.assert_array_equal(r_hls, r_keras)
