@@ -39,7 +39,6 @@
     backend/altera
     backend/vitis_unified
     backend/catapult
-    backend/quartus
     backend/sr
     backend/xls
 
@@ -53,6 +52,7 @@
     advanced/da
     advanced/fused
     advanced/precision
+    advanced/binary
     advanced/fifo_depth
     advanced/extension
     advanced/snn

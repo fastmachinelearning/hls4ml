@@ -3,7 +3,8 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from keras.layers import GRU, LSTM, BatchNormalization, Bidirectional, Input, SimpleRNN
+import tensorflow as tf
+from keras.layers import GRU, LSTM, BatchNormalization, Bidirectional, Dense, Input, SimpleRNN
 from keras.models import Model, Sequential, model_from_json
 from keras.utils import to_categorical
 from qkeras import QGRU, QLSTM, QSimpleRNN
@@ -71,7 +72,6 @@ def load_jettagging_model():
     return model
 
 
-# TODO - Parameterize for Quartus (different strategies?)
 @pytest.fixture
 def convert(load_jettagging_model, request, test_case_id):
     """
@@ -138,7 +138,7 @@ def randX_100_16():
 # https://github.com/fastmachinelearning/hls4ml/issues/381
 # @pytest.mark.parametrize('bits', [4, 6, 8])
 @pytest.mark.parametrize('bits,alpha', [(4, 1), (4, 'auto_po2')])
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Quartus', 'Altera', 'XLS'])
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'XLS'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_single_dense_activation_exact(test_case_id, randX_100_16, bits, alpha, backend, io_type):
     """
@@ -203,7 +203,7 @@ def randX_100_10():
 @pytest.mark.parametrize(
     'quantizer', [(quantized_tanh(8)), (quantized_sigmoid(5)), (quantized_sigmoid(7, use_real_sigmoid=True))]
 )
-@pytest.mark.parametrize('backend', ['Vivado', 'Quartus', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vivado', 'Altera'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_quantizer_special(test_case_id, randX_1000_1, quantizer, backend, io_type):
     """
@@ -242,7 +242,7 @@ def test_quantizer_special(test_case_id, randX_1000_1, quantizer, backend, io_ty
         (7, 10, binary(), quantized_bits(5, 2), binary(), False, True),
     ],
 )
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Quartus', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_btnn(test_case_id, make_btnn, randX_100_10, backend, io_type):
     model, is_xnor, test_no = make_btnn
@@ -260,6 +260,50 @@ def test_btnn(test_case_id, make_btnn, randX_100_10, backend, io_type):
     y_ker = model.predict(X)
     wrong = (y_hls != y_ker).ravel()
     assert sum(wrong) / len(wrong) < 0.005
+
+
+class BinaryDense(Dense):
+    """A Dense layer with binary weights and bias, which hls4ml recognizes by its class name and binarizes itself."""
+
+    def call(self, inputs):
+        return tf.matmul(inputs, tf.where(self.kernel >= 0, 1.0, -1.0)) + tf.where(self.bias >= 0, 1.0, -1.0)
+
+
+@pytest.mark.parametrize('backend', ['Vitis', 'Catapult', 'Altera'])
+@pytest.mark.parametrize('position', ['last', 'between'])
+def test_binary_dense_bias(test_case_id, position, backend):
+    """
+    Test a BinaryDense layer with a bias after a binary activation, as the last layer or followed by batch normalization
+    and a binary activation, into which hls4ml moves the bias.
+    """
+
+    model = Sequential([BatchNormalization(input_shape=(16,)), QActivation(binary()), BinaryDense(8)])
+    if position == 'between':
+        model.add(BatchNormalization())
+        model.add(QActivation(binary()))
+    rng = np.random.default_rng(0)
+    for layer in model.layers:
+        if isinstance(layer, BatchNormalization):
+            n = layer.get_weights()[0].shape[0]
+            layer.set_weights(
+                [rng.uniform(0.5, 1.5, n), rng.uniform(-1, 1, n), rng.uniform(-1, 1, n), rng.uniform(0.5, 1.5, n)]
+            )
+        elif layer.get_weights():
+            layer.set_weights([rng.uniform(-1, 1, w.shape) for w in layer.get_weights()])
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend=backend)
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(model, hls_config=config, output_dir=output_dir, backend=backend)
+    hls_model.compile()
+
+    # Inputs on a grid of 1/16, which the default precision holds exactly
+    X = np.round(rng.uniform(-1, 1, (100, 16)) * 16) / 16
+    y_keras = model.predict(X)
+    y_hls = hls_model.predict(X).reshape(y_keras.shape)
+    if position == 'between':
+        # The binary output stores -1 as 0
+        y_hls = 2 * y_hls - 1
+    np.testing.assert_array_equal(y_hls, y_keras)
 
 
 @pytest.fixture(scope='module')
@@ -285,7 +329,7 @@ def randX_1000_1():
         (quantized_relu(10, 5)),
     ],
 )
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Quartus', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_quantizer(test_case_id, randX_1000_1, quantizer, backend, io_type):
     """
@@ -320,7 +364,7 @@ def test_quantizer(test_case_id, randX_1000_1, quantizer, backend, io_type):
         (quantized_relu(10, 2, negative_slope=0.25)),
     ],
 )
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Quartus', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_relu_negative_slope(test_case_id, randX_1000_1, quantizer, backend, io_type):
     """
@@ -401,7 +445,7 @@ def test_qactivation_kwarg(test_case_id, randX_100_10, activation_quantizer, wei
         assert sum(wrong) / len(wrong) <= 0.005
 
 
-ALL_BACKENDS = ['Vivado', 'Vitis', 'Quartus', 'Altera']
+ALL_BACKENDS = ['Vivado', 'Vitis', 'Altera']
 RNN_LAYERS = ('QSimpleRNN', 'QLSTM', 'QGRU')
 
 # Q layers built without quantizers: name -> (input shape, layer factory, supported backends)
@@ -484,7 +528,7 @@ def randX_100_8_8_1():
     return np.random.rand(100, 8, 8, 1)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Quartus', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_qconv2dbn(test_case_id, randX_100_8_8_1, backend, io_type):
     """
@@ -522,7 +566,7 @@ def test_qconv2dbn(test_case_id, randX_100_8_8_1, backend, io_type):
     np.testing.assert_array_equal(y_qkeras, y_hls4ml.reshape(y_qkeras.shape))
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Quartus', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_qconv2dbn_no_quantizer(test_case_id, randX_100_8_8_1, backend, io_type):
     """
@@ -609,7 +653,7 @@ def test_qdepthwiseconv2d(test_case_id, randX_10_32_32_3, backend, io_type):
     np.testing.assert_allclose(y_qkeras, y_hls4ml.reshape(y_qkeras.shape), rtol=1e-2, atol=0.01)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Quartus', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 @pytest.mark.parametrize('strategy', ['Latency', 'Resource'])
 def test_quantised_po2_bit_width(test_case_id, backend, io_type, strategy):
@@ -650,17 +694,17 @@ def test_quantised_po2_bit_width(test_case_id, backend, io_type, strategy):
 def assert_rnn_weights_quantized(hls_layer, quantizers, backend):
     """Check that the weights of a recurrent layer are the QKeras-quantized values of the model's weights.
 
-    ``quantizers`` maps weight names to quantizers. Quartus and Altera store the kernels transposed.
+    ``quantizers`` maps weight names to quantizers. Altera stores the kernels transposed.
     """
     for name, quantizer in quantizers.items():
         w = hls_layer.weights[name]
         expected = np.asarray(quantizer(w.data_unquantized))
-        if backend in ('Quartus', 'Altera') and expected.ndim == 2:
+        if backend == 'Altera' and expected.ndim == 2:
             expected = expected.T
         np.testing.assert_array_equal(w.data, expected)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Quartus', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
 def test_qsimplernn(test_case_id, backend):
     """
     Test proper handling of QSimpleRNN.
@@ -699,7 +743,7 @@ def test_qsimplernn(test_case_id, backend):
     )
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Quartus', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
 def test_qlstm(test_case_id, backend):
     """
     Test proper handling of QLSTM.
@@ -739,7 +783,7 @@ def test_qlstm(test_case_id, backend):
     )
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Quartus', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
 def test_qgru(test_case_id, backend):
     """
     Test proper handling of QGRU.

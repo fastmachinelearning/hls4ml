@@ -113,7 +113,15 @@ class ChoiceAttribute(Attribute):
         self.choices = choices
 
     def validate_value(self, value):
-        return value in self.choices
+        return self.match(value) is not None
+
+    def match(self, value):
+        """Return the choice that ``value`` names, comparing text without regard to case, or ``None`` if it names none."""
+
+        for choice in self.choices:
+            if value == choice or (isinstance(value, str) and isinstance(choice, str) and value.lower() == choice.lower()):
+                return choice
+        return None
 
     def __eq__(self, other: object) -> bool:
         base_eq = super().__eq__(other)
