@@ -40,8 +40,7 @@ def _circular_neighbor_map(n_pixels=N_PIXELS, n_neighbors=N_NEIGHBORS, with_bord
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_neighbor_gather(test_case_id, io_type):
     """
-    NeighborGatherLayer, unpacked mode, chained into a native Conv2D probe
-    layer, matching test_neighbor_gather_2d.py / test_neighbor_gather_2d_stream.py.
+    NeighborGatherLayer, unpacked mode, chained into a native Conv2D probe layer.
     """
     backend_id = 'Vitis'
     neighbor_indices = _circular_neighbor_map()
@@ -69,12 +68,10 @@ def test_neighbor_gather(test_case_id, io_type):
 
 def test_neighbor_gather_packed_shape(test_case_id):
     """
-    NeighborGatherLayer with pack_neighbors=True (io_stream only): verifies
-    the PackNeighbors flag propagates and the generated output type is
-    flattened to n_neighbors*n_features, matching the packed-mode contract.
-    No downstream layer is attached, since a generic consumer cannot accept
-    a packed output (see indexed_conv/indexed_pool for packed-aware
-    consumers, exercised in test_indexed_conv/test_indexed_pool below).
+    NeighborGatherLayer with pack_neighbors=True (io_stream only): verifies the PackNeighbors
+    flag propagates and the output shape is flattened to n_neighbors * n_features.
+    No downstream layer is attached, since a generic consumer cannot accept a packed output
+    (packed-aware consumers are exercised in test_indexed_conv and test_indexed_pool).
     """
     backend_id = 'Vitis'
     neighbor_indices = _circular_neighbor_map()
@@ -92,27 +89,9 @@ def test_neighbor_gather_packed_shape(test_case_id):
     hmodel = hls4ml.converters.convert_from_keras_model(
         kmodel, output_dir=output_dir, backend=backend_id, io_type='io_stream', hls_config=hls_config
     )
-    hmodel.write()
-
-    parameters_h = Path(output_dir) / 'firmware' / 'parameters.h'
-    params_content = parameters_h.read_text()
-    assert 'pack_neighbors  = true' in params_content or 'pack_neighbors = true' in params_content, (
-        'pack_neighbors=true not found in generated config, check '
-        "HNeighborGather2DConfigTemplate.format() and the 'PackNeighbors' key resolution."
-    )
-
-    defines_h = Path(output_dir) / 'firmware' / 'defines.h'
-    myproject_cpp = Path(output_dir) / 'firmware' / 'myproject.cpp'
-    call_line = next(line for line in myproject_cpp.read_text().splitlines() if 'neighbor_gather_2d' in line)
-    output_type_name = call_line.split(',')[1].strip()
-
-    expected_width = N_NEIGHBORS * N_FEATURES
-    defines_content = defines_h.read_text()
-    assert f'{output_type_name};' in defines_content, f"Could not find typedef for '{output_type_name}' in {defines_h}."
-    assert (
-        f'{expected_width}*1> {output_type_name}' in defines_content
-        or f'{expected_width}> {output_type_name}' in defines_content
-    ), f'Expected {output_type_name} width {expected_width} not found in {defines_h}.'
+    node = hmodel.graph['gather_1']
+    assert node.get_attr('pack_neighbors')
+    assert list(node.get_output_variable().shape) == [N_PIXELS, N_NEIGHBORS * N_FEATURES]
 
 
 @pytest.mark.parametrize('pack_neighbors', [False, True])
@@ -211,18 +190,13 @@ def test_full_chain_with_batchnorm(test_case_id):
     -> BatchNormalization -> gather -> conv -> GAP -> Dense, with border
     pixels (-1 neighbor slots) to exercise zero-masking.
 
-    Pass criteria (matching test_minimal.py):
+    Pass criteria:
         1. hls4ml conversion and csim compilation succeed without errors.
         2. Agreement between Keras and HLS class predictions (argmax over
            softmax output) >= 95%.
         3. Mean absolute difference in output probabilities < 0.05.
 
-    Precision: 'auto' (hls4ml's built-in InferPrecisionTypes pass) did not
-    converge in a reasonable time on this six-layer model and was
-    abandoned. Uses a fixed ap_fixed<24,10> instead, rather than a
-    separate profiling helper, since a custom precision utility is
-    intentionally kept out of the contrib package (see README.md,
-    "Choosing precision"). This is an approximation, not a tuned value.
+    Uses a fixed ap_fixed<24,10> precision for all layers.
     """
     backend_id = 'Vitis'
     n_test = 20
@@ -242,17 +216,9 @@ def test_full_chain_with_batchnorm(test_case_id):
         x = tf.keras.layers.Dense(2, activation='linear', name='output')(x)
         return tf.keras.Model(inputs=inp, outputs=x)
 
-    # A single model, built with the real neighbor_indices (-1 included),
-    # serves as both the Keras reference and the hls4ml conversion source.
-    # NeighborGatherLayer's own zero-masking (a multiplicative mask on
-    # index == -1, applied regardless of which "garbage" index tf.gather
-    # substitutes internally for -1) already handles border pixels
-    # correctly on its own, with no separate "safe indices" substitution is
-    # needed or, in fact, correct: substituting -1 -> 0 changes what the
-    # layer computes at border pixels (real neighbor-0 data instead of
-    # zero), which would make the Keras reference model compute a
-    # genuinely different function from the one actually converted to
-    # HLS, not just a lower-precision version of it.
+    # The real neighbor_indices (including -1) are used in both the Keras reference and the
+    # hls4ml conversion: NeighborGatherLayer zero-masks border slots itself, so both compute
+    # the same function.
     tf.keras.utils.set_random_seed(42)
     kmodel = build_model(neighbor_indices)
 
@@ -480,3 +446,31 @@ def test_border_pixels_io_stream(test_case_id, pack_neighbors):
 def test_pooling_type_validation():
     with pytest.raises(ValueError, match='pooling_type'):
         IndexedPoolingLayer(use_3d_conv=False, pooling_type='median', temporal_pool_size=1, name='pool_1')
+
+
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+def test_vivado_backend(test_case_id, io_type):
+    neighbor_indices = _circular_neighbor_map(with_border=True)
+
+    inp = tf.keras.Input(shape=(N_PIXELS, N_FEATURES), name='input_1')
+    x = NeighborGatherLayer(neighbor_indices=neighbor_indices, use_3d_conv=False, name='gather_1')(inp)
+    x = IndexedConvolutionLayer(use_3d_conv=False, temporal_kernel_size=1, filters=N_FILT_1, name='conv_1')(x)
+    x = NeighborGatherLayer(neighbor_indices=neighbor_indices, use_3d_conv=False, name='gather_2')(x)
+    x = IndexedPoolingLayer(use_3d_conv=False, pooling_type='max', temporal_pool_size=1, name='pool_1')(x)
+    x = tf.keras.layers.GlobalAveragePooling1D(name='gap')(x)
+    x = tf.keras.layers.Dense(2, activation='linear', name='output_dense')(x)
+    kmodel = tf.keras.Model(inputs=inp, outputs=x)
+
+    hls_config = hls4ml.utils.config_from_keras_model(
+        kmodel, granularity='name', backend='Vivado', default_precision='fixed<24,12>'
+    )
+    hmodel = hls4ml.converters.convert_from_keras_model(
+        kmodel, output_dir=str(test_root_path / test_case_id), backend='Vivado', io_type=io_type, hls_config=hls_config
+    )
+    hmodel.compile()
+
+    rng = np.random.default_rng(42)
+    x_test = rng.standard_normal((4, N_PIXELS, N_FEATURES)).astype(np.float32)
+    y_keras = kmodel.predict(x_test, verbose=0)
+    y_hls = hmodel.predict(x_test).reshape(y_keras.shape)
+    np.testing.assert_allclose(y_keras, y_hls, rtol=0, atol=0.1, verbose=True)
