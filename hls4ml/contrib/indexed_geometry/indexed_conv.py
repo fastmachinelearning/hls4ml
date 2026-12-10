@@ -27,11 +27,9 @@ used in ``nnet_indexed_conv.h``::
 
     weights[f_out * K * C_in + k * C_in + f_in]
 
-reuse_factor controls multiplier reuse in the MAC loop. Total MACs per
-pixel = n_neighbors * n_features_in * n_features_out. With
-reuse_factor=R, the number of parallel multipliers is reduced by R and
-the MAC loop initiation interval becomes R. Set reuse_factor=1 for
-fully parallel (latency-optimal) operation.
+reuse_factor only takes effect in io_stream without packed neighbors, where it is forwarded to
+nnet::dense_resource and adjusted to the closest valid value if needed. In io_parallel the layer is
+fully unrolled and pipelined with II=1, and reuse_factor does not change resources or latency.
 
 IR shape contract
 -----------------

@@ -3,6 +3,7 @@
 
 #include "hls_stream.h"
 #include "nnet_common.h"
+#include "nnet_dense.h"
 #include "nnet_dense_resource.h"
 
 namespace nnet {
@@ -25,11 +26,8 @@ namespace nnet {
 // and flattening. The Python parser performs this transformation
 // (see indexed_conv.py).
 //
-// reuse_factor controls how many times each multiplier is reused.
-// Total MACs per pixel = n_neighbors * n_features_in * n_features_out.
-// With reuse_factor=R, the number of multipliers is reduced by R,
-// and the initiation interval of the inner MAC loop becomes R.
-// Set reuse_factor=1 for fully parallel (latency-optimal) operation.
+// reuse_factor only takes effect in io_stream without packed neighbors, where it is forwarded to
+// dense_resource. In io_parallel the layer is fully unrolled with II=1 and it has no effect.
 
 struct indexed_conv_config {
     static const unsigned n_pixels = 1;
@@ -58,9 +56,7 @@ struct indexed_conv_config {
 // The accumulator type is CONFIG_T::dense_config::accum_t, in both the
 // io_parallel and the io_stream implementations.
 //
-// The outer loop over pixels is pipelined (II=1).
-// The inner MAC loop is pipelined with II=reuse_factor, with weights
-// partitioned cyclically to match the reuse pattern.
+// The outer loop over pixels is pipelined (II=1), which fully unrolls the inner MAC loop.
 
 template <class input_T, class output_T, class weight_T, class bias_T, typename CONFIG_T>
 void indexed_conv_2d(input_T input[CONFIG_T::n_pixels * CONFIG_T::n_neighbors * CONFIG_T::n_features_in],
@@ -75,11 +71,9 @@ void indexed_conv_2d(input_T input[CONFIG_T::n_pixels * CONFIG_T::n_neighbors * 
     const unsigned C_out = CONFIG_T::n_features_out;
     const unsigned K = CONFIG_T::n_neighbors;
     const unsigned P = CONFIG_T::n_pixels;
-    const unsigned RF = CONFIG_T::reuse_factor;
     const unsigned N_MACS = K * C_in * C_out;
 
     #pragma HLS ARRAY_PARTITION variable=biases complete
-    #pragma HLS ARRAY_PARTITION variable=weights cyclic factor=RF
 
 Loop_Pixels:
     for (unsigned p = 0; p < P; p++) {
@@ -95,10 +89,9 @@ Loop_Pixels:
             acc[f_out] = static_cast<accum_T>(biases[f_out]);
         }
 
-    // MAC loop, pipelined with II=reuse_factor
+    // MAC loop, unrolled by the pipelined pixel loop
     Loop_MAC:
         for (unsigned i = 0; i < N_MACS; i++) {
-            #pragma HLS PIPELINE II=RF
             const unsigned f_out = i / (K * C_in);
             const unsigned k = (i / C_in) % K;
             const unsigned f_in = i % C_in;

@@ -130,7 +130,9 @@ conversion fails with a clear shape-mismatch `AssertionError`.
 `ReuseFactor` and `Strategy` have no effect on `IndexedConvolutionLayer`
 in `io_stream` with `PackNeighbors=True`. In `io_stream` without
 `PackNeighbors`, an invalid `ReuseFactor` for `IndexedConvolutionLayer`
-is replaced by the closest valid value, with a warning.
+is replaced by the closest valid value, with a warning. In `io_parallel` the layer is fully
+unrolled and pipelined with an initiation interval of 1, so `ReuseFactor` does not change its
+resource usage or latency.
 
 ## Examples
 
@@ -157,7 +159,7 @@ details and expected results.
   pipeline does not complete; `io_stream` is required at that scale (see
   `examples/ctlearn/` and `examples/xcku040/`).
 - **`ReuseFactor` and `Strategy` have no effect on
-  `IndexedConvolutionLayer` in `io_stream` with `PackNeighbors=True`.**
+  `IndexedConvolutionLayer` in `io_stream` with `PackNeighbors=True`, nor in `io_parallel`.**
   See "`pack_neighbors`" above.
 - **HDF5 files saved by Keras 3.** See "Supported versions" above.
 - **MaxPool and negative activations.** Border pixel slots are
