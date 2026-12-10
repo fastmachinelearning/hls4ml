@@ -23,26 +23,32 @@ class Backend:
         self.supported_features = self._load_supported_features()
         self._init_optimizers()
 
-    def _load_supported_features(self):
+    def _load_supported_features(self, cls=None):
         """Load the features the backend supports from ``supported_features.yaml`` in the directory of the backend's
-        own class. A backend class that supports the same cases as another can instead set ``supported_features_from``
-        to that class, to use its file. The setting is not inherited, and a backend does not use the file of the
+        own class. A backend class that supports the same cases as another, or fewer, can instead set
+        ``supported_features_from`` to that class, to use its features. A file of its own is then added to them, and
+        can only add limitations and layers. The setting is not inherited, and a backend does not use the file of the
         backend class it extends.
 
+        Args:
+            cls (type, optional): The backend class whose features to load. Defaults to the class of the backend.
+
         Raises:
-            ValueError: If the backend has both.
+            ValueError: If the file of a backend that sets ``supported_features_from`` repeats the name of a
+                limitation it adds to.
 
         Returns:
-            SupportedFeatures: The supported features, or ``None`` for a backend with neither, which is not checked.
+            SupportedFeatures: The supported features, or ``None`` for a backend with neither the file nor the setting,
+                which is not checked.
         """
 
-        cls = type(self)
+        cls = cls or type(self)
         path = os.path.join(os.path.dirname(inspect.getfile(cls)), 'supported_features.yaml')
-        while 'supported_features_from' in vars(cls):
-            if os.path.isfile(path):
-                raise ValueError(f'{cls.__name__} sets supported_features_from, so it cannot also have {path}')
-            cls = cls.supported_features_from
-            path = os.path.join(os.path.dirname(inspect.getfile(cls)), 'supported_features.yaml')
+        if 'supported_features_from' in vars(cls):
+            features = self._load_supported_features(cls.supported_features_from)
+            if features is not None and os.path.isfile(path):
+                features.add_limitations(SupportedFeatures.from_file(path), path)
+            return features
         if not os.path.isfile(path):
             warnings.warn(
                 f'The {self.name} backend has no supported features file, expected {path}, so models are not checked '

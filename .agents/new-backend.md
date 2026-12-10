@@ -110,9 +110,9 @@ Consequences to design around:
   layers the backend supports and the cases of each it does not. It is required — a backend without it
   warns, is not checked, and will not load in a future version — and it is not inherited from the backend
   class you extend. A layer missing from it is refused. See `docs/backend/supported_features.rst` for the
-  format. Only a backend that wraps another without changing its kernels may skip the file and set
-  `supported_features_from` to that backend's class instead (as VivadoAccelerator and Coyote do); the
-  setting is not inherited either.
+  format. Only a backend that wraps another without changing its kernels may set `supported_features_from`
+  to that backend's class instead (as VivadoAccelerator, Coyote and VitisUnified do), and list in its own
+  file only the limitations it adds. The setting is not inherited either.
 
 ## The backend class — minimum viable shape
 

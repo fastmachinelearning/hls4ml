@@ -18,6 +18,8 @@ from hls4ml.report import parse_vitis_unified_report
 
 
 class VitisUnifiedBackend(VitisBackend):
+    supported_features_from = VitisBackend
+
     def __init__(self, name='VitisUnified'):
         super().__init__(name=name)
 

@@ -122,32 +122,38 @@ def test_format_mistakes_are_reported(tmp_path, text, message):
 
 
 def test_supported_features_from(tmp_path, monkeypatch):
-    """A backend can use the file of another backend class, but not while it has a file of its own."""
+    """A backend can use the features of another backend class and add limitations from a file of its own, but cannot
+    repeat the name of one."""
 
-    def limitations(name):
-        features = hls4ml.backends.get_backend(name)._load_supported_features()
-        return {layer: list(entries) for layer, entries in features.layers.items()}
-
-    assert limitations('VivadoAccelerator') == limitations('Vivado')
-    assert limitations('Coyote') == limitations('Vitis')
-
-    (tmp_path / 'both_backend.py').write_text(
+    (tmp_path / 'narrowed_backend.py').write_text(
         dedent(
             """\
             from hls4ml.backends import VivadoBackend
+            from hls4ml.backends.backend import Backend
 
 
-            class BothBackend(VivadoBackend):
+            class NarrowedBackend(Backend):
                 supported_features_from = VivadoBackend
+
+                def __init__(self):
+                    super().__init__('Narrowed')
             """
         )
     )
-    (tmp_path / 'supported_features.yaml').write_text('layers:\n')
     monkeypatch.syspath_prepend(tmp_path)
-    both_backend = importlib.import_module('both_backend')
+    narrowed_backend = importlib.import_module('narrowed_backend')
+    vivado = hls4ml.backends.get_backend('Vivado').supported_features
+    dense = [limitation.name for limitation in vivado.get_limitations('Dense')]
 
-    with pytest.raises(ValueError, match='BothBackend sets supported_features_from'):
-        both_backend.BothBackend()
+    table = tmp_path / 'supported_features.yaml'
+    reuse_factor = {'description': 'reuse factor other than 1', 'when': {'reuse_factor': {'not_in': [1]}}}
+    table.write_text(yaml.safe_dump({'layers': {'Dense': {'reuse_factor': reuse_factor}}}))
+    features = narrowed_backend.NarrowedBackend().supported_features
+    assert [limitation.name for limitation in features.get_limitations('Dense')] == dense + ['reuse_factor']
+
+    table.write_text(yaml.safe_dump({'layers': {'Dense': {dense[0]: reuse_factor}}}))
+    with pytest.raises(ValueError, match=re.escape(f'layers.Dense.{dense[0]} is already a limitation')):
+        narrowed_backend.NarrowedBackend()
 
 
 def test_backend_without_file_is_not_checked(tmp_path, monkeypatch):
@@ -170,16 +176,6 @@ def test_backend_without_file_is_not_checked(tmp_path, monkeypatch):
 
     with pytest.warns(FutureWarning, match='no supported features file'):
         assert no_table_backend.NoTableBackend().supported_features is None
-
-
-def test_vitis_unified_layers_match_vitis():
-    """VitisUnified uses the Vitis kernels, so its copy of the Vitis layer entries must stay the same."""
-
-    tables = Path(hls4ml.__file__).parent / 'backends'
-    vitis, unified = (
-        yaml.safe_load((tables / backend / 'supported_features.yaml').read_text()) for backend in ('vitis', 'vitis_unified')
-    )
-    assert unified['layers'] == vitis['layers']
 
 
 def conv_dense_model(dilation):
@@ -332,6 +328,11 @@ def conv_transpose_model():
     return tf.keras.Model(inp, out)
 
 
+def two_input_model():
+    inputs = [tf.keras.Input(shape=(4,)), tf.keras.Input(shape=(4,))]
+    return tf.keras.Model(inputs, tf.keras.layers.Add(name='add')(inputs))
+
+
 def strided_conv_model():
     inp = tf.keras.Input(shape=(8, 8, 2))
     out = tf.keras.layers.Conv2D(3, 3, strides=(2, 1), name='conv')(inp)
@@ -350,6 +351,7 @@ refused_cases = [
         {'ConvImplementation': 'Encoded'},
         'Vivado.Conv2D.encoded_strides',
     ),
+    ('two_inputs', 'VivadoAccelerator', two_input_model, 'io_parallel', {}, 'VivadoAccelerator.model.n_inputs'),
 ]
 
 
@@ -366,30 +368,6 @@ def test_tables_refuse(test_case_id, backend, make_model, io_type, model_config,
     with pytest.raises(NotImplementedError, match=re.escape(rule)):
         hls4ml.converters.convert_from_keras_model(
             model, hls_config=config, backend=backend, io_type=io_type, output_dir=str(test_root_path / test_case_id)
-        )
-
-
-def test_check_counts_model_inputs(test_case_id, monkeypatch):
-    use_features(
-        monkeypatch,
-        """\
-        model:
-          n_inputs:
-            description: more than one input
-            when:
-              n_inputs: {not_in: [1]}
-        layers:
-          Input:
-          Merge:
-        """,
-    )
-    inputs = [tf.keras.Input(shape=(4,)), tf.keras.Input(shape=(4,))]
-    model = tf.keras.Model(inputs, tf.keras.layers.Add(name='add')(inputs))
-    config = hls4ml.utils.config_from_keras_model(model, granularity='model', backend='Vivado')
-
-    with pytest.raises(NotImplementedError, match=re.escape('Vivado.model.n_inputs')):
-        hls4ml.converters.convert_from_keras_model(
-            model, hls_config=config, backend='Vivado', output_dir=str(test_root_path / test_case_id)
         )
 
 

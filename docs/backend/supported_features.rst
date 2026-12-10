@@ -28,21 +28,24 @@ The files
 
 The files are in the ``hls4ml/backends`` directory of the source tree:
 
-* Vivado and VivadoAccelerator: ``vivado/supported_features.yaml``
-* Vitis and Coyote: ``vitis/supported_features.yaml``
-* VitisUnified: ``vitis_unified/supported_features.yaml``
+* Vivado: ``vivado/supported_features.yaml``
+* Vitis: ``vitis/supported_features.yaml``
 * Catapult: ``catapult/supported_features.yaml``
 * Altera: ``altera/supported_features.yaml``
 * Libero: ``libero/supported_features.yaml``
 * XLS: ``xls/supported_features.yaml``
 * SymbolicExpression: ``symbolic/supported_features.yaml``
+* VivadoAccelerator: the Vivado file, and ``vivado_accelerator/supported_features.yaml``
+* Coyote: the Vitis file, and ``coyote/supported_features.yaml``
+* VitisUnified: the Vitis file, and ``vitis_unified/supported_features.yaml``
 
-VivadoAccelerator and Coyote use the file of the backend they build on.
+VivadoAccelerator, Coyote and VitisUnified use the file of the backend they build on. Their own file lists only the
+cases they do not support on top of it.
 
 Format
 ======
 
-A file has a ``layers`` section and an optional ``model`` section:
+A file has a ``layers`` section, a ``model`` section, or both:
 
 .. code-block:: yaml
 
@@ -92,15 +95,17 @@ layer in the same format. See :ref:`Extension API`.
 
 A backend class needs its own ``supported_features.yaml``, in the directory of the module that defines the class. A
 backend does not use the file of the backend class it extends. A backend that supports the same cases as another
-backend can instead name that backend's class in ``supported_features_from``, as VivadoAccelerator does:
+backend, or fewer, can instead name that backend's class in ``supported_features_from``, as VivadoAccelerator does:
 
 .. code-block:: python
 
     class VivadoAcceleratorBackend(VivadoBackend):
         supported_features_from = VivadoBackend
 
-The setting is not inherited, so a class that extends such a backend needs a file or a setting of its own. A backend
-that has both cannot be created.
+The backend then uses the features of the named backend. If it also has its own ``supported_features.yaml``, the file
+is added to them: it can add limitations to a layer or to the model, and list layers of its own, but it cannot remove
+a limitation or use the name of one again. The setting is not inherited, so a class that extends such a backend needs
+a file or a setting of its own.
 
 A backend that has neither is not checked, and warns when it is created; it will not load in a future version. A
 backend that defines its own flows must make its first flow require ``check_support``, as ``init_layers`` does in the

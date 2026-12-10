@@ -175,7 +175,7 @@ class SupportedFeatures:
 
     @classmethod
     def from_file(cls, path):
-        """Load the supported features from a YAML file with a ``layers`` section and an optional ``model`` section.
+        """Load the supported features from a YAML file with a ``layers`` section, a ``model`` section, or both.
 
         Args:
             path (str or Path): Path to the file.
@@ -199,7 +199,7 @@ class SupportedFeatures:
         """Create the supported features from the content of a supported features file.
 
         Args:
-            data (dict): The content, with a ``layers`` section and an optional ``model`` section.
+            data (dict): The content, with a ``layers`` section, a ``model`` section, or both.
             source (str, optional): Where the content comes from, for error messages.
 
         Raises:
@@ -209,8 +209,8 @@ class SupportedFeatures:
             SupportedFeatures: The supported features.
         """
 
-        if not isinstance(data, dict) or 'layers' not in data:
-            raise ValueError(f'{source}: expected a "layers" section')
+        if not isinstance(data, dict) or not data:
+            raise ValueError(f'{source}: expected a "layers" section, a "model" section, or both')
         unknown = set(data) - {'model', 'layers'}
         if unknown:
             raise ValueError(f'{source}: unknown section(s) {", ".join(sorted(unknown))}; use "model" and "layers"')
@@ -218,9 +218,25 @@ class SupportedFeatures:
         features = cls()
         for name, entry in (data.get('model') or {}).items():
             features.model[name] = Limitation.from_dict(name, entry, f'{source}: model.{name}')
-        for layer, entries in (data['layers'] or {}).items():
+        for layer, entries in (data.get('layers') or {}).items():
             features.add_layer(layer, entries, source)
         return features
+
+    def add_limitations(self, other, source='supported features'):
+        """Add the limitations and layers of other supported features. The limitations of a layer that already has an
+        entry are added to the entry, so this can narrow what is supported but not widen it, except by adding layers.
+
+        Args:
+            other (SupportedFeatures): The supported features to add.
+            source (str, optional): Where they come from, for error messages.
+
+        Raises:
+            ValueError: If a limitation has the name of one that is already there.
+        """
+
+        self._add_to_entry(self.model, other.model, f'{source}: model')
+        for layer, limitations in other.layers.items():
+            self._add_to_entry(self.layers.setdefault(layer, {}), limitations, f'{source}: layers.{layer}')
 
     def add_layer(self, layer, limitations=None, source='supported features'):
         """Mark a layer as supported.
@@ -243,6 +259,12 @@ class SupportedFeatures:
             name: Limitation.from_dict(name, entry, f'{source}: layers.{layer}.{name}')
             for name, entry in (limitations or {}).items()
         }
+
+    def _add_to_entry(self, entry, limitations, where):
+        repeated = [name for name in limitations if name in entry]
+        if repeated:
+            raise ValueError(f'{where}.{repeated[0]} is already a limitation')
+        entry.update(limitations)
 
     def get_limitations(self, layer):
         """Return the limitations of a supported layer.

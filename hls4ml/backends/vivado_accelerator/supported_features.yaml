@@ -1,0 +1,20 @@
+# Limitations the VivadoAccelerator backend adds to the supported features of the Vivado backend, which it uses through
+# supported_features_from. The format is described at
+# https://fastmachinelearning.org/hls4ml/backend/supported_features.html
+
+model:
+  n_inputs:
+    description: more than one input
+    when:
+      n_inputs: {not_in: [1]}
+  n_outputs:
+    description: more than one output
+    when:
+      n_outputs: {not_in: [1]}
+
+layers:
+  FixedPointQuantizer:
+    io_parallel:
+      description: the quantizer of HGQ models, whose code only the Vivado, Vitis and Altera backends write
+      when:
+        io_type: {in: [io_parallel]}
