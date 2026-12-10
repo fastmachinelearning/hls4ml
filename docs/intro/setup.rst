@@ -63,7 +63,7 @@ The following environments are available:
 * ``doc``: the dependencies needed to build this documentation.
 * ``testing``: the Keras v2 test environment (TensorFlow 2.14, QKeras, HGQ) with Python 3.10.
 * ``testing-keras3``: the Keras v3 test environment (Keras 3, HGQ2, PQuant) with Python 3.12.
-* ``testing-qkeras-v3``: QKeras-v3 with Python 3.12.
+* ``testing-qkeras-v3``: the QKeras-v3 test environment (Keras 3.14, QKeras-v3) with Python 3.12.
 
 The ``testing`` environments mirror those used in continuous integration and are only available on Linux (glibc 2.34 or newer).
 Select an environment with ``-e``, for example:

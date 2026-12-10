@@ -26,3 +26,4 @@ hls4mlprj_*
 
 # pixi environments
 .pixi/
+pixi.lock
