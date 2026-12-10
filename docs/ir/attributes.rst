@@ -285,23 +285,33 @@ Backend-specific attributes
 
   * Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, SymbolicExpression, Altera, Coyote, Libero, XLS
 
-* exp_table_t: NamedType (Default: fixed<18,8,RND,SAT,0>)
+* exp_table_t: NamedType (Default: auto)
 
   * The datatype (precision) used for the values of the lookup table.
 
   * Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, SymbolicExpression, Altera, Coyote, Libero, XLS
 
-* inv_table_t: NamedType (Default: fixed<18,8,RND,SAT,0>)
+* inv_table_t: NamedType (Default: auto)
 
   * The datatype (precision) used for the values of the lookup table.
 
   * Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, SymbolicExpression, Altera, Coyote, Libero, XLS
 
-* inv_inp_t: NamedType (Default: fixed<18,8,RND,SAT,0>)
+* inv_inp_t: NamedType (Default: auto)
+
+  * What the accumulated value is cast to before accessing the inversion table (only in stable)
 
   * Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, SymbolicExpression, Altera, Coyote, Libero, XLS
 
-* accum_t: NamedType (Default: fixed<18,8,RND,SAT,0>)
+* inp_norm_t: NamedType (Default: auto)
+
+  * The internal width used for the exp table lookup (only in stable)
+
+  * Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, SymbolicExpression, Altera, Coyote, Libero, XLS
+
+* accum_t: NamedType (Default: auto)
+
+  * The datatype (precision) used to store intermediate results of the computation within the layer.
 
   * Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, SymbolicExpression, Altera, Coyote, Libero, XLS
 
@@ -442,6 +452,56 @@ Configurable attributes
 * output_mode: list [spike,membrane] (Default: spike)
 
 * membrane_t: NamedType
+
+StreamingSNN
+============
+Base attributes
+---------------
+* index: int
+
+  * Internal node counter used for bookkeeping and variable/tensor naming.
+
+* n_steps: int
+
+* family: list [dense,conv]
+
+* stages: list
+
+Type attributes
+---------------
+* result_t: NamedType
+
+  * The datatype (precision) of the output tensor.
+
+* weight_t: NamedType
+
+* bias_t: NamedType
+
+* accum_t: NamedType (Default: fixed<24,12,TRN,WRAP,0>)
+
+  * The datatype (precision) used to store intermediate results of the computation within the layer.
+
+* membrane_t: NamedType (Default: fixed<24,12,TRN,WRAP,0>)
+
+Configurable attributes
+-----------------------
+* trace: int (Default: False)
+
+  * Enables saving of layer output (tracing) when using hls_model.predict(...) or hls_model.trace(...)
+
+* result_t: NamedType
+
+  * The datatype (precision) of the output tensor.
+
+* weight_t: NamedType
+
+* bias_t: NamedType
+
+* accum_t: NamedType (Default: fixed<24,12,TRN,WRAP,0>)
+
+  * The datatype (precision) used to store intermediate results of the computation within the layer.
+
+* membrane_t: NamedType (Default: fixed<24,12,TRN,WRAP,0>)
 
 TernaryTanh
 ===========
@@ -755,6 +815,12 @@ Backend-specific attributes
 
   * Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, Coyote
 
+* conv_implementation: list [im2col,winograd,combination] (Default: im2col)
+
+  * "im2col" turns the convolution into a matrix multiplication. "winograd" uses the Winograd algorithm, which needs fewer multiplications but is available only for some filter sizes and is less exact. "combination" uses Winograd where it is available and im2col elsewhere.
+
+  * Available in: Altera
+
 Conv2D
 ======
 Base attributes
@@ -847,6 +913,12 @@ Backend-specific attributes
 
   * Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, Coyote
 
+* conv_implementation: list [im2col,winograd,combination] (Default: im2col)
+
+  * "im2col" turns the convolution into a matrix multiplication. "winograd" uses the Winograd algorithm, which needs fewer multiplications but is available only for some filter sizes and is less exact. "combination" uses Winograd where it is available and im2col elsewhere.
+
+  * Available in: Altera
+
 Conv2DBatchnorm
 ===============
 Base attributes
@@ -938,6 +1010,12 @@ Backend-specific attributes
   * "LineBuffer" implementation is preferred over "Encoded" for most use cases. This attribute only applies to io_stream.
 
   * Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, Coyote
+
+* conv_implementation: list [im2col,winograd,combination] (Default: im2col)
+
+  * "im2col" turns the convolution into a matrix multiplication. "winograd" uses the Winograd algorithm, which needs fewer multiplications but is available only for some filter sizes and is less exact. "combination" uses Winograd where it is available and im2col elsewhere.
+
+  * Available in: Altera
 
 SeparableConv1D
 ===============
@@ -1142,6 +1220,12 @@ Backend-specific attributes
   * "LineBuffer" implementation is preferred over "Encoded" for most use cases. This attribute only applies to io_stream.
 
   * Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, Coyote
+
+* conv_implementation: list [im2col,winograd,combination] (Default: im2col)
+
+  * "im2col" turns the convolution into a matrix multiplication. "winograd" uses the Winograd algorithm, which needs fewer multiplications but is available only for some filter sizes and is less exact. "combination" uses Winograd where it is available and im2col elsewhere.
+
+  * Available in: Altera
 
 SeparableConv2D
 ===============
@@ -1382,6 +1466,12 @@ Backend-specific attributes
   * "LineBuffer" implementation is preferred over "Encoded" for most use cases. This attribute only applies to io_stream.
 
   * Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, Coyote
+
+* conv_implementation: list [im2col,winograd,combination] (Default: im2col)
+
+  * "im2col" turns the convolution into a matrix multiplication. "winograd" uses the Winograd algorithm, which needs fewer multiplications but is available only for some filter sizes and is less exact. "combination" uses Winograd where it is available and im2col elsewhere.
+
+  * Available in: Altera
 
 Conv1DTranspose
 ===============
@@ -3763,6 +3853,12 @@ Backend-specific attributes
 
   * Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, Coyote
 
+* conv_implementation: list [im2col,winograd,combination] (Default: im2col)
+
+  * "im2col" turns the convolution into a matrix multiplication. "winograd" uses the Winograd algorithm, which needs fewer multiplications but is available only for some filter sizes and is less exact. "combination" uses Winograd where it is available and im2col elsewhere.
+
+  * Available in: Altera
+
 PointwiseConv2D
 ===============
 Base attributes
@@ -3854,3 +3950,9 @@ Backend-specific attributes
   * "LineBuffer" implementation is preferred over "Encoded" for most use cases. This attribute only applies to io_stream.
 
   * Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, Coyote
+
+* conv_implementation: list [im2col,winograd,combination] (Default: im2col)
+
+  * "im2col" turns the convolution into a matrix multiplication. "winograd" uses the Winograd algorithm, which needs fewer multiplications but is available only for some filter sizes and is less exact. "combination" uses Winograd where it is available and im2col elsewhere.
+
+  * Available in: Altera

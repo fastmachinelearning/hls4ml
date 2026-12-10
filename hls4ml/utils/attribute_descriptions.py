@@ -41,6 +41,11 @@ conv_pf = (
 conv_implementation = (
     '"LineBuffer" implementation is preferred over "Encoded" for most use cases. This attribute only applies to io_stream.'
 )
+conv_implementation_winograd = (
+    '"im2col" turns the convolution into a matrix multiplication. "winograd" uses the Winograd algorithm, which needs '
+    'fewer multiplications but is available only for some filter sizes and is less exact. "combination" uses Winograd '
+    'where it is available and im2col elsewhere.'
+)
 conv_transpose_slot_groups = (
     'Set by the backend. The output is computed in blocks of stride positions, one block for each input position. For '
     'each kernel element, in the order of the rows of the weight matrix, the position in the block that it adds to.'
