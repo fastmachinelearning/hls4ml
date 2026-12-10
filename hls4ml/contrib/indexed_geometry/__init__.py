@@ -21,8 +21,7 @@ Importing this package registers the three layers with hls4ml
 (idempotent: safe to import more than once, or alongside code that
 already imported one of the submodules directly).
 
-See README.md for a worked example, and the ``precision_utils`` helper
-in each example script for automatic fixed-point precision inference.
+See README.md, and the scripts in ``examples/`` for worked examples.
 """
 
 from . import (

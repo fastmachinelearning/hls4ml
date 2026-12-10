@@ -1,7 +1,7 @@
 """
 keras_layers.py
 ================
-Keras layer definitions for hexagonal-camera CNN models.
+Keras layer definitions for CNN models over pixels indexed by a neighbor map.
 
 This file defines the three custom ``tf.keras.layers.Layer`` subclasses
 required by the ``indexed_geometry`` hls4ml Extension API package:
@@ -83,7 +83,7 @@ class NeighborGatherLayer(tf.keras.layers.Layer):
 
 class IndexedConvolutionLayer(tf.keras.layers.Layer):
     """
-    Applies a depthwise convolution over the neighbor dimension per pixel.
+    Applies a convolution over the neighbor dimension per pixel.
 
     Wraps a ``Conv2D`` (when ``use_3d_conv=False``) or ``Conv3D``
     (when ``use_3d_conv=True``) with ``kernel_size=(1, n_neighbors)`` /

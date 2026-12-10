@@ -5,10 +5,10 @@ Registers ``NeighborGatherLayer`` (Keras v2 / tf.keras, ``use_3d_conv=False``)
 into hls4ml so that ``convert_from_keras_model()`` can translate it to HLS
 firmware automatically.
 
-The HLS kernel lives in ``nnet_utils/nnet_neighbor_gather.h`` and implements
-a fully-combinational gather (``#pragma HLS INLINE`` + full ``UNROLL``),
-suitable for the ``io_parallel`` backend. Border pixels (``index == -1``)
-are zero-masked in hardware.
+The HLS kernels live in ``nnet_utils/nnet_neighbor_gather.h``. The
+``io_parallel`` kernel pipelines the loop over pixels (II=1) and unrolls the loops over
+neighbors and features; the ``io_stream`` kernel buffers the input and emits the gathered
+neighbors as stream packets. Border pixels (``index == -1``) are zero-masked in hardware.
 
 Notes
 -----
