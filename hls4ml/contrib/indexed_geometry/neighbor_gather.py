@@ -21,6 +21,7 @@ Notes
 """
 
 import os
+import warnings
 
 import numpy as np
 
@@ -98,7 +99,8 @@ def parse_neighbor_gather_layer(keras_layer, input_names, input_shapes, data_rea
     layer['neighbor_indices'] = cfg['neighbor_indices']  # list[list[int]]
 
     indices_array = np.array(cfg['neighbor_indices'], dtype=np.int32)
-    assert indices_array.ndim == 2, 'neighbor_indices must be 2-dimensional: [n_pixels, n_neighbors]'
+    if indices_array.ndim != 2:
+        raise ValueError('neighbor_indices must be 2-dimensional: [n_pixels, n_neighbors]')
     layer['n_neighbors'] = int(indices_array.shape[1])
 
     if input_names is not None:
@@ -112,6 +114,25 @@ def parse_neighbor_gather_layer(keras_layer, input_names, input_shapes, data_rea
 
     n_pixels = in_shape[0]
     n_features = in_shape[1]
+    if indices_array.shape[0] != n_pixels:
+        raise ValueError(
+            f"NeighborGatherLayer '{cfg['name']}': neighbor_indices has {indices_array.shape[0]} rows "
+            f'but the input has {n_pixels} pixels.'
+        )
+    out_of_range = (indices_array < -1) | (indices_array >= n_pixels)
+    if out_of_range.any():
+        pixel, slot = np.argwhere(out_of_range)[0]
+        raise ValueError(
+            f"NeighborGatherLayer '{cfg['name']}': neighbor index {indices_array[pixel, slot]} at pixel {pixel}, "
+            f'slot {slot} is outside the valid range [-1, {n_pixels}).'
+        )
+    isolated_pixels = np.flatnonzero((indices_array == -1).all(axis=1))
+    if isolated_pixels.size:
+        warnings.warn(
+            f"NeighborGatherLayer '{cfg['name']}': {isolated_pixels.size} pixel(s) have no valid neighbor "
+            f'(all indices are -1) and will produce zeros, first one: {isolated_pixels[0]}.',
+            stacklevel=2,
+        )
     out_shape = [None, n_pixels, layer['n_neighbors'], n_features]
 
     return layer, out_shape

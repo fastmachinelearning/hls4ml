@@ -419,3 +419,37 @@ def test_conversion_from_h5(test_case_id, tmp_path):
     y_keras = kmodel.predict(x_test, verbose=0)
     y_hls = hmodel.predict(x_test).reshape(y_keras.shape)
     np.testing.assert_allclose(y_keras, y_hls, rtol=0, atol=0.1, verbose=True)
+
+
+def _gather_only_model(neighbor_indices):
+    inp = tf.keras.Input(shape=(N_PIXELS, N_FEATURES), name='input_1')
+    out = NeighborGatherLayer(neighbor_indices=neighbor_indices, use_3d_conv=False, name='gather_1')(inp)
+    return tf.keras.Model(inputs=inp, outputs=out)
+
+
+def _convert_gather_only(neighbor_indices, output_dir):
+    kmodel = _gather_only_model(neighbor_indices)
+    hls_config = hls4ml.utils.config_from_keras_model(kmodel, granularity='name', backend='Vitis')
+    return hls4ml.converters.convert_from_keras_model(
+        kmodel, output_dir=output_dir, backend='Vitis', io_type='io_parallel', hls_config=hls_config
+    )
+
+
+def test_neighbor_index_out_of_range(test_case_id):
+    neighbor_indices = _circular_neighbor_map()
+    neighbor_indices[3, 2] = N_PIXELS + 983
+    with pytest.raises(ValueError, match='outside the valid range'):
+        _convert_gather_only(neighbor_indices, str(test_root_path / test_case_id))
+
+
+def test_neighbor_index_wrong_number_of_rows(test_case_id):
+    neighbor_indices = _circular_neighbor_map()[:-1]
+    with pytest.raises(ValueError, match='rows'):
+        _convert_gather_only(neighbor_indices, str(test_root_path / test_case_id))
+
+
+def test_neighbor_index_isolated_pixel_warns(test_case_id):
+    neighbor_indices = _circular_neighbor_map()
+    neighbor_indices[5, :] = -1
+    with pytest.warns(UserWarning, match='no valid neighbor'):
+        _convert_gather_only(neighbor_indices, str(test_root_path / test_case_id))
