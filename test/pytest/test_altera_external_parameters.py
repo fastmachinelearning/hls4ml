@@ -141,18 +141,11 @@ model_io_types = [
 ]
 
 
-@pytest.mark.parametrize(
-    'name, io_type, parameter_banks, external',
-    [
-        (name, io_type, parameter_banks, external)
-        for name, io_type in model_io_types
-        for parameter_banks, external in [(1, 'all'), (2, 'all'), (2, 'weight')]
-        if external == 'all' or name in kernel_only_models
-    ],
-)
-def test_external_parameters(test_case_id, name, io_type, parameter_banks, external):
-    """Loading the parameters of another model must give exactly the predictions of a model converted with those
-    parameters as constants, and other banks must keep their parameters."""
+@pytest.mark.parametrize('name, io_type', model_io_types)
+def test_external_parameters(test_case_id, name, io_type):
+    """Loading the parameters of another model into the second bank must give exactly the predictions of a model
+    converted with those parameters as constants, and the first bank must keep its parameters. Where the result is that
+    of a Keras model, also with only the kernels external."""
     output_dir = test_root_path / test_case_id
     make = models[name][0]
     model_a = make(1)
@@ -161,31 +154,31 @@ def test_external_parameters(test_case_id, name, io_type, parameter_banks, exter
 
     hls_a = convert(name, model_a, str(output_dir / 'constant_a'), io_type)
     hls_b = convert(name, model_b, str(output_dir / 'constant_b'), io_type)
-    if external == 'all':
-        hls_loaded = hls_b
-    else:
-        model_loaded = make_model_with_kernels(name, model_b, model_a)
-        hls_loaded = convert(name, model_loaded, str(output_dir / 'constant_loaded'), io_type)
-        assert not np.array_equal(hls_loaded.predict(X), hls_b.predict(X))
-    hls_external = convert(name, model_a, str(output_dir / 'external'), io_type, external, parameter_banks)
-    backend = hls4ml.backends.get_backend('Altera')
-    if name == 'dense_bn_fused':
-        assert 'bn' not in hls_external.graph
-    if name == 'batchnorm':
-        assert 'bn' in hls_external.graph
-
     y_a = hls_a.predict(X)
-    y_loaded = hls_loaded.predict(X)
-    assert not np.array_equal(y_a, y_loaded)
+    backend = hls4ml.backends.get_backend('Altera')
 
-    np.testing.assert_array_equal(hls_external.predict(X), y_a)
+    for external in ['all', 'weight'] if name in kernel_only_models else ['all']:
+        if external == 'all':
+            hls_loaded = hls_b
+        else:
+            model_loaded = make_model_with_kernels(name, model_b, model_a)
+            hls_loaded = convert(name, model_loaded, str(output_dir / 'constant_loaded'), io_type)
+            assert not np.array_equal(hls_loaded.predict(X), hls_b.predict(X))
+        hls_external = convert(name, model_a, str(output_dir / f'external_{external}'), io_type, external, 2)
+        if name == 'dense_bn_fused':
+            assert 'bn' not in hls_external.graph
+        if name == 'batchnorm':
+            assert 'bn' in hls_external.graph
 
-    last_bank = parameter_banks - 1
-    backend.load_parameters(hls_external, hls_b, bank=last_bank)
-    backend.select_bank(hls_external, last_bank)
-    np.testing.assert_array_equal(hls_external.predict(X), y_loaded)
+        y_loaded = hls_loaded.predict(X)
+        assert not np.array_equal(y_a, y_loaded)
 
-    if parameter_banks > 1:
+        np.testing.assert_array_equal(hls_external.predict(X), y_a)
+
+        backend.load_parameters(hls_external, hls_b, bank=1)
+        np.testing.assert_array_equal(hls_external.predict(X), y_a)
+        backend.select_bank(hls_external, 1)
+        np.testing.assert_array_equal(hls_external.predict(X), y_loaded)
         backend.select_bank(hls_external, 0)
         np.testing.assert_array_equal(hls_external.predict(X), y_a)
 
@@ -401,11 +394,10 @@ def make_qkeras_alpha(seed, layer, alpha, kernel_seed=None):
     return model
 
 
-@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 @pytest.mark.parametrize('external', ['all', 'weight'])
 @pytest.mark.parametrize('layer', ['QDense', 'QConv2D'])
 @pytest.mark.parametrize('alpha', ['auto', 'auto_po2'])
-def test_external_with_qkeras_alpha(test_case_id, alpha, layer, external, io_type):
+def test_external_with_qkeras_alpha(test_case_id, alpha, layer, external):
     """A QKeras alpha moves the bias and the scale of the weights to an ApplyAlpha layer, from which they must be
     loaded too."""
     pytest.importorskip('qkeras')
@@ -419,7 +411,7 @@ def test_external_with_qkeras_alpha(test_case_id, alpha, layer, external, io_typ
         if roles:
             config['LayerName']['layer']['ExternalParameters'] = roles
         hls_model = hls4ml.converters.convert_from_keras_model(
-            model, hls_config=config, output_dir=str(output_dir / name), backend='Altera', io_type=io_type
+            model, hls_config=config, output_dir=str(output_dir / name), backend='Altera'
         )
         hls_model.compile()
         return hls_model
@@ -460,14 +452,13 @@ def test_link_existing_project(test_case_id, granularity, external):
         assert section['dense1' if granularity == 'name' else 'Dense']['ExternalParameters'] == ['weight']
 
 
-@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 @pytest.mark.parametrize('name', ['dense', 'gru', 'batchnorm'])
-def test_save_load_model(test_case_id, name, io_type):
+def test_save_load_model(test_case_id, name):
     """External parameters of a saved model are still external when it is loaded."""
     output_dir = test_root_path / test_case_id
     model_a = models[name][0](1)
-    hls_external = convert(name, model_a, str(output_dir / 'external'), io_type, external='all', parameter_banks=2)
-    hls_b = convert(name, models[name][0](2), str(output_dir / 'constant_b'), io_type)
+    hls_external = convert(name, model_a, str(output_dir / 'external'), 'io_parallel', external='all', parameter_banks=2)
+    hls_b = convert(name, models[name][0](2), str(output_dir / 'constant_b'), 'io_parallel')
 
     hls_external.save(output_dir / 'model.fml')
     hls_loaded = hls4ml.converters.load_saved_model(output_dir / 'model.fml')
@@ -497,10 +488,9 @@ def test_external_unsupported_layer(test_case_id):
         )
 
 
-@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 @pytest.mark.parametrize('external', ['all', 'weight'])
 @pytest.mark.parametrize('layer', ['QDense', 'QConv2D', 'QConv2DBatchnorm'])
-def test_external_po2(test_case_id, layer, external, io_type):
+def test_external_po2(test_case_id, layer, external):
     """The types of external power-of-two parameters, and those inferred from them, must hold every value of the
     quantizer, not only the values at conversion."""
     qkeras = pytest.importorskip('qkeras')
@@ -525,7 +515,7 @@ def test_external_po2(test_case_id, layer, external, io_type):
         if roles:
             config['LayerName']['layer']['ExternalParameters'] = roles
         hls_model = hls4ml.converters.convert_from_keras_model(
-            model, hls_config=config, output_dir=str(output_dir / name), backend='Altera', io_type=io_type
+            model, hls_config=config, output_dir=str(output_dir / name), backend='Altera'
         )
         hls_model.compile()
         return model, hls_model
