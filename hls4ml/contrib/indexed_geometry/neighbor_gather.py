@@ -24,7 +24,6 @@ import os
 
 import numpy as np
 
-import hls4ml
 import hls4ml.backends.template
 import hls4ml.converters
 import hls4ml.model.layers
