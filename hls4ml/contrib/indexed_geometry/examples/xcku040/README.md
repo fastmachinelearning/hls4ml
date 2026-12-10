@@ -70,13 +70,10 @@ C synthesis estimates from Vitis HLS 2025.2 for the Xilinx XCKU040 at
 general-purpose `io_stream` configuration produced by
 `precision_utils.get_hls_config()` with a hand-optimized, model-specific
 HLS implementation of the same architecture, synthesized for the same
-target. Both were measured with a trained model of this architecture,
-not with the random-weight model the script builds. Resource usage and
-timing for a fixed architecture, precision and `ReuseFactor` are not
-directly sensitive to the weight values, but
-`precision_utils.get_hls_config()` infers the precision of each layer
-from profiled activation ranges, which do depend on the weights, so a
-run of the script may give slightly different numbers.
+target. The `io_stream` column comes from running `run_io_stream.py` as shipped; the manual
+implementation was measured with a trained model of this architecture. Because
+`precision_utils.get_hls_config()` infers the precision of each layer from profiled activation
+ranges, which depend on the weights, a different set of weights may give slightly different numbers.
 
 The configuration is equivalent to `--rf 1 --layer-rf fc_type_2:64:Resource
 --layer-rf fc_type_1:8:Resource --pack-neighbors --fifo-opt`:
@@ -95,17 +92,17 @@ hls_config['Flows'] = ['vitis:fifo_depth_optimization']
 | Metric | `io_stream` (this package) | Manual HLS (reference) |
 |--------|------------------------------|---------------------------|
 | Timing | 2.781 ns (meets 3.03 ns target) | 2.524 ns (meets target) |
-| Latency | 337 cycles (1.021 us) | 343 cycles (1.039 us) |
+| Latency | 335 cycles (1.015 us) | 343 cycles (1.039 us) |
 | Interval (II) | 173 cycles | 164 cycles |
-| DSP | 1453 (75 %) | 1205 (62 %) |
-| FF | 127 273 (26 %) | 51 583 (10 %) |
-| LUT | 32 675 (13 %) | 24 390 (10 %) |
-| BRAM | 412 (34 %) | 310 (25 %) |
+| DSP | 1421 (74 %) | 1205 (62 %) |
+| FF | 119 889 (24 %) | 51 583 (10 %) |
+| LUT | 28 242 (11 %) | 24 390 (10 %) |
+| BRAM | 407 (33 %) | 310 (25 %) |
 
 Both designs close timing at the target clock, and latency and throughput
-(II) are essentially the same, within 2 % and 5 % respectively. The main
-gap is resource usage, particularly FF (roughly 2.5x) and DSP (roughly
-20 % more), attributable mainly to the narrower, hand-tuned per-weight
+(II) are essentially the same, within 3 % and 6 % respectively. The main
+gap is resource usage, particularly FF (roughly 2.3x) and DSP (roughly
+18 % more), attributable mainly to the narrower, hand-tuned per-weight
 precisions of the manual design and its fusion of `GlobalAveragePooling1D`
 into the surrounding accumulation logic, neither of which the generic
 layer structure used here does automatically.

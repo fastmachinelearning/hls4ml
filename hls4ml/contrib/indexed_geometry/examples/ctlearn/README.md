@@ -94,21 +94,17 @@ with `--rf 1 --layer-rf fc_type_2:64:Resource --layer-rf fc_type_1:8:Resource --
 
 | Metric | Value |
 |--------|-------|
-| Timing | 2.643 ns (meets 3.03 ns target) |
-| Latency | 513 cycles (1.554 us) |
+| Timing | 2.781 ns (meets 3.03 ns target) |
+| Latency | 511 cycles (1.548 us) |
 | Interval (II) | 173 cycles |
-| DSP | 2527 (45 %) |
-| FF | 204 268 (15 %) |
-| LUT | 43 347 (6 %) |
-| BRAM | 740 (17 %) |
+| DSP | 2534 (45 %) |
+| FF | 199 168 (15 %) |
+| LUT | 41 428 (6 %) |
+| BRAM | 732 (16 %) |
 
-These figures were measured with a trained model of this architecture,
-not with the random-weight model the script builds. Resource usage and
-timing for a fixed architecture, precision and `ReuseFactor` are not
-directly sensitive to the weight values, but
-`precision_utils.get_hls_config()` infers the precision of each layer
-from profiled activation ranges, which do depend on the weights, so a
-run of the script may give slightly different numbers.
+These figures come from running `run_io_stream.py` as shipped.
+`precision_utils.get_hls_config()` infers the precision of each layer from profiled activation
+ranges, which depend on the weights, so a different set of weights may give slightly different numbers.
 
 For comparison, a hand-optimized, model-specific HLS implementation of
 this model, synthesized for the same target, uses BRAM 18 %, DSP 39 %,
@@ -117,7 +113,7 @@ and FF run higher here (45 % vs. 39 %, 15 % vs. 6 %), the same
 trade-off already documented for the smaller single-conv model in
 `../xcku040/` (see that example's README, "Reference results"): the
 two `IndexedConvolutionLayer` instances account for the large majority
-of both (79 % of DSP, 55 % of FF between them), and `ReuseFactor` has
+of both (79 % of DSP, 53 % of FF between them), and `ReuseFactor` has
 no effect on them here since `pack_neighbors=True` (see the package
 `README.md`, "Known limitations"). The remaining gap is attributable
 to the general-purpose, safety-margined precision inference and the
