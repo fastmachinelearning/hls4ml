@@ -57,7 +57,9 @@ packaged alongside the Python sources using the usual ``setuptools`` mechanisms 
 
 Every backend class also needs a ``supported_features.yaml`` file in the directory of the module that defines it,
 listing the layers the backend supports. A backend that supports the same cases as another backend can instead set
-``supported_features_from`` to that backend's class, to use its file. A backend with neither cannot be created. See
+``supported_features_from`` to that backend's class, to use its file. A backend with neither warns when it is created,
+and will not load in a future version. The model is checked against the file only if the first flow of the backend
+requires the ``check_support`` flow, as ``init_layers`` does in the backends of hls4ml. See
 :doc:`Supported Features <../backend/supported_features>`.
 
 For an end-to-end example, see the companion `aie4ml <https://github.com/dimdano/aie4ml>`_ package that ships alongside this project

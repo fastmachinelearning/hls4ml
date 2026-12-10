@@ -22,7 +22,8 @@ class CheckSupportedFeatures(ModelOptimizerPass):
     """Reject the model if the backend does not support one of its layers, or a case a layer uses.
 
     Reads the supported features of the backend (see ``SupportedFeatures``). Runs after the backend-independent flows,
-    in most backends before any of their own passes, and lists every problem in the model in one error.
+    in most backends before any of their own passes, and lists every problem in the model in one error. A backend
+    without supported features is not checked.
     """
 
     def __init__(self):
@@ -31,6 +32,8 @@ class CheckSupportedFeatures(ModelOptimizerPass):
     def transform(self, model):
         backend = model.config.backend
         features = backend.supported_features
+        if features is None:
+            return False
 
         problems = []
         lookup = partial(self._model_value, model)

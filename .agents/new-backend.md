@@ -107,11 +107,12 @@ Consequences to design around:
 - `backends/__init__.py`: `register_backend('YourName', YourBackend)`.
 - `writer/__init__.py`: register the writer.
 - `backends/<yourbackend>/supported_features.yaml`, next to the module that defines the backend class: the
-  layers the backend supports and the cases of each it does not. It is required — the backend cannot be
-  created without it — and it is not inherited from the backend class you extend. A layer missing from it is
-  refused. See `docs/backend/supported_features.rst` for the format. Only a backend that wraps another
-  without changing its kernels may skip the file and set `supported_features_from` to that backend's class
-  instead (as VivadoAccelerator and Coyote do); the setting is not inherited either.
+  layers the backend supports and the cases of each it does not. It is required — a backend without it
+  warns, is not checked, and will not load in a future version — and it is not inherited from the backend
+  class you extend. A layer missing from it is refused. See `docs/backend/supported_features.rst` for the
+  format. Only a backend that wraps another without changing its kernels may skip the file and set
+  `supported_features_from` to that backend's class instead (as VivadoAccelerator and Coyote do); the
+  setting is not inherited either.
 
 ## The backend class — minimum viable shape
 

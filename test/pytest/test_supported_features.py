@@ -150,6 +150,28 @@ def test_supported_features_from(tmp_path, monkeypatch):
         both_backend.BothBackend()
 
 
+def test_backend_without_file_is_not_checked(tmp_path, monkeypatch):
+    """A backend outside hls4ml written before the tables still loads, with a warning."""
+
+    (tmp_path / 'no_table_backend.py').write_text(
+        dedent(
+            """\
+            from hls4ml.backends.backend import Backend
+
+
+            class NoTableBackend(Backend):
+                def __init__(self):
+                    super().__init__('NoTable')
+            """
+        )
+    )
+    monkeypatch.syspath_prepend(tmp_path)
+    no_table_backend = importlib.import_module('no_table_backend')
+
+    with pytest.warns(FutureWarning, match='no supported features file'):
+        assert no_table_backend.NoTableBackend().supported_features is None
+
+
 def test_vitis_unified_layers_match_vitis():
     """VitisUnified uses the Vitis kernels, so its copy of the Vitis layer entries must stay the same."""
 

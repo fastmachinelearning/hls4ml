@@ -100,5 +100,9 @@ backend can instead name that backend's class in ``supported_features_from``, as
         supported_features_from = VivadoBackend
 
 The setting is not inherited, so a class that extends such a backend needs a file or a setting of its own. A backend
-that has neither, or both, cannot be created. See also
+that has both cannot be created.
+
+A backend that has neither is not checked, and warns when it is created; it will not load in a future version. A
+backend that defines its own flows must make its first flow require ``check_support``, as ``init_layers`` does in the
+backends of hls4ml, or the file is never read. See also
 :doc:`External Backend and Writer Plugins <../advanced/plugins>`.
