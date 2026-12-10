@@ -90,6 +90,7 @@ class Conv1DConfigTemplate(LayerConfigTemplate):
     def format(self, node):
         conv_params = self._default_config_params(node)
         conv_params['dilation'] = node.get_attr('dilation', 1)
+        conv_params['implementation'] = node.get_attr('conv_implementation')
         if conv_params['dilation'] != 1:
             raise RuntimeError('dilation != 1 not supported yet')
         conv_params['config_t'] = f'config{node.index}_mult'
@@ -207,6 +208,7 @@ class Conv2DConfigTemplate(LayerConfigTemplate):
     def format(self, node):
         conv_params = self._default_config_params(node)
         conv_params['dilation'] = node.get_attr('dilation', 1)
+        conv_params['implementation'] = node.get_attr('conv_implementation')
         if conv_params['dilation'] != 1:
             raise RuntimeError('dilation != 1 not supported yet')
         conv_params['config_t'] = f'config{node.index}_mult'

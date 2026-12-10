@@ -25,6 +25,7 @@ from keras.layers import (
 from keras.models import Model, Sequential
 from keras.utils import to_categorical
 from qkeras import QGRU, QLSTM, QSimpleRNN
+from qkeras.pruning import MagnitudePruner, PolynomialDecay, UpdatePruningStep, strip_pruning
 from qkeras.qconv2d_batchnorm import QConv2DBatchnorm
 from qkeras.qconvolutional import (
     QConv1D,
@@ -1458,3 +1459,106 @@ def test_depthwise_weight_scale(test_case_id, layer, kernel_quantizer, backend):
     model.set_weights([rng.uniform(-1, 1, w.shape) for w in model.get_weights()])
     _, y_hls4ml, y_keras = predict_exact(model, test_case_id, backend, 'io_stream')
     np.testing.assert_allclose(y_hls4ml, y_keras, atol=0.01)
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Altera'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+def test_qkeras_pruning(test_case_id, backend, io_type):
+    """
+    Test conversion of a pruned QKeras model to hls4ml.
+
+    Checks that:
+      - Magnitude pruning is applied during training.
+      - strip_pruning() produces a regular QKeras model.
+      - hls4ml conversion preserves the pruned model's predictions.
+    """
+    rng = np.random.default_rng(42)
+
+    X_train = rng.uniform(-1, 1, (672, 16)).astype(np.float32)
+    y_train = keras.utils.to_categorical(rng.integers(0, 5, size=672), num_classes=5)
+
+    X_test = rng.uniform(-1, 1, (100, 16)).astype(np.float32)
+
+    def make_pruner():
+        return MagnitudePruner(
+            PolynomialDecay(
+                initial_sparsity=0.0,
+                final_sparsity=0.75,
+                begin_step=0,
+                end_step=20,
+                frequency=1,
+            )
+        )
+
+    inputs = keras.Input(shape=(16,))
+
+    x = QDense(
+        64,
+        kernel_quantizer='quantized_bits(6,0,1)',
+        bias_quantizer='quantized_bits(6,0,1)',
+        kernel_pruner=make_pruner(),
+    )(inputs)
+
+    x = QActivation('quantized_relu(6)')(x)
+
+    outputs = QDense(
+        5,
+        kernel_quantizer='quantized_bits(6,0,1)',
+        kernel_pruner=make_pruner(),
+    )(x)
+
+    model = keras.Model(inputs, outputs)
+
+    model.compile(
+        optimizer='adam',
+        loss=keras.losses.CategoricalCrossentropy(from_logits=True),
+    )
+
+    model.fit(
+        X_train,
+        y_train,
+        batch_size=32,
+        epochs=1,
+        callbacks=[UpdatePruningStep(verbose=0)],
+        verbose=0,
+    )
+
+    # Remove pruning wrappers.
+    model = strip_pruning(model)
+
+    # Check that pruning actually produced sparse kernels.
+    pruned_layers = [layer for layer in model.layers if isinstance(layer, QDense)]
+
+    assert len(pruned_layers) == 2
+
+    for layer in pruned_layers:
+        kernel = layer.get_weights()[0]
+        sparsity = np.mean(kernel == 0)
+
+        assert sparsity >= 0.70, f'Expected approximately 75% sparsity in {layer.name}, got {sparsity:.2%}'
+
+    # Convert the stripped QKeras model to hls4ml.
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend=backend)
+
+    output_dir = str(test_root_path / test_case_id)
+
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model,
+        hls_config=config,
+        output_dir=output_dir,
+        backend=backend,
+        io_type=io_type,
+    )
+
+    hls_model.compile()
+
+    # Compare predictions.
+    y_qkeras = model.predict(X_test, verbose=0)
+    y_hls4ml = hls_model.predict(X_test)
+
+    np.testing.assert_allclose(
+        y_qkeras,
+        y_hls4ml,
+        rtol=1e-2,
+        atol=0.02,
+    )

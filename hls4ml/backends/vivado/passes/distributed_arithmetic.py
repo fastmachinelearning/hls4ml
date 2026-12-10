@@ -281,7 +281,7 @@ class DALatencyConvTemplate(OptimizerPass):
             'PointwiseConv2D',
         ):
             return False
-        if node.get_attr('implementation') != 'linebuffer':
+        if node.get_attr('conv_implementation') != 'LineBuffer':
             return False
         io_type = node.model.config.get_config_value('IOType')
         return io_type == 'io_parallel'
