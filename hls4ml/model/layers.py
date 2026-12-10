@@ -17,7 +17,6 @@ from hls4ml.model.attributes import (
     WeightMapping,
 )
 from hls4ml.model.types import (
-    CompressedWeightVariable,
     ExponentPrecisionType,
     ExponentWeightVariable,
     FixedPrecisionType,
@@ -109,9 +108,19 @@ class Layer(Serializable):
 
             self._set_accum_t()
 
-            layer_config = self.model.config.get_layer_config(self)
-            for config_key, config_value in layer_config.items():
-                config_key = convert_to_snake_case(config_key)
+            # A setting given for the whole model applies to every layer that has it and does not have a value yet. A setting
+            # given for the layer type or the layer name overrides it.
+            model_config = self.model.config.get_config_value('HLSConfig').get('Model') or {}
+            model_values = {convert_to_snake_case(key): value for key, value in model_config.items()}
+            layer_config = {
+                attr.name: model_values[attr.name]
+                for attr in self.expected_attributes
+                if attr.configurable and attr.name not in self.attributes and attr.name in model_values
+            }
+            layer_config.update(self.model.config.get_layer_config(self))
+            for key, value in layer_config.items():
+                config_key = convert_to_snake_case(key)
+                config_value = value
                 if config_key.endswith('_t') and isinstance(
                     config_value, str
                 ):  # TODO maybe move this to __setitem__ of AttributeDict?
@@ -156,18 +165,22 @@ class Layer(Serializable):
             all_attributes[attr.name] = attr
 
         # Validate existing attributes
-        for attr_name, attr_value in self.attributes.items():
+        for attr_name, value in self.attributes.items():
+            attr_value = value
             if isinstance(attr_value, PrecisionType):
                 attr_value = self._wrap_precision_to_type(f'{self.name}_{attr_name}', attr_value)
                 self.set_attr(attr_name, attr_value)
             exp_attr = all_attributes.pop(attr_name, None)
             if exp_attr is not None:
                 if not exp_attr.validate_value(attr_value):
+                    expected = f'one of {exp_attr.choices}' if isinstance(exp_attr, ChoiceAttribute) else exp_attr.value_type
                     raise Exception(
                         'Unexpected value of attribute "{}" of layer "{}" ({}). Expected {}, got {} ({})'.format(
-                            attr_name, self.name, self.class_name, exp_attr.value_type, type(attr_value), attr_value
+                            attr_name, self.name, self.class_name, expected, type(attr_value), attr_value
                         )
                     )
+                if isinstance(exp_attr, ChoiceAttribute):
+                    self.set_attr(attr_name, exp_attr.match(attr_value))
             else:
                 pass  # TODO layer contains attribute that is not expected. we can log this for debugging
 
@@ -192,17 +205,19 @@ class Layer(Serializable):
 
     def _set_accum_t(self):
         """Set the accumulator, but don't overwrite an existing one"""
-        if self.get_attr('accum_t') is None:
-            has_accum_t = any(a for a in self.expected_attributes if a.name == 'accum_t' and isinstance(a, TypeAttribute))
-            if has_accum_t:
-                accum_t = NamedType(*reversed(self.model.config.get_precision(self, 'accum')))
-                self.set_attr('accum_t', accum_t)
+        self._set_type_t('accum')
 
     def _set_type_t(self, name):
-        has_type_t = any(a for a in self.expected_attributes if a.name == name + '_t' and isinstance(a, TypeAttribute))
-        if has_type_t:
-            type_t = NamedType(*reversed(self.model.config.get_precision(self, name)))
-            self.set_attr(name + '_t', type_t)
+        """Set the precision, but don't overwrite an existing one"""
+        if self.get_attr(f'{name}_t') is None:
+            type_attr = next(
+                (a for a in self.expected_attributes if a.name == name + '_t' and isinstance(a, TypeAttribute)), None
+            )
+            if type_attr is not None:
+                precision, type_name = self.model.config.get_precision(self, name)
+                # The model-wide default does not override the attribute's own default, which is applied later
+                if type_name != 'model_default_t' or type_attr.default is None:
+                    self.set_attr(name + '_t', NamedType(type_name, precision))
 
     def get_input_node(self, input_name=None):
         if input_name is None:
@@ -278,10 +293,8 @@ class Layer(Serializable):
 
         self.set_attr(out_name, out)
 
-    def add_weights(self, quantizer=None, compression=False):
-        self.add_weights_variable(
-            name='weight', var_name='w{index}', data='weight', quantizer=quantizer, compression=compression
-        )
+    def add_weights(self, quantizer=None):
+        self.add_weights_variable(name='weight', var_name='w{index}', data='weight', quantizer=quantizer)
 
     def add_bias(self, quantizer=None):
         data = self.get_attr('bias_data', None)
@@ -303,9 +316,7 @@ class Layer(Serializable):
             name='bias', var_name='b{index}', type_name=type_name, precision=precision, data=data, quantizer=quantizer
         )
 
-    def add_weights_variable(
-        self, name, var_name=None, type_name=None, precision=None, data=None, quantizer=None, compression=False
-    ):
+    def add_weights_variable(self, name, var_name=None, type_name=None, precision=None, data=None, quantizer=None):
         if var_name is None:
             var_name = name + '{index}'
 
@@ -330,21 +341,12 @@ class Layer(Serializable):
             precision = quantizer.hls_type
             type_name = name + '{index}_t'
             data = quantizer(data)
-            if isinstance(quantizer.hls_type, ExponentPrecisionType):
+            if isinstance(quantizer.hls_type, ExponentPrecisionType) and name == 'bias':
+                precision = quantizer.hls_type.value_precision(data)
+            elif isinstance(quantizer.hls_type, ExponentPrecisionType):
                 exponent_type = True
 
-        if compression:
-            # TODO reuse factor may not be available here
-            var = CompressedWeightVariable(
-                var_name,
-                type_name=type_name,
-                precision=precision,
-                quantizer=quantizer,
-                data=data,
-                reuse_factor=self.get_attr('reuse_factor', 1),
-                index=self.index,
-            )
-        elif exponent_type:
+        if exponent_type:
             var = ExponentWeightVariable(
                 var_name, type_name=type_name, precision=precision, quantizer=quantizer, data=data, index=self.index
             )
@@ -501,7 +503,7 @@ class Dense(Layer):
         shape = list(self.get_input_variable().shape)
         shape[-1] = self.attributes['n_out']
         self.add_output_variable(shape)
-        self.add_weights(quantizer=self.get_attr('weight_quantizer'), compression=self.model.config.get_compression(self))
+        self.add_weights(quantizer=self.get_attr('weight_quantizer'))
         self.add_bias(quantizer=self.get_attr('bias_quantizer'))
 
 
@@ -706,6 +708,8 @@ class Conv2DBatchnorm(Conv2D):
         bias_q = self.get_attr('bias_quantizer')
         if bias_q is not None:
             self.weights['bias'].data = bias_q(folded_bias)
+            if isinstance(bias_q.hls_type, ExponentPrecisionType):
+                self.weights['bias'].update_precision(bias_q.hls_type.value_precision(self.weights['bias'].data))
         else:
             self.weights['bias'].data = folded_bias
 
@@ -1037,6 +1041,9 @@ class Activation(Layer):
         if 'n_in' not in self.attributes:
             self.set_attr('n_in', self.get_input_variable().size())
 
+        # set the needed types if needed
+        self._set_type_t('table')
+
 
 class ParametrizedActivation(Activation):
     _expected_attributes = [
@@ -1102,6 +1109,15 @@ class PReLU(Activation):
 class Softmax(Activation):
     def initialize(self):
         super().initialize()
+
+        # A standalone Keras Softmax layer arrives as 'Softmax'
+        self.set_attr('activation', self.get_attr('activation').lower())
+
+        # set the needed types if needed
+        self._set_type_t('exp_table')
+        self._set_type_t('inv_table')
+        self._set_type_t('inv_inp')
+        self._set_type_t('inp_norm')
 
 
 class TernaryTanh(Activation):
@@ -1218,6 +1234,30 @@ class SNNReadout(Layer):
         self._set_type_t('membrane')
 
 
+class StreamingSNN(Layer):
+    _expected_attributes = [
+        Attribute('n_steps'),
+        ChoiceAttribute('family', choices=['dense', 'conv'], configurable=False),
+        Attribute('stages', value_type=list),
+        TypeAttribute('weight'),
+        TypeAttribute('bias'),
+        TypeAttribute('accum', default=FixedPrecisionType(24, 12), description=descriptions.accum_type),
+        TypeAttribute('membrane', default=FixedPrecisionType(24, 12)),
+    ]
+
+    def initialize(self):
+        self.add_output_variable([1])
+        self._set_type_t('weight')
+        self._set_type_t('bias')
+        self._set_type_t('membrane')
+
+    def serialize_state(self):
+        # The serializer replaces the arrays in the stage dicts with file references, so it gets copies of the dicts
+        state = super().serialize_state()
+        state['attributes']['stages'] = [dict(stage) for stage in self.get_attr('stages')]
+        return state
+
+
 class BatchNormOnnx(Layer):
     """
     A transient layer formed from ONNX BatchNormalization that gets converted to
@@ -1230,7 +1270,6 @@ class BatchNormOnnx(Layer):
         self.add_output_variable(shape)
 
 
-# TODO:  We currently seem to ignore the quantizers to mean, variance, etc.
 class BatchNormalization(Layer):
     _expected_attributes = [
         Attribute('n_in'),
@@ -1249,20 +1288,27 @@ class BatchNormalization(Layer):
         self.add_output_variable(shape)
 
         if self.get_attr('scale_data') is None:
-            gamma = self.get_attr('gamma_data')
-            var = self.get_attr('variance_data')
+            gamma = self.quantized_data('gamma') if self.get_attr('use_gamma') else self.get_attr('gamma_data')
+            var = self.quantized_data('variance')
             scale = gamma / np.sqrt(var + self.get_attr('epsilon'))
+            if self.get_attr('inverse_quantizer') is not None:
+                scale = self.get_attr('inverse_quantizer')(scale)
             self.add_weights_variable(name='scale', var_name='s{index}', data=scale)
         else:
             self.add_weights_variable(name='scale', var_name='s{index}')
 
         if self.get_attr('bias_data') is None:
-            beta = self.get_attr('beta_data')
-            mean = self.get_attr('mean_data')
+            beta = self.quantized_data('beta') if self.get_attr('use_beta') else self.get_attr('beta_data')
+            mean = self.quantized_data('mean')
             bias = beta - scale * mean
             self.add_weights_variable(name='bias', var_name='b{index}', data=bias)
         else:
             self.add_weights_variable(name='bias', var_name='b{index}')
+
+    def quantized_data(self, name):
+        quantizer = self.get_attr(f'{name}_quantizer')
+        data = self.get_attr(f'{name}_data')
+        return data if quantizer is None else quantizer(data)
 
 
 # TODO:  discuss whether this should be renamed to something more descriptive, and whether the class hierarchy makes sense
@@ -1936,7 +1982,7 @@ class EinsumDense(Layer):
     def initialize(self):
         out_shape = self.attributes['out_shape']
         self.add_output_variable(list(out_shape))
-        self.add_weights(compression=self.model.config.get_compression(self))
+        self.add_weights()
         self.add_bias()
 
 
@@ -2065,6 +2111,7 @@ layer_map = {
     'IFNeuron': IFNeuron,
     'LIFNeuron': LIFNeuron,
     'SNNReadout': SNNReadout,
+    'StreamingSNN': StreamingSNN,
     'TernaryTanh': TernaryTanh,
     'HardActivation': HardActivation,
     'Reshape': Reshape,

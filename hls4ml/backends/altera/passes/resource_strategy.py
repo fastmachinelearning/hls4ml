@@ -16,7 +16,7 @@ class ApplyResourceStrategy(OptimizerPass):
         return node_matches and is_resource_strategy and not already_transformed
 
     def transform(self, model, node):
-        if isinstance(node, Dense) and not node.model.config.get_compression(node):
+        if isinstance(node, Dense):
             rf = node.get_attr('reuse_factor')
             bf = int((node.attributes['n_in'] * node.attributes['n_out']) / rf)
             bf_rounded = int(pow(2, np.ceil(np.log2(bf))))

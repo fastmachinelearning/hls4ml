@@ -279,15 +279,17 @@ def parse_pytorch_model(config, verbose=True):
                 for arg in node.args:
                     if isinstance(arg, tuple):
                         for input in arg:
+                            source = input
                             if hasattr(input, 'name') and 'getitem' in input.name:
-                                input = resolve_getitem_source(input.name)
-                            input_shapes.append(output_shapes[str(input)])
-                            input_names.append(inputs_map.get(str(input), str(input)))
+                                source = resolve_getitem_source(input.name)
+                            input_shapes.append(output_shapes[str(source)])
+                            input_names.append(inputs_map.get(str(source), str(source)))
                     else:
+                        source = arg
                         if hasattr(arg, 'name') and 'getitem' in arg.name:
-                            arg = resolve_getitem_source(arg.name)
-                        input_shapes.append(output_shapes[str(arg)])
-                        input_names.append(inputs_map.get(str(arg), str(arg)))
+                            source = resolve_getitem_source(arg.name)
+                        input_shapes.append(output_shapes[str(source)])
+                        input_names.append(inputs_map.get(str(source), str(source)))
 
             # if a 'getitem' is the input to a node, step back in the graph to find the real source of the input
             elif 'getitem' in node.args[0].name:
@@ -482,17 +484,22 @@ def parse_pytorch_model(config, verbose=True):
     if len(input_layers) == 0:
         input_layers = None
 
-    for layer in layer_list:
-        if layer['class_name'] == 'InputLayer':
-            continue
-        is_input = False
-        for lay in layer_list:
-            if 'inputs' not in lay.keys():
-                continue
-            if layer['name'] in lay['inputs']:
-                is_input = True
-        if not is_input:
-            output_layers.append(layer['name'])
+    # The outputs of the model are what forward() returns (flattened, in return order).
+    # A tensor returned more than once becomes a single output.
+    output_node = next(node for node in traced_model.nodes if node.op == 'output')
+    returned = []
+    torch.fx.node.map_arg(output_node.args[0], returned.append)  # flattens nested tuples/lists/dicts
+    input_names = {layer['name'] for layer in layer_list if layer['class_name'] == 'InputLayer'}
+    layer_names = {layer['name'] for layer in layer_list if layer['class_name'] != 'InputLayer'}
+    for ret in returned:
+        src = resolve_getitem_source(ret.name) if 'getitem' in ret.name else ret
+        name = inputs_map.get(str(src), str(src))
+        if name in input_names:
+            raise Exception(f'Model output {ret.name} is a model input, which is not supported as an output')
+        if name not in layer_names:
+            raise Exception(f'Model output {ret.name} does not map to an hls4ml layer')
+        if name not in output_layers:
+            output_layers.append(name)
     return layer_list, input_layers, output_layers
 
 

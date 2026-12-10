@@ -149,12 +149,6 @@ def _check_hls_config(config, hls_config):
     if 'Flows' in hls_config:
         config['HLSConfig']['Flows'] = hls_config['Flows']
 
-    if 'Optimizers' in hls_config:
-        config['HLSConfig']['Optimizers'] = hls_config['Optimizers']
-
-    if 'SkipOptimizers' in hls_config:
-        config['HLSConfig']['SkipOptimizers'] = hls_config['SkipOptimizers']
-
     return
 
 
@@ -191,8 +185,7 @@ def convert_from_keras_model(
             used during csim and cosim.
         output_data_tb (str, optional): String representing the path of output data in .npy or .dat format that will be
             used during csim and cosim.
-        backend (str, optional): Name of the backend to use, e.g., 'Vivado'
-            or 'Quartus' or 'Catapult'.
+        backend (str, optional): Name of the backend to use, e.g., 'Vivado' or 'Catapult'.
         board (str, optional): One of target boards specified in `supported_board.json` file. If set to `None` a default
             device of a backend will be used. See documentation of the backend used.
         part (str, optional): The FPGA part. If set to `None` a default part of a backend will be used.
@@ -268,7 +261,7 @@ def convert_from_pytorch_model(
             used during csim and cosim. Defaults to None.
         output_data_tb (str, optional): String representing the path of output data in .npy or .dat format that will be
             used during csim and cosim. Defaults to None.
-        backend (str, optional): Name of the backend to use, e.g., 'Vivado' or 'Quartus' or 'Catapult'. Defaults to 'Vivado'.
+        backend (str, optional): Name of the backend to use, e.g., 'Vivado' or 'Catapult'. Defaults to 'Vivado'.
         board (str, optional): One of target boards specified in `supported_board.json` file. If set to `None` a default
             device of a backend will be used. See documentation of the backend used.
         part (str, optional): The FPGA part. If set to `None` a default part of a backend will be used.
@@ -343,8 +336,7 @@ def convert_from_onnx_model(
             used during csim and cosim.
         output_data_tb (str, optional): String representing the path of output data in .npy or .dat format that will be
             used during csim and cosim.
-        backend (str, optional): Name of the backend to use, e.g., 'Vivado'
-            or 'Quartus' or 'Catapult'.
+        backend (str, optional): Name of the backend to use, e.g., 'Vivado' or 'Catapult'.
         board (str, optional): One of target boards specified in `supported_board.json` file. If set to `None` a default
             device of a backend will be used. See documentation of the backend used.
         part (str, optional): The FPGA part. If set to `None` a default part of a backend will be used.

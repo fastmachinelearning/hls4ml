@@ -13,6 +13,9 @@ class Clone(Layer):
         for i, out_name in enumerate(self.outputs):
             self.add_output_variable(inp.shape, out_name=out_name, var_name='layer{index}_cpy' + str(i + 1))
 
+        # The outputs are copies of the input, which is already traced as the output of the previous layer
+        self.set_attr('trace', False)
+
 
 clone_include_list = ['nnet_utils/nnet_stream.h']
 

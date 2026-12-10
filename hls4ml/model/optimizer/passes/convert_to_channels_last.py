@@ -4,7 +4,7 @@
 
 import numpy as np
 
-from hls4ml.model.layers import GRU, LSTM, Concatenate, Dense, Input, LayerNormalization, Reshape, Transpose
+from hls4ml.model.layers import GRU, LSTM, Concatenate, Dense, Input, LayerNormalization, Reshape, Softmax, Transpose
 from hls4ml.model.optimizer import OptimizerPass
 from hls4ml.model.optimizer.passes.hgq_proxy_model import FixedPointQuantizer
 from hls4ml.model.types import WeightVariable
@@ -70,6 +70,9 @@ class ChannelsLastConverter(OptimizerPass):
                 node.mask_kbi = tuple(
                     np.transpose(t, transpose_map[t.ndim]) if t.ndim in transpose_map else t for t in node.mask_kbi
                 )
+            elif isinstance(node, Dense):
+                # The PyTorch parser already stores Linear weights as (n_in, n_out), the layout Dense expects
+                pass
             else:
                 # Transpose weight tensors
                 tensors = ['weight', 'depthwise', 'pointwise', 'zero_bias', 'scale', 'recurrent_weight']
@@ -107,6 +110,20 @@ class ChannelsLastConverter(OptimizerPass):
                         node.set_attr('axis', 2)  # Not required, but left for clarity
                     else:
                         node.set_attr('axis', 3)
+            elif isinstance(node, Softmax) and len(outshape) in (2, 3):
+                # Move the axis from channels_first to channels_last; 'axis' counts the batch dimension
+                axis = node.get_attr('axis', -1)
+                ax = axis - 1 if axis > 0 else len(outshape) + axis
+                new_axis = len(outshape) - 1 if ax == 0 else ax - 1
+                if node.get_attr('flatten_softmax_suffix', False):
+                    # If channels are outside the normalized suffix, they become its innermost stride.
+                    node.set_attr('n_outer', int(np.prod(outshape[1:ax])))
+                    node.set_attr('n_inner', outshape[0] if ax > 0 else 1)
+                else:
+                    shape = outshape[1:] + outshape[:1]
+                    node.set_attr('n_outer', int(np.prod(shape[:new_axis])))
+                    node.set_attr('n_inner', int(np.prod(shape[new_axis + 1 :])))
+                node.set_attr('axis', -1 if new_axis == len(outshape) - 1 else new_axis + 1)
 
             # Adjust output shape
             if len(outshape) == 2:

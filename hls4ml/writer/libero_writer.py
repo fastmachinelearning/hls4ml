@@ -175,14 +175,7 @@ class LiberoWriter(Writer):
 
                         for layer in model.get_layers():
                             for w in layer.get_weights():
-                                if w.weight_class == 'CompressedWeightVariable':
-                                    newline += (
-                                        indent
-                                        + '    nnet::load_compressed_weights_from_txt<{}, {}>({}, "{}.txt");\n'.format(
-                                            w.type.name, w.nonzeros, w.name, w.name
-                                        )
-                                    )
-                                elif w.weight_class == 'ExponentWeightVariable':
+                                if w.weight_class == 'ExponentWeightVariable':
                                     newline += (
                                         indent
                                         + '    nnet::load_exponent_weights_from_txt<{}, {}>({}, "{}.txt");\n'.format(
@@ -271,8 +264,8 @@ class LiberoWriter(Writer):
                                 newline += '    ' + func[0] + ' // ' + layer.name + '\n'
                             else:
                                 newline += '    // ' + layer.name + '\n'
-                                for line in func:
-                                    newline += '    ' + line + '\n'
+                                for func_line in func:
+                                    newline += '    ' + func_line + '\n'
                             if model.config.trace_output and layer.get_attr('trace', False):
                                 newline += '#ifndef __SYNTHESIS__\n'
                                 for var in vars:
@@ -796,8 +789,8 @@ class LiberoWriter(Writer):
         build_lib_src = (filedir / '../templates/libero/build_lib.sh').resolve()
         build_lib_dst = Path(f'{prj_dir}/build_lib.sh').resolve()
         with open(build_lib_src) as src, open(build_lib_dst, 'w') as dst:
-            for line in src.readlines():
-                line = line.replace('myproject', prj_name)
+            for template_line in src.readlines():
+                line = template_line.replace('myproject', prj_name)
                 line = line.replace('mystamp', model.config.get_config_value('Stamp'))
 
                 dst.write(line)

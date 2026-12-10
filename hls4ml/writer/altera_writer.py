@@ -1,7 +1,7 @@
 import glob
 import math
 import os
-import sys
+import re
 import tarfile
 from collections import OrderedDict
 from shutil import copyfile
@@ -107,6 +107,39 @@ class AlteraWriter(Writer):
             return var.pragma[1]
         return 0
 
+    @staticmethod
+    def _get_traced_variables(model):
+        """Layers and output variables that are sent to the host through trace pipes when tracing is enabled."""
+        if not model.config.trace_output:
+            return []
+        traced = [
+            (layer, var)
+            for layer in model.get_layers()
+            if layer.get_attr('function_cpp') and layer.get_attr('trace', False)
+            for var in layer.get_variables()
+        ]
+        if model.config.get_config_value('IOType') == 'io_stream':
+            for layer, _ in traced:
+                if not layer.get_attr('task_sequence_cpp'):
+                    raise NotImplementedError(f'Tracing layer {layer.name} is not supported in io_stream')
+        return traced
+
+    @staticmethod
+    def _get_trace_pipe_name(var):
+        return f'{convert_to_pascal_case(var.name)}TracePipe'
+
+    @staticmethod
+    def _get_trace_pipe_size(var):
+        """In io_stream, a trace pipe holds the whole tensor so the kernel never waits for the host to read it"""
+        if isinstance(var.pragma, tuple) and var.pragma[0] == 'stream':
+            return np.prod(var.shape) // var.shape[-1]
+        return 0
+
+    @staticmethod
+    def _get_pre_trace_pipe_name(var):
+        """In io_stream, the traced layer writes to this pipe and a clone task copies it to the original and trace pipes"""
+        return f'{convert_to_pascal_case(var.name)}PreTracePipe'
+
     def write_project_dir(self, model):
         """Write the base project directory
 
@@ -158,6 +191,17 @@ class AlteraWriter(Writer):
                             for var in vars:
                                 if var not in model_inputs and var not in model_outputs:
                                     newline += var.declare_cpp()
+                        traced = self._get_traced_variables(model)
+                        if traced:
+                            newline += '#ifdef HLS4ML_TRACE\n'
+                            for _, var in traced:
+                                pipe_name = self._get_pre_trace_pipe_name(var)
+                                newline += f'class {pipe_name}ID;\n'
+                                newline += (
+                                    f'using {pipe_name} = sycl::ext::altera::experimental::pipe<{pipe_name}ID, '
+                                    f'{var.type.name}, {var.pragma[-1]}>;\n'
+                                )
+                            newline += '#endif\n'
 
                 # Read in inputs
                 elif '// hls-fpga-machine-learning read in' in line:
@@ -179,14 +223,40 @@ class AlteraWriter(Writer):
                 elif '// hls-fpga-machine-learning declare task sequences' in line:
                     newline = line
                     if io_type == 'io_stream':  # only need this for io_stream
+                        traced = self._get_traced_variables(model)
                         for layer in model.get_layers():
                             ts = layer.get_attr('task_sequence_cpp')
-                            if ts:
+                            if not ts:
+                                continue
+                            traced_vars = [var for traced_layer, var in traced if traced_layer is layer]
+                            if not traced_vars:
                                 newline += '    ' + ts + '\n'
+                                continue
+                            traced_ts = ts
+                            for var in traced_vars:
+                                traced_ts, n_renamed = re.subn(
+                                    rf'\b{var.pipe_name}\b', self._get_pre_trace_pipe_name(var), traced_ts
+                                )
+                                if n_renamed != 1:
+                                    raise RuntimeError(
+                                        f'Cannot trace layer {layer.name}: expected pipe {var.pipe_name} once in "{ts}"'
+                                    )
+                            newline += '#ifdef HLS4ML_TRACE\n'
+                            newline += '    ' + traced_ts + '\n'
+                            for var in traced_vars:
+                                newline += (
+                                    f'    task_sequence<nnet::clone_stream<{self._get_pre_trace_pipe_name(var)}, '
+                                    f'{var.pipe_name}, {self._get_trace_pipe_name(var)}, {var.size_cpp()}>> '
+                                    f'{var.name}_trace;\n'
+                                )
+                            newline += '#else\n'
+                            newline += '    ' + ts + '\n'
+                            newline += '#endif\n'
 
                 # Neural net instantiation
                 elif '// hls-fpga-machine-learning insert layers' in line:
                     newline = line + '\n'
+                    traced = self._get_traced_variables(model)
                     for layer in model.get_layers():
                         if io_type != 'io_stream':
                             vars = layer.get_variables()
@@ -202,12 +272,14 @@ class AlteraWriter(Writer):
                         )
                         if func:
                             newline += '    ' + func + '\n'
-                            if model.config.trace_output and layer.get_attr('trace', False):
-                                newline += '#ifndef HLS_SYNTHESIS\n'
-                                for var in vars:
-                                    newline += '    nnet::save_layer_output<{}>({}, "{}", {});\n'.format(
-                                        var.type.name, var.name, layer.name, var.size_cpp()
-                                    )
+                            traced_vars = [var for traced_layer, var in traced if traced_layer is layer]
+                            if traced_vars:
+                                newline += '#ifdef HLS4ML_TRACE\n'
+                                for var in traced_vars:
+                                    if io_type == 'io_stream':
+                                        newline += f'    {var.name}_trace.async();\n'
+                                    else:
+                                        newline += f'    {self._get_trace_pipe_name(var)}::write({var.name});\n'
                                 newline += '#endif\n'
 
                 # Write the output
@@ -273,6 +345,20 @@ class AlteraWriter(Writer):
                     for out in model_outputs:
                         newline += out.declare_cpp(pipe_min_size=self._get_interface_pipe_size(out))
 
+                elif '// hls-fpga-machine-learning insert trace pipes' in line:
+                    newline = line
+                    traced = self._get_traced_variables(model)
+                    if traced:
+                        newline += '#ifdef HLS4ML_TRACE\n'
+                        for _, var in traced:
+                            pipe_name = self._get_trace_pipe_name(var)
+                            newline += f'class {pipe_name}ID;\n'
+                            newline += (
+                                f'using {pipe_name} = sycl::ext::altera::experimental::pipe<{pipe_name}ID, '
+                                f'{var.type.name}, {self._get_trace_pipe_size(var)}, PipeProps>;\n'
+                            )
+                        newline += '#endif\n'
+
                 # Simply copy line, if no inserts are required
                 else:
                     newline = line
@@ -322,9 +408,10 @@ class AlteraWriter(Writer):
             for line in f.readlines():
                 if '// hls-fpga-machine-learning insert includes' in line:
                     newline = line
-                    for include in sorted(
-                        set(sum((layer.get_attr('include_header', []) for layer in model.get_layers()), []))
-                    ):
+                    includes = set(sum((layer.get_attr('include_header', []) for layer in model.get_layers()), []))
+                    if model.config.get_config_value('IOType') == 'io_stream' and self._get_traced_variables(model):
+                        includes.add('nnet_utils/nnet_stream.h')  # for clone_stream
+                    for include in sorted(includes):
                         newline += '#include "%s"\n' % include
 
                 elif '// hls-fpga-machine-learning insert layer-config' in line:
@@ -506,6 +593,20 @@ class AlteraWriter(Writer):
                     for i in model_inputs:
                         newline += indent + f'nnet::convert_data<{dtype}, {i.pipe_name}, {i.size_cpp()}>(q, {i.name});\n'
 
+                    # In io_parallel the kernel writes the trace pipes in layer order before the outputs, so read them in
+                    # that order. In io_stream both the trace pipes and the output pipes must hold a whole tensor (see
+                    # _get_trace_pipe_size and _get_interface_pipe_size). Otherwise the kernel could block on a full pipe
+                    # while the host waits for a different one.
+                    traced = self._get_traced_variables(model)
+                    if traced:
+                        newline += '#ifdef HLS4ML_TRACE\n'
+                        for layer, var in traced:
+                            newline += (
+                                indent + f'nnet::collect_trace_data<{self._get_trace_pipe_name(var)}, {dtype}, '
+                                f'{var.size_cpp()}>(q, "{layer.name}");\n'
+                            )
+                        newline += '#endif\n'
+
                     for o in model_outputs:
                         newline += (
                             indent + f'nnet::convert_data_back<{o.pipe_name}, {dtype}, {o.size_cpp()}>(q, {o.name});\n'
@@ -515,16 +616,12 @@ class AlteraWriter(Writer):
 
                 elif '// hls-fpga-machine-learning insert trace_outputs' in line:
                     newline = ''
-                    for layer in model.get_layers():
-                        func = layer.get_attr('function_cpp')
-                        if func and model.config.trace_output and layer.get_attr('trace', False):
-                            vars = layer.get_variables()
-                            for var in vars:
-                                newline += (
-                                    indent
-                                    + 'nnet::trace_outputs->insert(std::pair<std::string, void *>('
-                                    + f'"{layer.name}", (void *) malloc({var.size_cpp()} * element_size)));\n'
-                                )
+                    for layer, var in self._get_traced_variables(model):
+                        newline += (
+                            indent
+                            + 'nnet::trace_outputs->insert(std::pair<std::string, void *>('
+                            + f'"{layer.name}", (void *) malloc({var.size_cpp()} * element_size)));\n'
+                        )
 
                 else:
                     newline = line
@@ -546,8 +643,8 @@ class AlteraWriter(Writer):
             open(os.path.join(filedir, '../templates/altera/CMakeLists.txt')) as f,
             open(f'{model.config.get_output_dir()}/CMakeLists.txt', 'w') as fout,
         ):
-            for line in f.readlines():
-                line = line.replace('myproject', model.config.get_project_name())
+            for template_line in f.readlines():
+                line = template_line.replace('myproject', model.config.get_project_name())
                 line = line.replace('mystamp', model.config.get_config_value('Stamp'))
 
                 if 'set(FPGA_DEVICE' in line:
@@ -557,6 +654,9 @@ class AlteraWriter(Writer):
                     line += f'set(USER_FPGA_FLAGS -Xsclock={period}ns; ${{USER_FPGA_FLAGS}})\n'
                     if not hyper:
                         line += 'set(USER_FPGA_FLAGS -Xsoptimize=latency; ${USER_FPGA_FLAGS})\n'
+
+                if 'set(LIBRARY_COMPILE_FLAGS' in line and self._get_traced_variables(model):
+                    line += 'list(APPEND LIBRARY_COMPILE_FLAGS -DHLS4ML_TRACE)\n'
 
                 fout.write(line)
 
@@ -589,12 +689,12 @@ class AlteraWriter(Writer):
             dstpath = f'{model.config.get_output_dir()}/src/firmware/{dst}'
             copyfile(srcpath, dstpath)
 
-    def __get_table_size(self, model, activation, table_name='table_size'):
+    def __get_table_size(self, model, activation, size_attr_name='table_size'):
         for layer in model.get_layers():
             if (
                 layer.get_attr('activation') == activation or layer.get_attr('recurrent_activation') == activation
-            ) and layer.get_attr(table_name) is not None:
-                return int(layer.get_attr(table_name))
+            ) and layer.get_attr(size_attr_name) is not None:
+                return int(layer.get_attr(size_attr_name))
         return 1024
 
     def __get_table_header(self, table_name, table_size, table_type='table_t'):
@@ -727,173 +827,101 @@ class AlteraWriter(Writer):
         h_file.write('};\n')
         h_file.close()
 
-    def __get_softmax_table_inputs(self, layer, type_name, table_size):
-        """Values of the table input type whose top bits are each table index, as sliced by the stable kernel"""
-        precision = layer.get_attr(type_name).precision
-        width, integer, signed = precision.width, precision.integer, precision.signed
-        N = ceil_log2(table_size)
-        values = []
-        for i in range(table_size):
-            raw = i << (width - N)
-            if signed and raw >= 2 ** (width - 1):
-                raw -= 2**width
-            values.append(raw * 2.0 ** (integer - width))
-        return values
-
-    def __write_softmax_table(self, path, table_name, table_t, table_size, values):
-        with open(f'{path}/{table_name}.h', 'w') as h_file:
-            h_file.write(f'#ifndef {table_name.upper()}_H_\n')
-            h_file.write(f'#define {table_name.upper()}_H_\n\n')
-            h_file.write(f'static constexpr {table_t} {table_name}[{table_size}] = {{')
-            h_file.write(', '.join(str(v) for v in values))
-            h_file.write('};\n\n')
-            h_file.write('#endif')
-
-    def __write_exp_table(self, model, path):
+    def __write_softmax_tables(self, model, path):
         for layer in model.get_layers():
             if not isinstance(layer, Softmax):
                 continue
 
-            table_size = int(layer.get_attr('exp_table_size') or 1024)
-            if layer.get_attr('implementation') == 'stable':
-                # The table is indexed with x_max - x, so it holds exp(-x)
-                exp_scale = layer.get_attr('exp_scale', 1.0)
-                inputs = self.__get_softmax_table_inputs(layer, 'inp_norm_t', table_size)
-                values = [round(math.exp(min(-x * exp_scale, 709.0)), 12) for x in inputs]
-            else:
-                values = [0] * table_size
+            implementation = layer.get_attr('implementation')
 
-            table_t = layer.get_attr('exp_table_t').name
-            self.__write_softmax_table(path, layer.name + '_exp_table', table_t, table_size, values)
+            for table_kind in ('exp', 'inv'):
+                table_name = f'{layer.name}_{table_kind}_table'
+                table_size = int(layer.get_attr(f'{table_kind}_table_size'))
 
-    def __write_invert_table(self, model, path):
-        for layer in model.get_layers():
-            if not isinstance(layer, Softmax):
-                continue
+                with open(f'{path}/{table_name}.h', 'w') as h_file:
+                    h_file.write(f'#ifndef {table_name.upper()}_H_\n')
+                    h_file.write(f'#define {table_name.upper()}_H_\n\n')
+                    h_file.write(
+                        f'static constexpr nnet::array<{layer.get_attr(f"{table_kind}_table_t").name},{table_size}> '
+                        f'{table_name} = {{'
+                    )
 
-            table_size = int(layer.get_attr('inv_table_size') or 1024)
-            if layer.get_attr('implementation') == 'stable':
-                inputs = self.__get_softmax_table_inputs(layer, 'inv_inp_t', table_size)
-                values = [round(1.0 / x, 12) if x != 0 else round(sys.float_info.max, 12) for x in inputs]
-            else:
-                values = [0] * table_size
+                    sep = ''
+                    N = ceil_log2(table_size)
 
-            table_t = layer.get_attr('inv_table_t').name
-            self.__write_softmax_table(path, layer.name + '_inv_table', table_t, table_size, values)
+                    if implementation == 'stable':
+                        ac_type = layer.get_attr('inp_norm_t' if table_kind == 'exp' else 'inv_inp_t')
+                        fp_bits = ac_type.precision.integer + ac_type.precision.fractional
+                        fp_integer = ac_type.precision.integer
 
-    def __write_exp_table_latency(self, model, path):
-        table_name = 'exp_table_latency'
-        table_size = self.__get_table_size(model, 'softmax')
+                        # Guard mainly for development, this path is not meant to be taken as-is
+                        if N > fp_bits:
+                            raise Exception('Table size is bigger than what precision allows')
 
-        h_file = open(f'{path}/{table_name}.tb', 'w')
-        h_file.write(self.__get_table_header(table_name, table_size))
+                        table_max = layer.get_attr(f'{table_kind}_table_t').precision.max
+                        half_prec = 2.0 ** (fp_integer - N - 1) if N < fp_bits else 0.0
 
-        # Default fixed point precision
-        # 6 bits for integer part, 10 bits for decimal - total, 16
-        fp_bits = 16
-        fp_integer = 6
-        fp_signed = True
+                        if table_kind == 'exp':
+                            scale = (
+                                layer.attributes['exp_scale']
+                                if ('exp_scale' in layer.attributes and layer.attributes['exp_scale'] is not None)
+                                else 1.0
+                            )
 
-        # Exp table should use the same precision as exp_table, as seen in Vivado code
-        # init_exp_table<data_T, CONFIG_T>(exp_table);
-        for layer in model.get_layers():
-            if layer.name == 'softmax':
-                ac_type = layer.get_input_variable().type
-                if ac_type is not None:
-                    try:
+                        for i in range(table_size):
+                            # The index is the top N bits of the (non-negative) input
+                            x = i * 2.0 ** (fp_integer - N)
+
+                            if table_kind == 'exp':
+                                # Bucket midpoint; (x_max - x) == 0 is handled exactly by the kernel
+                                x += half_prec
+                                real_val = math.exp(-(x * scale))
+                            else:
+                                # No midpoint for a sum of exactly 1, when only the maximum contributes
+                                if half_prec and x != 1.0:
+                                    x += half_prec
+                                real_val = 1.0 / x if x > 0 else table_max
+
+                            real_val = min(real_val, table_max)
+
+                            h_file.write(sep + str(real_val))
+                            sep = ', '
+
+                    elif implementation == 'latency':
+                        if table_kind == 'exp':
+                            ac_type = layer.get_input_variable().type
+                        else:
+                            ac_type = layer.get_attr('inv_inp_t')
+
                         fp_bits = ac_type.precision.integer + ac_type.precision.fractional
                         fp_integer = ac_type.precision.integer
                         fp_signed = ac_type.precision.signed
-                    except Exception:
-                        # FixedPrecisionType wasn't correctly stored in layer attributes, use default values
-                        pass
 
-        sep = ''
-        N = ceil_log2(table_size)
-        for i in range(table_size):
-            f = FixedPointEmulator(fp_bits, fp_integer, signed=fp_signed)
-            f.set_msb_bits(uint_to_binary(i, N))
-            real_val = f.exp_float()
-            h_file.write(sep + str(real_val))
-            sep = ', '
+                        for i in range(table_size):
+                            f = FixedPointEmulator(fp_bits, fp_integer, signed=fp_signed)
+                            f.set_msb_bits(uint_to_binary(i, N))
+                            real_val = f.exp_float() if table_kind == 'exp' else f.inv_float()
+                            h_file.write(sep + str(real_val))
+                            sep = ', '
 
-        h_file.write('};\n')
-        h_file.close()
+                    elif implementation == 'argmax':
+                        # Dummy values, argmax does not use the tables but the config still references them
+                        h_file.write(', '.join(['0'] * table_size))
 
-    def __write_invert_table_latency(self, model, path):
-        table_name = 'invert_table_latency'
-        table_size = self.__get_table_size(model, 'softmax')
+                    else:  # legacy
+                        for i in range(table_size):
+                            if table_kind == 'exp':
+                                in_val = 2 * 8.0 * (i - float(table_size) / 2.0) / float(table_size)
+                                real_val = np.exp(in_val)
+                            else:
+                                in_val = 64.0 * i / float(table_size)
+                                real_val = 1.0 / in_val if in_val > 0.0 else 0
 
-        h_file = open(f'{path}/{table_name}.tb', 'w')
-        h_file.write(self.__get_table_header(table_name, table_size))
+                            h_file.write(sep + str(real_val))
+                            sep = ', '
 
-        # Default fixed point precision, in case values from layer attributes cannot be extracted
-        # 8 bits for integer part, 10 bits for decimal - total, 18
-        fp_bits = 18
-        fp_integer = 8
-        fp_signed = True
-
-        # Invert table should use the same precision as exp_table, as seen in Vivado code
-        # init_invert_table<typename CONFIG_T::exp_table_t, CONFIG_T>(invert_table);
-        for layer in model.get_layers():
-            if layer.name == 'softmax':
-                ac_type = layer.get_attr('exp_table_t')
-                if ac_type is not None:
-                    try:
-                        fp_bits = ac_type.precision.integer + ac_type.precision.fractional
-                        fp_integer = ac_type.precision.integer
-                        fp_signed = ac_type.precision.signed
-                    except Exception:
-                        # FixedPrecisionType wasn't correctly stored in layer attributes, use default values
-                        pass
-
-        sep = ''
-        N = ceil_log2(table_size)
-        for i in range(table_size):
-            f = FixedPointEmulator(fp_bits, fp_integer, signed=fp_signed)
-            f.set_msb_bits(uint_to_binary(i, N))
-            real_val = f.inv_float()
-            h_file.write(sep + str(real_val))
-            sep = ', '
-
-        h_file.write('};\n')
-        h_file.close()
-
-    def __write_exp_table_legacy(self, model, path):
-        table_name = 'exp_table_legacy'
-        table_size = self.__get_table_size(model, 'softmax')
-
-        h_file = open(f'{path}/{table_name}.tb', 'w')
-        h_file.write(self.__get_table_header(table_name, table_size))
-
-        sep = ''
-        for i in range(table_size):
-            in_val = 2 * 8.0 * (i - float(table_size) / 2.0) / float(table_size)
-            real_val = np.exp(in_val)
-            h_file.write(sep + str(real_val))
-            sep = ', '
-
-        h_file.write('};\n')
-        h_file.close()
-
-    def __write_invert_table_legacy(self, model, path):
-        table_name = 'invert_table_legacy'
-        table_size = self.__get_table_size(model, 'softmax')
-
-        h_file = open(f'{path}/{table_name}.tb', 'w')
-        h_file.write(self.__get_table_header(table_name, table_size))
-
-        sep = ''
-        for i in range(table_size):
-            real_val = 0
-            in_val = 64.0 * i / float(table_size)
-            if in_val > 0.0:
-                real_val = 1.0 / in_val
-            h_file.write(sep + str(real_val))
-            sep = ', '
-
-        h_file.write('};\n')
-        h_file.close()
+                    h_file.write('};\n\n')
+                    h_file.write('#endif')
 
     def write_activation_tables(self, model):
         """Write the lookup tables for activation functions
@@ -914,12 +942,7 @@ class AlteraWriter(Writer):
         self.__write_softplus_table(model, dstpath)
         self.__write_softsign_table(model, dstpath)
         self.__write_selu_table(model, dstpath)
-        self.__write_exp_table(model, dstpath)
-        self.__write_invert_table(model, dstpath)
-        self.__write_exp_table_latency(model, dstpath)
-        self.__write_invert_table_latency(model, dstpath)
-        self.__write_exp_table_legacy(model, dstpath)
-        self.__write_invert_table_legacy(model, dstpath)
+        self.__write_softmax_tables(model, dstpath)
 
     def write_generated_code(self, model):
         """Write the generated code (nnet_code_gen.h)

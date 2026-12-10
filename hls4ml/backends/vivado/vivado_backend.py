@@ -34,6 +34,7 @@ from hls4ml.model.layers import (
     SeparableConv1D,
     SeparableConv2D,
     SimpleRNN,
+    Softmax,
     TimeDistributed,
 )
 from hls4ml.model.optimizer import get_backend_passes, layer_optimizer
@@ -178,6 +179,11 @@ class VivadoBackend(FPGABackend):
             'vivado:quantize_dense_output',
             'fuse_consecutive_batch_normalization',
             'vivado:xnor_pooling',
+            'insert_zero_padding_before_binary_conv',
+            'binary_zero_padding',
+            'update_quantized_tanh_thresholds',
+            'validate_binary_input',
+            'narrow_po2_exponents',
         ]
         quantization_flow = register_flow('quantization', quantization_passes, requires=[init_flow], backend=self.name)
 
@@ -398,16 +404,11 @@ class VivadoBackend(FPGABackend):
     @layer_optimizer(Dense)
     def init_dense(self, layer):
         index_t = IntegerPrecisionType(width=1, signed=False)
-        compression = layer.model.config.get_compression(layer)
         if layer.model.config.is_resource_strategy(layer):
             n_in, n_out = self.get_layer_mult_size(layer)
             self.set_target_reuse_factor(layer)
             self.set_closest_reuse_factor(layer, n_in, n_out)
-            if compression:
-                layer.set_attr('strategy', 'compressed')
-                index_t = layer.get_weights('weight').type.index_precision
-            else:
-                layer.set_attr('strategy', 'resource')
+            layer.set_attr('strategy', 'resource')
         elif layer.model.config.get_strategy(layer).lower() == 'resource_unrolled':
             use_resource_instead = False
             if layer.get_attr('reuse_factor', 1) == 1:
@@ -478,10 +479,7 @@ class VivadoBackend(FPGABackend):
 
         out_width = layer.get_output_variable().shape[0]
 
-        # Not overriding user parallelization factor, if already set and user has not specified a value
-        user_pf = layer.model.config.get_layer_config_value(layer, 'ParallelizationFactor', None)
-        layer_pf = layer.get_attr('parallelization_factor', None)
-        chosen_pf = user_pf or layer_pf or 1
+        chosen_pf = layer.get_attr('parallelization_factor')
         valid_pf = self.get_valid_conv_partition_splits(1, out_width)
         if chosen_pf not in valid_pf:
             closest_pf = self.get_closest_reuse_factor(valid_pf, chosen_pf)
@@ -494,8 +492,6 @@ class VivadoBackend(FPGABackend):
             closest_pf = chosen_pf
         layer.set_attr('n_partitions', out_width // closest_pf)
         layer.set_attr('parallelization_factor', closest_pf)
-
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
 
     @layer_optimizer(Conv1DTranspose)
     def init_conv1d_transpose(self, layer):
@@ -534,8 +530,7 @@ class VivadoBackend(FPGABackend):
 
         n_blocks_h = layer.get_attr('n_blocks_height', 1)
         n_blocks_w = layer.get_attr('n_blocks_width')
-        user_pf = layer.model.config.get_layer_config_value(layer, 'ParallelizationFactor', None)
-        chosen_pf = user_pf or layer.get_attr('parallelization_factor', None) or 1
+        chosen_pf = layer.get_attr('parallelization_factor')
         valid_pf = self.get_valid_conv_partition_splits(n_blocks_h, n_blocks_w)
         if chosen_pf not in valid_pf:
             closest_pf = self.get_closest_reuse_factor(valid_pf, chosen_pf)
@@ -593,7 +588,7 @@ class VivadoBackend(FPGABackend):
             layer.set_attr('strategy', 'latency')
 
         out_width = layer.get_output_variable().shape[0]
-        chosen_pf = layer.model.config.get_layer_config_value(layer, 'ParallelizationFactor', 1)
+        chosen_pf = layer.get_attr('parallelization_factor', 1)
         valid_pf = self.get_valid_conv_partition_splits(1, out_width)
         if chosen_pf not in valid_pf:
             closest_pf = self.get_closest_reuse_factor(valid_pf, chosen_pf)
@@ -605,8 +600,6 @@ class VivadoBackend(FPGABackend):
         else:
             closest_pf = chosen_pf
         layer.set_attr('n_partitions', out_width // closest_pf)
-
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
 
         # Set the output type of the depthwise phase
         dw_out_precision, _ = layer.model.config.get_precision(layer, 'dw_output')
@@ -627,7 +620,7 @@ class VivadoBackend(FPGABackend):
             layer.set_attr('strategy', 'latency')
 
         out_width = layer.get_output_variable().shape[0]
-        chosen_pf = layer.model.config.get_layer_config_value(layer, 'ParallelizationFactor', 1)
+        chosen_pf = layer.get_attr('parallelization_factor')
         valid_pf = self.get_valid_conv_partition_splits(1, out_width)
         if chosen_pf not in valid_pf:
             closest_pf = self.get_closest_reuse_factor(valid_pf, chosen_pf)
@@ -639,8 +632,6 @@ class VivadoBackend(FPGABackend):
         else:
             closest_pf = chosen_pf
         layer.set_attr('n_partitions', out_width // closest_pf)
-
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
 
     @layer_optimizer(Conv2D)
     def init_conv2d(self, layer):
@@ -685,15 +676,7 @@ class VivadoBackend(FPGABackend):
         out_height = layer.get_output_variable().shape[0]
         out_width = layer.get_output_variable().shape[1]
 
-        # Not overriding user parallelization factor, if already set and user has not specified a value
-        user_pf = layer.model.config.get_layer_config_value(layer, 'ParallelizationFactor', None)
-        layer_pf = layer.get_attr('parallelization_factor', None)
-        chosen_pf = user_pf or layer_pf or 1
-        if user_pf is not None and layer_pf is not None:
-            if user_pf != layer_pf:
-                warn(
-                    f'For layer {layer.name}, parallelization factor of {layer_pf} is defined in the proxy-model, but is overridden by the user to {user_pf}.'  # noqa: E501
-                )
+        chosen_pf = layer.get_attr('parallelization_factor')
 
         valid_pf = self.get_valid_conv_partition_splits(out_height, out_width)
         if chosen_pf not in valid_pf:
@@ -708,8 +691,6 @@ class VivadoBackend(FPGABackend):
         layer.set_attr('n_partitions', out_height * out_width // closest_pf)
         layer.set_attr('parallelization_factor', closest_pf)
 
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
-
     @layer_optimizer(SeparableConv2D)
     def init_sepconv2d(self, layer):
         if layer.model.config.is_resource_strategy(layer):
@@ -721,7 +702,7 @@ class VivadoBackend(FPGABackend):
 
         out_height = layer.get_output_variable().shape[0]
         out_width = layer.get_output_variable().shape[1]
-        chosen_pf = layer.model.config.get_layer_config_value(layer, 'ParallelizationFactor', 1)
+        chosen_pf = layer.get_attr('parallelization_factor', 1)
         valid_pf = self.get_valid_conv_partition_splits(out_height, out_width)
         if chosen_pf not in valid_pf:
             closest_pf = self.get_closest_reuse_factor(valid_pf, chosen_pf)
@@ -734,7 +715,6 @@ class VivadoBackend(FPGABackend):
             closest_pf = chosen_pf
 
         layer.set_attr('n_partitions', out_height * out_width // closest_pf)
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
 
         # Set the output type of the depthwise phase
         dw_out_precision, _ = layer.model.config.get_precision(layer, 'dw_output')
@@ -756,7 +736,7 @@ class VivadoBackend(FPGABackend):
 
         out_height = layer.get_output_variable().shape[0]
         out_width = layer.get_output_variable().shape[1]
-        chosen_pf = layer.model.config.get_layer_config_value(layer, 'ParallelizationFactor', 1)
+        chosen_pf = layer.get_attr('parallelization_factor')
         valid_pf = self.get_valid_conv_partition_splits(out_height, out_width)
         if chosen_pf not in valid_pf:
             closest_pf = self.get_closest_reuse_factor(valid_pf, chosen_pf)
@@ -769,20 +749,24 @@ class VivadoBackend(FPGABackend):
             closest_pf = chosen_pf
         layer.set_attr('n_partitions', out_height * out_width // closest_pf)
 
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
-
     @layer_optimizer(Pooling1D)
     def init_pooling1d(self, layer):
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
-
-    @layer_optimizer(Pooling2D)
-    def init_pooling2d(self, layer):
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
+        if layer.model.config.get_config_value('IOType') == 'io_stream' and (
+            layer.get_attr('pad_left') or layer.get_attr('pad_right')
+        ):
+            raise NotImplementedError(
+                f'Layer "{layer.name}" ({layer.class_name}) does not support nonzero padding with "io_stream". '
+                'Use "io_parallel".'
+            )
 
     @layer_optimizer(Embedding)
     def init_embed(self, layer):
         if layer.attributes['n_in'] is None:
             raise Exception('Input length of Embedding layer must be specified.')
+
+    @layer_optimizer(Softmax)
+    def init_softmax(self, layer):
+        self.validate_softmax_axis(layer)
 
     def _validate_recurrent_activations(self, layer, attributes):
         """Raise for an activation that recurrent layers do not implement."""
@@ -1019,7 +1003,7 @@ class VivadoBackend(FPGABackend):
         pf = layer.attributes.get('parallelization_factor', recipe['L0'])
         layer.attributes['parallelization_factor'] = pf
 
-        layer.add_weights(compression=layer.model.config.get_compression(layer))
+        layer.add_weights()
         layer.add_bias()
 
         strategy: str | None = layer.model.config.get_strategy(layer)

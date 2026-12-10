@@ -1,11 +1,16 @@
-import copy
-
 from hls4ml.backends.altera.altera_template import StreamFunctionCallTemplate, TaskSequenceTemplate
 from hls4ml.backends.backend import get_backend
 from hls4ml.backends.template import FunctionCallTemplate, LayerConfigTemplate
-from hls4ml.model.layers import Activation, BatchNormalization, Dense, HardActivation, ParametrizedActivation, PReLU, Softmax
-from hls4ml.model.types import RoundingMode, SaturationMode
-from hls4ml.utils.fixed_point_utils import ceil_log2
+from hls4ml.model.layers import (
+    Activation,
+    BatchNormalization,
+    Dense,
+    HardActivation,
+    ParametrizedActivation,
+    PReLU,
+    Softmax,
+    TernaryTanh,
+)
 
 # Dense templates
 
@@ -202,27 +207,34 @@ softmax_config_template = """struct {type}_config{index} : nnet::activ_config {{
     static constexpr unsigned n_outer = {n_outer};
     static constexpr unsigned n_inner = {n_inner};
     static constexpr unsigned table_size = {table_size};
+
     static constexpr unsigned exp_table_size = {exp_table_size};
     static constexpr unsigned inv_table_size = {inv_table_size};
     static constexpr unsigned io_type = nnet::{iotype};
     static constexpr unsigned reuse_factor = {reuse};
+
     static constexpr nnet::softmax_implementation implementation = nnet::softmax_implementation::{implementation};
+    typedef {smax_accum_t} accum_t;
     typedef {exp_table_t.name} exp_table_t;
     typedef {inv_table_t.name} inv_table_t;"""
 
 softmax_config_table_template = """
+    typedef {inv_inp_t.name} inv_inp_t;
 
-    static constexpr const exp_table_t *exp_table = &{exp_table_name}[0];
-    static constexpr const inv_table_t *invert_table = &{inv_table_name}[0];
+    using {exp_table_name}_arr_t = nnet::array<exp_table_t, exp_table_size>;
+    using {inv_table_name}_arr_t = nnet::array<inv_table_t, inv_table_size>;
+    static constexpr const {exp_table_name}_arr_t exp_table = {exp_table_name};
+    static constexpr const {inv_table_name}_arr_t invert_table = {inv_table_name};
 }};\n"""
 
 softmax_config_table_template_stable = """
-    typedef {accum_t_str} accum_t;
     typedef {inv_inp_t.name} inv_inp_t;
     typedef {inp_norm_t.name} inp_norm_t;
 
-    static constexpr const exp_table_t *exp_table = &{exp_table_name}[0];
-    static constexpr const inv_table_t *invert_table = &{inv_table_name}[0];
+    using {exp_table_name}_arr_t = nnet::array<exp_table_t, exp_table_size>;
+    using {inv_table_name}_arr_t = nnet::array<inv_table_t, inv_table_size>;
+    static constexpr const {exp_table_name}_arr_t exp_table = {exp_table_name};
+    static constexpr const {inv_table_name}_arr_t invert_table = {inv_table_name};
 }};\n"""
 
 activ_function_template = 'nnet::{activation}<{input_t}, {output_t}, {config}>({input}, {output});'
@@ -237,12 +249,27 @@ activ_include_list = ['nnet_utils/nnet_activation.h', 'nnet_utils/nnet_activatio
 
 class ActivationConfigTemplate(LayerConfigTemplate):
     def __init__(self):
-        super().__init__(Activation)
+        super().__init__((Activation, TernaryTanh))
         self.template = activ_config_template
 
     def format(self, node):
         params = self._default_config_params(node)
         params['type'] = node.get_attr('activation')
+
+        if params['type'].lower() == 'softmax':
+            # The per-table sizes are set by fix_softmax_table_size
+            params.setdefault('exp_scale', 1.0)
+            params.setdefault('parallelization_factor', -1)
+            params.setdefault('n_outer', 1)
+            params.setdefault('n_inner', 1)
+            params['n_slice'] = params['n_in'] // params['n_outer'] // params['n_inner']
+
+            params['exp_table_name'] = node.name + '_exp_table'
+            params['inv_table_name'] = node.name + '_inv_table'
+            params['smax_accum_t'] = params['accum_t'].name
+
+            if params['implementation'] == 'stable':
+                return (softmax_config_template + softmax_config_table_template_stable).format(**params)
 
         return self.template.format(**params)
 
@@ -274,76 +301,7 @@ class HardActivationConfigTemplate(LayerConfigTemplate):
 class SoftmaxConfigTemplate(ActivationConfigTemplate):
     def __init__(self):
         super(ActivationConfigTemplate, self).__init__(Softmax)  # Skip ActivationConfigTemplate's __init__
-        self.template = softmax_config_template
-
-    def format(self, node):
-        params = self._default_config_params(node)
-        params['type'] = node.get_attr('activation')
-        params['n_slice'] = params['n_in'] // params['n_inner'] // params['n_outer']
-
-        stable = params['implementation'] == 'stable'
-
-        # The table sizes and types derived below are only used by the stable implementation
-        if params.get('exp_table_size') is None:
-            params['exp_table_size'] = 1024
-
-            if stable:
-                params['exp_table_t'].precision.width = ceil_log2(params['exp_table_size'])
-                params['exp_table_t'].precision.integer = 3
-                params['exp_table_t'].precision.signed = False
-
-        if params.get('inv_table_size') is None:
-            inv_table_size_given = False
-            params['inv_table_size'] = 1024
-
-            if stable:
-                params['inv_table_t'].precision.width = ceil_log2(params['inv_table_size'])
-                params['inv_table_t'].precision.integer = 3
-                params['inv_table_t'].precision.signed = False
-
-                params['inv_inp_t'].precision.width = params['inv_table_t'].precision.width
-                params['inv_inp_t'].precision.integer = params['inv_table_t'].precision.integer
-                params['inv_inp_t'].precision.signed = False
-        else:
-            inv_table_size_given = True
-
-        # x_max - x is non-negative, so a derived normalized input type is unsigned
-        if stable and 'inp_norm_t' not in params:
-            params['inp_norm_t'] = copy.deepcopy(params['exp_table_t'])
-            params['inp_norm_t'].name = f'{node.name}_inp_norm_t'
-            inp_norm_precision = params['inp_norm_t'].precision
-            inp_norm_precision.signed = False
-
-            # this checks if table sizes will be default, if it is just use the table size to derive precision
-            if not inv_table_size_given:
-                inp_norm_precision.width = params['exp_table_t'].precision.width
-                inp_norm_precision.integer = params['exp_table_t'].precision.integer
-            else:
-                input_t = node.get_input_variable().type.precision
-                inp_norm_precision.width = input_t.width - input_t.signed
-                inp_norm_precision.integer = input_t.integer - input_t.signed
-                inp_norm_precision.rounding_mode = RoundingMode.RND
-                inp_norm_precision.saturation_mode = SaturationMode.SAT
-
-            node.set_attr('inp_norm_t', params['inp_norm_t'])
-
-        if params['accum_t'].name == 'model_default_t':
-            scale = ceil_log2(params['n_slice'])
-            exp_table_precision = params['exp_table_t'].precision
-            width, integer = exp_table_precision.width + scale, exp_table_precision.integer + scale
-            params['accum_t_str'] = f'ac_fixed<{width}, {integer}, {str(exp_table_precision.signed).lower()}>'
-        else:
-            params['accum_t_str'] = params['accum_t'].name
-
-        params['exp_table_name'] = node.name + '_exp_table'
-        params['inv_table_name'] = node.name + '_inv_table'
-
-        if stable:
-            template = self.template + softmax_config_table_template_stable
-        else:
-            template = self.template + softmax_config_table_template
-
-        return template.format(**params)
+        self.template = softmax_config_template + softmax_config_table_template
 
 
 class SoftmaxFunctionTemplate(FunctionCallTemplate):
@@ -362,7 +320,7 @@ class SoftmaxFunctionTemplate(FunctionCallTemplate):
 
 class ActivationFunctionTemplate(FunctionCallTemplate):
     def __init__(self):
-        super().__init__((Activation, HardActivation), include_header=activ_include_list)
+        super().__init__((Activation, HardActivation, TernaryTanh), include_header=activ_include_list)
         self.template = activ_function_template
 
     def format(self, node):
@@ -403,13 +361,14 @@ class PReLUFunctionTemplate(FunctionCallTemplate):
 
 class ActivationTaskSequenceTemplate(TaskSequenceTemplate):
     def __init__(self):
-        super().__init__((Activation, HardActivation, Softmax, PReLU))
+        super().__init__((Activation, HardActivation, Softmax, PReLU, TernaryTanh))
         self.template = activ_task_sequence_template
 
     def format(self, node):
         params = self._default_function_params(node)
         params['activation'] = node.get_attr('activation').lower()
         params['config'] = f'{node.get_attr("activation")}_config{node.index}'
+
         return self.template.format(**params)
 
 
@@ -427,7 +386,7 @@ class ParametrizedActivationTaskSequenceTemplate(TaskSequenceTemplate):
 
 class ActivationStreamFunctionTemplate(StreamFunctionCallTemplate):
     def __init__(self):
-        super().__init__((Activation, HardActivation, Softmax))
+        super().__init__((Activation, HardActivation, Softmax, TernaryTanh))
         self.template = activ_stream_function_template
 
     def format(self, node):
