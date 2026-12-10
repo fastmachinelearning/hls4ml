@@ -1,6 +1,7 @@
 #ifndef NNET_INDEXED_CONV_H_
 #define NNET_INDEXED_CONV_H_
 
+#include "hls_stream.h"
 #include "nnet_common.h"
 #include "nnet_dense_resource.h"
 
@@ -37,13 +38,7 @@ struct indexed_conv_config {
     static const unsigned n_features_out = 1;
     static const unsigned reuse_factor = 1;
     static const unsigned n_zeros = 0;
-    static const unsigned multiplier_limit = (n_neighbors * n_features_in * n_features_out) / reuse_factor;
-    // If true, expects the io_stream input to be a single wide packet
-    // of n_neighbors*n_features_in per pixel (matching a
-    // pack_neighbors=true NeighborGatherLayer output) instead of
-    // n_neighbors separate packets of n_features_in. Ignored by
-    // io_parallel. Must match the pack_neighbors setting of the
-    // preceding NeighborGatherLayer, or shapes will mismatch.
+    static const unsigned multiplier_limit = DIV_ROUNDUP(n_neighbors * n_features_in * n_features_out, reuse_factor);
     static const bool pack_neighbors = false;
 };
 

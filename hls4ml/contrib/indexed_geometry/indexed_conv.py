@@ -253,7 +253,7 @@ class HIndexedConv2DConfigTemplate(hls4ml.backends.template.LayerConfigTemplate)
             node.model.config.backend.set_closest_reuse_factor(node, n_features_in, n_features_out)
         reuse_factor = node.get_attr('reuse_factor')
         n_macs = n_neighbors * n_features_in * n_features_out
-        multiplier_limit = max(1, n_macs // reuse_factor)
+        multiplier_limit = max(1, -(-n_macs // reuse_factor))
 
         params['n_pixels'] = inp.shape[0]
         params['n_neighbors'] = n_neighbors

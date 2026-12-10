@@ -475,3 +475,8 @@ def test_border_pixels_io_stream(test_case_id, pack_neighbors):
         hls_config['LayerName']['conv_1']['PackNeighbors'] = True
 
     _convert_and_compare(kmodel, hls_config, str(test_root_path / test_case_id), 'io_stream')
+
+
+def test_pooling_type_validation():
+    with pytest.raises(ValueError, match='pooling_type'):
+        IndexedPoolingLayer(use_3d_conv=False, pooling_type='median', temporal_pool_size=1, name='pool_1')

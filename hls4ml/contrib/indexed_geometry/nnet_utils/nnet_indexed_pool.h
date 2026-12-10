@@ -1,6 +1,7 @@
 #ifndef NNET_INDEXED_POOL_H_
 #define NNET_INDEXED_POOL_H_
 
+#include "hls_stream.h"
 #include "nnet_common.h"
 
 namespace nnet {

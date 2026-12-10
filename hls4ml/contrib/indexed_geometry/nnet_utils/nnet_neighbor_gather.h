@@ -1,6 +1,7 @@
 #ifndef NNET_NEIGHBOR_GATHER_H_
 #define NNET_NEIGHBOR_GATHER_H_
 
+#include "hls_stream.h"
 #include "nnet_common.h"
 
 namespace nnet {

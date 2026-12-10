@@ -79,11 +79,6 @@ class HIndexedPool2D(hls4ml.model.layers.Layer):
 
         out_shape = [n_pixels, n_features]
         self.add_output_variable(out_shape)
-        # n_filt is set explicitly here for any downstream consumer that
-        # reads it directly. The BatchNormalization parser's own n_filt
-        # inference now works natively, since parse_indexed_pooling_layer
-        # returns out_shape with the leading batch-dim placeholder.
-        self.set_attr('n_filt', n_features)
 
 
 # ============================================================

@@ -196,6 +196,8 @@ class IndexedPoolingLayer(tf.keras.layers.Layer):
         super().__init__(name=name, **kwargs)
         self.use_3d_conv = use_3d_conv
         self.pooling_type = pooling_type.lower()
+        if self.pooling_type not in ('max', 'average', 'avg'):
+            raise ValueError(f"{name}: unsupported pooling_type '{pooling_type}'. Supported values are 'max' and 'average'.")
         self.temporal_pool_size = temporal_pool_size
         self.pool = None
 
