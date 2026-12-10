@@ -15,6 +15,26 @@ pub enum PoolingOperation: u1 {
     AVERAGE = 1
 }
 
+// sum + val, cast to the type of sum. With EXACT, the type of sum holds any partial sum, so no cast is needed.
+fn add_to_sum
+    <ROUNDING: RoundingMode, OVERFLOW: OverflowMode, EXACT: bool,
+    IN_NB: u32, IN_BE: s32, NB: u32, BE: s32>
+(val: FixedPoint<IN_NB, IN_BE>, sum: FixedPoint<NB, BE>) -> FixedPoint<NB, BE> {
+    if EXACT {
+        fixed_point_util::add_already_widened(val, sum)
+    } else {
+        fixed_point_util::resize<NB, BE, ROUNDING, OVERFLOW>(fixed_point::add(val, sum))
+    }
+}
+
+// sum / n with n <= MAX_N, rounded toward zero as in the C++ reference (`y /= length`)
+fn divide
+    <MAX_N: u32, NB: u32, BE: s32,
+    DIV_NB: u32 = {std::max(NB, std::clog2(MAX_N + u32:1) + u32:1)}>
+(sum: FixedPoint<NB, BE>, n: u32) -> FixedPoint<NB, BE> {
+    let quotient = (sum.significand as sN[DIV_NB]) / (n as sN[DIV_NB]);
+    fixed_point::make_fixed_point<BE>(quotient as sN[NB])
+}
 
 pub fn pooling_1d
     <OUT_NB: u32, OUT_BE: s32,
@@ -48,6 +68,8 @@ pub fn pooling_1d
     x: FixedPoint<IN_NB, IN_BE>[IN_DIM_1][IN_DIM_0]
 )
 -> FixedPoint<OUT_NB, OUT_BE>[OUT_DIM_1][OUT_DIM_0] {
+    // ACCUM_T holds any partial sum exactly. The top bit must be above SUM's: SAT_SYM changes the minimum value
+    const ACCUM_IS_EXACT = ACCUM_BE <= SUM_BE && (ACCUM_NB as s32) + ACCUM_BE > (SUM_NB as s32) + SUM_BE;
 
     for (out_i_0, out_2d) in 0..OUT_DIM_0 {
         let out_1d = for (out_i_1, out_1d) in 0..OUT_DIM_1 {
@@ -58,20 +80,17 @@ pub fn pooling_1d
 
             let in_pos: s32 = ((out_pos as s32) * (STRIDE as s32)) - (PAD_LEFT as s32);
 
-            // Initial value
-            let max_or_sum: FixedPoint<ACCUM_NB, ACCUM_BE> = match POOLING_OP {
-                PoolingOperation::MAX => fixed_point_util::min_value<ACCUM_NB, ACCUM_BE>(),
-                PoolingOperation::AVERAGE => zero!<FixedPoint<ACCUM_NB, ACCUM_BE>>()
-            };
-            let (max_or_sum, num_elements) = for (k, (max_or_sum, num_elements)) in 0..POOL_SIZE {
+            // As in the C++ reference, MAX compares the inputs and casts the result to ACCUM_T,
+            // AVERAGE adds each input to an ACCUM_T sum
+            let (max_val, sum, num_elements) = for (k, (max_val, sum, num_elements)) in 0..POOL_SIZE {
                 let ii = in_pos + (k as s32);
 
                 if ii < s32:0 || ii >= IN_SIZE as s32 {
                     if COUNT_PAD {
-                        (max_or_sum, num_elements + u32:1)
+                        (max_val, sum, num_elements + u32:1)
                     } else {
                         // Padding elements are ignored
-                        (max_or_sum, num_elements)
+                        (max_val, sum, num_elements)
                     }
                 } else {
                     let ii = ii as u32;
@@ -79,43 +98,25 @@ pub fn pooling_1d
                         DataFormat::CHANNELS_LAST  => x[ii][ch_idx],
                         DataFormat::CHANNELS_FIRST => x[ch_idx][ii]
                     };
-                    let max_or_sum = match POOLING_OP {
-                        PoolingOperation::MAX => {
-                            let val = fixed_point_util::resize<ACCUM_NB, ACCUM_BE, ACCUM_ROUNDING, ACCUM_OVERFLOW>(val);
-                            fixed_point_util::max(max_or_sum, val)
-                        },
-                        PoolingOperation::AVERAGE => {
-                            if (ACCUM_BE <= SUM_BE && (ACCUM_NB as s32) + ACCUM_BE >= (SUM_NB as s32) + SUM_BE) {
-                                // ACCUM_T holds any partial sum exactly, so rounding/overflow never apply
-                                fixed_point_util::add_already_widened(val, max_or_sum)
-                            } else {
-                                let val = fixed_point_util::resize<ACCUM_NB, ACCUM_BE, ACCUM_ROUNDING, ACCUM_OVERFLOW>(val);
-                                fixed_point_util::resize<ACCUM_NB, ACCUM_BE, ACCUM_ROUNDING, ACCUM_OVERFLOW>(
-                                    fixed_point::add(val, max_or_sum)
-                                )
-                            }
-                        }
+                    let (max_val, sum) = match POOLING_OP {
+                        PoolingOperation::MAX => (fixed_point_util::max(max_val, val), sum),
+                        PoolingOperation::AVERAGE =>
+                            (max_val, add_to_sum<ACCUM_ROUNDING, ACCUM_OVERFLOW, ACCUM_IS_EXACT>(val, sum))
                     };
-                    (max_or_sum, num_elements + u32:1)
+                    (max_val, sum, num_elements + u32:1)
                 }
-            }((max_or_sum, u32:0));
+            }((fixed_point_util::min_value<IN_NB, IN_BE>(), zero!<FixedPoint<ACCUM_NB, ACCUM_BE>>(), u32:0));
 
             // TODO is it valid case?
             // assert_fmt!(num_elements > 0, "pooling_1d_zero_elements");
 
             let pool_result = match POOLING_OP {
                 PoolingOperation::MAX => fixed_point_util::resize<OUT_NB, OUT_BE, ROUNDING, OVERFLOW>(
-                    max_or_sum
+                    fixed_point_util::resize<ACCUM_NB, ACCUM_BE, ACCUM_ROUNDING, ACCUM_OVERFLOW>(max_val)
                 ),
-                PoolingOperation::AVERAGE =>{
-                    // The division happens at ACCUM_T resolution, matching the C++ reference
-                    // (nnet_pooling.h: `accum_t y = 0; y += x[i]; y /= length;`).
-                    let avg_significand = max_or_sum.significand / (num_elements as sN[ACCUM_NB]);
-                    let avg = fixed_point::make_fixed_point<ACCUM_BE>(avg_significand);
-                    fixed_point_util::resize<OUT_NB, OUT_BE, ROUNDING, OVERFLOW>(
-                        avg
-                    )
-                }
+                PoolingOperation::AVERAGE => fixed_point_util::resize<OUT_NB, OUT_BE, ROUNDING, OVERFLOW>(
+                    divide<POOL_SIZE>(sum, num_elements)
+                )
             };
             update(out_1d, out_i_1, pool_result)
         }(zero!<FixedPoint<OUT_NB, OUT_BE>[OUT_DIM_1]>());
@@ -161,6 +162,8 @@ pub fn pooling_2d
     x: FixedPoint<IN_NB, IN_BE>[IN_DIM_2][IN_DIM_1][IN_DIM_0]
 )
 -> FixedPoint<OUT_NB, OUT_BE>[OUT_DIM_2][OUT_DIM_1][OUT_DIM_0] {
+    // ACCUM_T holds any partial sum exactly. The top bit must be above SUM's: SAT_SYM changes the minimum value
+    const ACCUM_IS_EXACT = ACCUM_BE <= SUM_BE && (ACCUM_NB as s32) + ACCUM_BE > (SUM_NB as s32) + SUM_BE;
 
     for (out_i_0, out_3d) in 0..OUT_DIM_0 {
         let out_2d = for (out_i_1, out_2d) in 0..OUT_DIM_1 {
@@ -174,22 +177,19 @@ pub fn pooling_2d
                 let in_i: s32 = ((out_i as s32) * (STRIDE_HEIGHT as s32)) - (PAD_TOP as s32) ;
                 let in_j: s32 = ((out_j as s32) * (STRIDE_WIDTH as s32)) - (PAD_LEFT as s32);
 
-                // Initial value
-                let max_or_sum: FixedPoint<ACCUM_NB, ACCUM_BE> = match POOLING_OP {
-                    PoolingOperation::MAX => fixed_point_util::min_value<ACCUM_NB, ACCUM_BE>(),
-                    PoolingOperation::AVERAGE => zero!<FixedPoint<ACCUM_NB, ACCUM_BE>>()
-                };
-                let (max_or_sum, num_elements) = for (di, (max_or_sum, num_elements)) in 0..POOL_HEIGHT {
-                    for (dj, (max_or_sum, num_elements)) in 0..POOL_WIDTH {
+                // As in the C++ reference, MAX compares the inputs and casts the result to ACCUM_T,
+                // AVERAGE adds each input to an ACCUM_T sum
+                let (max_val, sum, num_elements) = for (di, (max_val, sum, num_elements)) in 0..POOL_HEIGHT {
+                    for (dj, (max_val, sum, num_elements)) in 0..POOL_WIDTH {
                         let ii = in_i + (di as s32);
                         let jj = in_j + (dj as s32);
 
                         if ii < s32:0 || ii >= IN_HEIGHT as s32 || jj < s32:0 || jj >= IN_WIDTH as s32 {
                             if COUNT_PAD {
-                                (max_or_sum, num_elements + u32:1)
+                                (max_val, sum, num_elements + u32:1)
                             } else {
                                 // Padding elements are ignored
-                                (max_or_sum, num_elements)
+                                (max_val, sum, num_elements)
                             }
                         } else {
                             let ii = ii as u32;
@@ -198,43 +198,25 @@ pub fn pooling_2d
                                 DataFormat::CHANNELS_LAST  => x[ii][jj][ch_idx],
                                 DataFormat::CHANNELS_FIRST => x[ch_idx][ii][jj]
                             };
-                            let max_or_sum = match POOLING_OP {
-                                PoolingOperation::MAX => {
-                                    let val = fixed_point_util::resize<ACCUM_NB, ACCUM_BE, ACCUM_ROUNDING, ACCUM_OVERFLOW>(val);
-                                    fixed_point_util::max(max_or_sum, val)
-                                },
-                                PoolingOperation::AVERAGE => {
-                                    if (ACCUM_BE <= SUM_BE && (ACCUM_NB as s32) + ACCUM_BE >= (SUM_NB as s32) + SUM_BE) {
-                                        // ACCUM_T holds any partial sum exactly, so rounding/overflow never apply
-                                        fixed_point_util::add_already_widened(val, max_or_sum)
-                                    } else {
-                                        let val = fixed_point_util::resize<ACCUM_NB, ACCUM_BE, ACCUM_ROUNDING, ACCUM_OVERFLOW>(val);
-                                        fixed_point_util::resize<ACCUM_NB, ACCUM_BE, ACCUM_ROUNDING, ACCUM_OVERFLOW>(
-                                            fixed_point::add(val, max_or_sum)
-                                        )
-                                    }
-                                }
+                            let (max_val, sum) = match POOLING_OP {
+                                PoolingOperation::MAX => (fixed_point_util::max(max_val, val), sum),
+                                PoolingOperation::AVERAGE =>
+                                    (max_val, add_to_sum<ACCUM_ROUNDING, ACCUM_OVERFLOW, ACCUM_IS_EXACT>(val, sum))
                             };
-                            (max_or_sum, num_elements + u32:1)
+                            (max_val, sum, num_elements + u32:1)
                         }
-                    }((max_or_sum, num_elements))
-                }((max_or_sum, u32:0));
+                    }((max_val, sum, num_elements))
+                }((fixed_point_util::min_value<IN_NB, IN_BE>(), zero!<FixedPoint<ACCUM_NB, ACCUM_BE>>(), u32:0));
 
                 // TODO is it valid case?
                 // assert_fmt!(num_elements > 0, "pooling2d_zero_elements");
                 let pool_result = match POOLING_OP {
                     PoolingOperation::MAX => fixed_point_util::resize<OUT_NB, OUT_BE, ROUNDING, OVERFLOW>(
-                        max_or_sum
+                        fixed_point_util::resize<ACCUM_NB, ACCUM_BE, ACCUM_ROUNDING, ACCUM_OVERFLOW>(max_val)
                     ),
-                    PoolingOperation::AVERAGE =>{
-                        // The division happens at ACCUM_T resolution, matching the C++ reference
-                        // (nnet_pooling.h: `accum_t y = 0; y += x[i]; y /= length;`).
-                        let avg_significand = max_or_sum.significand / (num_elements as sN[ACCUM_NB]);
-                        let avg = fixed_point::make_fixed_point<ACCUM_BE>(avg_significand);
-                        fixed_point_util::resize<OUT_NB, OUT_BE, ROUNDING, OVERFLOW>(
-                            avg
-                        )
-                    }
+                    PoolingOperation::AVERAGE => fixed_point_util::resize<OUT_NB, OUT_BE, ROUNDING, OVERFLOW>(
+                        divide<{POOL_HEIGHT * POOL_WIDTH}>(sum, num_elements)
+                    )
                 };
                 update(out_1d, out_i_2, pool_result)
             }(zero!<FixedPoint<OUT_NB, OUT_BE>[OUT_DIM_2]>());
@@ -698,6 +680,68 @@ fn test_pooling_1d_max_wide_accum() {
         expected,
         pooling_1d<OUT_NB, OUT_BE, R, O, ACCUM_NB, ACCUM_BE, R, O,
             PoolingOperation::MAX, POOL_SIZE, STRIDE, PAD_LEFT, PAD_RIGHT, false, DataFormat::CHANNELS_LAST>(x)
+    );
+}
+
+// The following tests use a narrow ACCUM_T and check the results of the C++ reference
+
+// MAX compares the inputs, then casts the result to ACCUM_T
+#[test]
+fn test_pooling_1d_max_narrow_accum() {
+    let R = RoundingMode::TRN;
+    let O = OverflowMode::WRAP;
+    // [1.5, 2.5]: the maximum 2.5 wraps to -1.5 in <6, -4>.
+    // Casting each input first would wrap 2.5 to -1.5 and give 1.5.
+    let x = fixed_point_util::make_fixed_points_2d<-10>(s16[1][2]:[[s16:1536], [s16:2560]]);
+    let expected = fixed_point_util::make_fixed_points_2d<-10>(s16[1][1]:[[s16:-1536]]);
+    assert_eq(
+        expected,
+        pooling_1d<u32:16, s32:-10, R, O, u32:6, s32:-4, R, O,
+            PoolingOperation::MAX, u32:2, u32:2, u32:0, u32:0, false, DataFormat::CHANNELS_LAST>(x)
+    );
+}
+
+// AVERAGE adds each exact input to the ACCUM_T sum
+#[test]
+fn test_pooling_1d_avg_coarse_accum() {
+    // [1.1875, 3.28125]: the sum 4.46875 rounds to 4.5 in <10, -4>, so the average is 2.25.
+    // Rounding 3.28125 to 3.25 before adding would give 4.4375 and 2.1875.
+    let x = fixed_point_util::make_fixed_points_2d<-5>(s8[1][2]:[[s8:38], [s8:105]]);
+    let expected = fixed_point_util::make_fixed_points_2d<-10>(s16[1][1]:[[s16:2304]]);
+    assert_eq(
+        expected,
+        pooling_1d<u32:16, s32:-10, RoundingMode::TRN, OverflowMode::WRAP,
+            u32:10, s32:-4, RoundingMode::RND_CONV, OverflowMode::WRAP,
+            PoolingOperation::AVERAGE, u32:2, u32:2, u32:0, u32:0, false, DataFormat::CHANNELS_LAST>(x)
+    );
+}
+
+// SAT_SYM changes a sum equal to the minimum of ACCUM_T
+#[test]
+fn test_pooling_1d_avg_sat_sym() {
+    // [-4, -4]: the sum -8 is the minimum of <9, -5>, which SAT_SYM changes to -7.96875.
+    // Halved and rounded toward zero: -3.96875.
+    let x = fixed_point_util::make_fixed_points_2d<-5>(s8[1][2]:[[s8:-128], [s8:-128]]);
+    let expected = fixed_point_util::make_fixed_points_2d<-10>(s16[1][1]:[[s16:-4064]]);
+    assert_eq(
+        expected,
+        pooling_1d<u32:16, s32:-10, RoundingMode::TRN, OverflowMode::WRAP,
+            u32:9, s32:-5, RoundingMode::TRN, OverflowMode::SAT_SYM,
+            PoolingOperation::AVERAGE, u32:2, u32:2, u32:0, u32:0, false, DataFormat::CHANNELS_LAST>(x)
+    );
+}
+
+// The element count is not limited to the width of ACCUM_T
+#[test]
+fn test_pooling_1d_avg_count_wider_than_accum() {
+    // [1, 1, 1, 1]: the sum 4 wraps to -4 in <3, 0>, and -4 / 4 = -1.
+    let x = fixed_point_util::make_fixed_points_2d<0>(s3[1][4]:[[s3:1], [s3:1], [s3:1], [s3:1]]);
+    let expected = fixed_point_util::make_fixed_points_2d<-10>(s16[1][1]:[[s16:-1024]]);
+    assert_eq(
+        expected,
+        pooling_1d<u32:16, s32:-10, RoundingMode::TRN, OverflowMode::WRAP,
+            u32:3, s32:0, RoundingMode::TRN, OverflowMode::WRAP,
+            PoolingOperation::AVERAGE, u32:4, u32:4, u32:0, u32:0, false, DataFormat::CHANNELS_LAST>(x)
     );
 }
 
