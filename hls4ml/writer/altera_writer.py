@@ -757,7 +757,9 @@ class AlteraWriter(Writer):
                         if N > fp_bits:
                             raise Exception('Table size is bigger than what precision allows')
 
-                        fp_signed = ac_type.precision.signed
+                        # The table input is non-negative, so its bits are read as unsigned. A bit-exact (HGQ) layer
+                        # whose quantizer wraps keeps a sign bit instead, and its table has to follow it
+                        fp_signed = ac_type.precision.signed and layer.get_attr('_bit_exact', False)
                         table_min = layer.get_attr(f'{table_kind}_table_t').precision.min
                         table_max = layer.get_attr(f'{table_kind}_table_t').precision.max
                         half_prec = 2.0 ** (fp_integer - N - 1) if N < fp_bits else 0.0
@@ -770,8 +772,7 @@ class AlteraWriter(Writer):
                             )
 
                         for i in range(table_size):
-                            # The index is the top N bits of the input. The input is non-negative unless its
-                            # HGQ quantizer wraps, which leaves a sign bit
+                            # The index is the top N bits of the input
                             x = i * 2.0 ** (fp_integer - N)
                             if fp_signed and i >= table_size // 2:
                                 x -= 2.0**fp_integer
