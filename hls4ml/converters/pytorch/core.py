@@ -266,6 +266,8 @@ def parse_einsum_layer(operation, layer_name, input_names, input_shapes, node, c
 
 @pytorch_handler('matmul', 'bmm')
 def parse_matmul_layer(operation, layer_name, input_names, input_shapes, node, class_object, data_reader, config):
+    if any(n.op == 'get_attr' for n in node.all_input_nodes):
+        raise ValueError(f'{operation} with a parameter or constant operand is not supported')
     if len(input_names) == 1:
         input_names = input_names + input_names
         input_shapes = input_shapes + input_shapes
