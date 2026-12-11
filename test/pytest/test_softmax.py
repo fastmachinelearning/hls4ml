@@ -352,8 +352,6 @@ def test_softmax_latency_no_integer_bits(test_case_id, backend):
 @pytest.mark.parametrize('axis', [1, 2, -1])
 def test_softmax_axis(test_case_id, axis, io_type, backend):
     """Softmax along the last axis must work, given as -1 or as a positive index; any other axis must be rejected."""
-    if backend == 'Altera' and io_type == 'io_parallel':
-        pytest.skip('Altera io_parallel does not support multidimensional softmax')
     np.random.seed(0)
     X = np.random.rand(200, 4, 6) * 8 - 4
     model = tf.keras.models.Sequential([tf.keras.layers.Softmax(axis=axis, input_shape=(4, 6), name='softmax')])
