@@ -17,6 +17,9 @@ after profiling the data. Another option is to pass a maximum precision using th
 inference will never set a bitwidth larger than the bitwidth of the ``max_precision`` or an integer part larger than the integer part of the ``max_precision`` that is passed.
 (The bitwidth and integer parts of the ``max_precision`` are treated separately.)
 
+Whenever the inference produces a type wider than ``precision_width_warning`` bits (32 by default, also a parameter of the ``config_from_*`` functions),
+a warning is issued naming the layer and type, as a hint that the precision may be worth setting manually.
+
 Weights, biases and other constant weight types that are set to ``'auto'`` and have no quantizer use the width and integer part of the model's default precision,
 but with convergent rounding (``RND_CONV``) and saturation (``SAT``) enabled. Since the weights are constants, this has no cost in the generated hardware.
 
