@@ -1,7 +1,10 @@
+import warnings
+
 import numpy as np
 import pytest
 
 import hls4ml
+from hls4ml.converters import _check_hls_config
 from hls4ml.model.graph import HLSConfig
 
 """
@@ -178,11 +181,51 @@ def test_skip_optimizers_validation_and_warning():
     model_none = hls4ml.model.ModelGraph.from_layer_list(config, layers)
     assert model_none.config.skip_optimizers == []
 
-    with pytest.warns(UserWarning, match='nonexistent_pass'):
+    with pytest.warns(UserWarning, match="'nonexistent_pass' in SkipOptimizers is not a pass of the flows"):
         model_warn = dummy_flow_model(skip_optimizers=['A', 'nonexistent_pass'])
     model_warn.test_flow_passes = []
     model_warn.apply_flow('AB')
     assert model_warn.test_flow_passes == ['B']
+
+    # Backends built on Vivado (such as Vitis) run vivado: passes, not vitis:optimize_pointwise_conv.
+    vitis_warn_cfg = {
+        'Backend': 'Vitis',
+        'HLSConfig': {
+            'Model': {'Precision': 'ap_fixed<32,16>', 'ReuseFactor': 1},
+            'SkipOptimizers': ['vitis:optimize_pointwise_conv'],
+        },
+    }
+    with pytest.warns(
+        UserWarning,
+        match=(
+            r"'vitis:optimize_pointwise_conv' in SkipOptimizers is not a pass of the flows "
+            r'vitis:ip, vitis:write or the flows they require\.'
+        ),
+    ):
+        HLSConfig(vitis_warn_cfg)
+
+    # A pass executed by the model's flows or required sub-flows emits no warning.
+    vitis_ok_cfg = {
+        'Backend': 'Vitis',
+        'HLSConfig': {
+            'Model': {'Precision': 'ap_fixed<32,16>', 'ReuseFactor': 1},
+            'SkipOptimizers': ['vivado:optimize_pointwise_conv'],
+        },
+    }
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        HLSConfig(vitis_ok_cfg)
+    assert not [w for w in caught if 'SkipOptimizers' in str(w.message)]
+
+
+def test_skip_optimizers_copied_by_check_hls_config():
+    config = {'HLSConfig': {}}
+    _check_hls_config(config, {'SkipOptimizers': ['vivado:optimize_pointwise_conv']})
+    assert config['HLSConfig']['SkipOptimizers'] == ['vivado:optimize_pointwise_conv']
+
+    config_empty = {'HLSConfig': {}}
+    _check_hls_config(config_empty, {})
+    assert 'SkipOptimizers' not in config_empty['HLSConfig']
 
 
 def test_skip_optimizers_serialization_roundtrip():
@@ -245,7 +288,10 @@ def test_skip_pointwise_conv_optimizer(tmp_path, test_case_id, backend, skip_pas
             'SkipOptimizers': [skip_pass],
         },
     }
-    model_skip = hls4ml.model.ModelGraph.from_layer_list(cfg_skip, layers)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        model_skip = hls4ml.model.ModelGraph.from_layer_list(cfg_skip, layers)
+    assert not [w for w in caught if 'SkipOptimizers' in str(w.message)]
     assert model_skip.graph['conv1d_1'].class_name == 'Conv1D'
 
     if run_csim:

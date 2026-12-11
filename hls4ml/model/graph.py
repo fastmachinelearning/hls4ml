@@ -16,7 +16,7 @@ import numpy.ctypeslib as npc
 from hls4ml.backends import get_backend
 from hls4ml.model.flow import get_flow
 from hls4ml.model.layers import Layer, layer_map
-from hls4ml.model.optimizer import get_available_passes, optimize_model
+from hls4ml.model.optimizer import optimize_model
 from hls4ml.model.types import Serializable
 from hls4ml.utils.string_utils import convert_to_snake_case
 
@@ -191,6 +191,21 @@ class HLSConfig(Serializable):
     def get_writer_config(self):
         return self.writer_config
 
+    @staticmethod
+    def _get_flow_passes(flow_names):
+        flow_names = list(flow_names)
+        passes = set()
+        seen = set()
+        while flow_names:
+            flow_name = flow_names.pop()
+            if flow_name in seen:
+                continue
+            seen.add(flow_name)
+            flow = get_flow(flow_name)
+            passes.update(flow.optimizers)
+            flow_names.extend(flow.requires)
+        return passes
+
     def _parse_hls_config(self):
         hls_config = self.config['HLSConfig']
 
@@ -203,10 +218,13 @@ class HLSConfig(Serializable):
             if isinstance(skip_optimizers, str):
                 skip_optimizers = [skip_optimizers]
             self.skip_optimizers = list(skip_optimizers)
-            available_passes = set(get_available_passes())
+            flows = [*self.flows, self.backend.get_writer_flow()]
+            flow_passes = self._get_flow_passes(flows)
             for opt in self.skip_optimizers:
-                if opt not in available_passes:
-                    warn(f"Unknown optimizer '{opt}' in SkipOptimizers; it will be ignored.")
+                if opt not in flow_passes:
+                    warn(
+                        f"'{opt}' in SkipOptimizers is not a pass of the flows {', '.join(flows)} or the flows they require."
+                    )
         else:
             self.skip_optimizers = []
 

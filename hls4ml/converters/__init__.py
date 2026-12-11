@@ -149,6 +149,9 @@ def _check_hls_config(config, hls_config):
     if 'Flows' in hls_config:
         config['HLSConfig']['Flows'] = hls_config['Flows']
 
+    if 'SkipOptimizers' in hls_config:
+        config['HLSConfig']['SkipOptimizers'] = hls_config['SkipOptimizers']
+
     return
 
 

@@ -58,6 +58,10 @@ Another example is the FIFO buffer depth optimization explained in the :ref:`FIF
 Skipping optimizer passes
 -------------------------
 Individual optimizer passes can be excluded for a model without modifying global flow definitions by setting
-``SkipOptimizers`` under ``HLSConfig`` to a list of registered pass names (for example,
+``SkipOptimizers`` under ``HLSConfig`` to a list of pass names as they appear in the flows (for example,
 ``config['SkipOptimizers'] = ['vivado:optimize_pointwise_conv']``). Any matching pass is skipped whenever flows and
 their required sub-flows are applied to that model, while leaving other models unaffected.
+
+Backends built on Vivado, such as Vitis, also run the Vivado flows, so the pass above has the same name for them.
+``hls4ml.model.flow.get_flow('vivado:optimize').optimizers`` lists the passes of a flow. Skipping a pass that
+conversion depends on, such as ``infer_precision_types`` or a template pass, can make conversion or compilation fail.
