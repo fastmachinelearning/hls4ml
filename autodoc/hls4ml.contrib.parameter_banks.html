@@ -1,0 +1,529 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>hls4ml.contrib.parameter_banks package &mdash; hls4ml 1.3.1 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/sphinx_contributors.css?v=fe9086e2" />
+
+  
+    <link rel="shortcut icon" href="../_static/hls4ml_logo.svg"/>
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=bb516dca"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #2980B9" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/hls4ml_logo_navbar.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Introduction</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../intro/introduction.html">Introduction</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../intro/status.html">Status and Features</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../intro/setup.html">Setup and Quick Start</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../intro/faq.html">Frequently asked questions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../intro/contributing.html">How to Contribute</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../intro/release_notes.html">Release Notes</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../intro/reference.html">Citation, Acknowledgments, and Contributors</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">User Guide</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../api/concepts.html">Concepts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../api/configuration.html">Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../api/command.html">Command Line Interface (deprecated)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../api/serialization.html">Saving/Loading hls4ml models</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Frontends</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../frontend/keras.html">Keras and its quantized variants</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../frontend/pytorch.html">PyTorch and Brevitas</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../frontend/qonnx.html">ONNX and QONNX</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Backends</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../backend/supported_features.html">Supported Features</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../backend/vitis.html">Vivado/Vitis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../backend/accelerator.html">VivadoAccelerator</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../backend/accelerator.html#coyote">Coyote</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../backend/altera.html">Altera</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../backend/vitis_unified.html">VitisUnified</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../backend/catapult.html">Catapult</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../backend/sr.html">SymbolicExpression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../backend/xls.html">XLS</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Advanced Features</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/profiling.html">Profiling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/auto.html">Automatic precision inference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/hgq.html">High Granularity Quantization (HGQ2)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/da.html">Distributed Arithmetic</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/fused.html">Fused Strategy</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/precision.html">Model-wise Precision Inference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/binary.html">Binary, Ternary and Power-of-Two Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/fifo_depth.html">FIFO Buffer Depth Optimization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/extension.html">Extension API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/snn.html">Spiking Neural Networks (PyTorch/SNN)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/model_optimization.html">Hardware-aware Optimization API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/bramfactor.html">Loading weights from external BRAM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/runtime_parameter_banks.html">Runtime parameter banks</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/plugins.html">External Backend and Writer Plugins</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Internals</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../ir/ir.html">Internal representation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../ir/modelgraph.html">ModelGraph Class</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../ir/multimodelgraph.html">MultiModelGraph Class</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../ir/flows.html">Optimizer Passes and Flows</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../ir/attributes.html">Layer attributes</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Autogenerated API Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="hls4ml.backends.html">hls4ml.backends package</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hls4ml.converters.html">hls4ml.converters package</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hls4ml.model.html">hls4ml.model package</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hls4ml.optimization.html">hls4ml.optimization package</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hls4ml.report.html">hls4ml.report package</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hls4ml.utils.html">hls4ml.utils package</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hls4ml.writer.html">hls4ml.writer package</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #2980B9" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">hls4ml</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">hls4ml.contrib.parameter_banks package</li>
+      <li class="wy-breadcrumbs-aside">
+              <a href="https://github.com/fastmachinelearning/hls4ml/blob/main/docs/autodoc/hls4ml.contrib.parameter_banks.rst" class="fa fa-github"> Edit on GitHub</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="hls4ml-contrib-parameter-banks-package">
+<h1>hls4ml.contrib.parameter_banks package<a class="headerlink" href="#hls4ml-contrib-parameter-banks-package" title="Link to this heading"></a></h1>
+<section id="submodules">
+<h2>Submodules<a class="headerlink" href="#submodules" title="Link to this heading"></a></h2>
+</section>
+<section id="module-hls4ml.contrib.parameter_banks.interface">
+<span id="hls4ml-contrib-parameter-banks-interface-module"></span><h2>hls4ml.contrib.parameter_banks.interface module<a class="headerlink" href="#module-hls4ml.contrib.parameter_banks.interface" title="Link to this heading"></a></h2>
+<p>What HLS built for each external parameter, checked against the manifest with the C synthesis report and the RTL.</p>
+<dl class="py class">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.interface.BramInterface">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hls4ml.contrib.parameter_banks.interface.</span></span><span class="sig-name descname"><span class="pre">BramInterface</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">parameter</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">signals</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">data_width</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">addr_width</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.interface.BramInterface" title="Link to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="#hls4ml.contrib.parameter_banks.interface.ParameterInterface" title="hls4ml.contrib.parameter_banks.interface.ParameterInterface"><code class="xref py py-class docutils literal notranslate"><span class="pre">ParameterInterface</span></code></a></p>
+<p>A memory the IP reads through the HLS <code class="docutils literal notranslate"><span class="pre">bram</span></code> protocol. Vitis carries the <code class="docutils literal notranslate"><span class="pre">data_width</span></code>-bit word on a port
+rounded up to a power-of-two number of bytes (<code class="docutils literal notranslate"><span class="pre">port_width</span></code>), which is also the byte stride between words
+(<code class="docutils literal notranslate"><span class="pre">addr_stride</span></code>).</p>
+<dl class="py property">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.interface.BramInterface.bank_stride_words">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">bank_stride_words</span></span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.interface.BramInterface.bank_stride_words" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.interface.BramInterface.describe">
+<span class="sig-name descname"><span class="pre">describe</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.interface.BramInterface.describe" title="Link to this definition"></a></dt>
+<dd><p>JSON-ready summary for parameter_banks.json.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.interface.BramInterface.loader_data_width">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">loader_data_width</span></span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.interface.BramInterface.loader_data_width" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.interface.BramInterface.loader_depth">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">loader_depth</span></span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.interface.BramInterface.loader_depth" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py exception">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.interface.InterfaceMismatch">
+<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hls4ml.contrib.parameter_banks.interface.</span></span><span class="sig-name descname"><span class="pre">InterfaceMismatch</span></span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.interface.InterfaceMismatch" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">Exception</span></code></p>
+<p>The synthesized interface disagrees with the manifest.</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.interface.ParameterInterface">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hls4ml.contrib.parameter_banks.interface.</span></span><span class="sig-name descname"><span class="pre">ParameterInterface</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">parameter</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.interface.ParameterInterface" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>An external parameter together with the interface HLS built for it.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.interface.ParameterInterface.describe">
+<span class="sig-name descname"><span class="pre">describe</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.interface.ParameterInterface.describe" title="Link to this definition"></a></dt>
+<dd><p>JSON-ready summary for parameter_banks.json.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.interface.ParameterInterface.kind">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">kind</span></span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.interface.ParameterInterface.kind" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.interface.ParameterInterface.loader_data_width">
+<span class="sig-name descname"><span class="pre">loader_data_width</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.interface.ParameterInterface.loader_data_width" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.interface.ParameterInterface.loader_depth">
+<span class="sig-name descname"><span class="pre">loader_depth</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.interface.ParameterInterface.loader_depth" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.interface.ParameterInterface.name">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">name</span></span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.interface.ParameterInterface.name" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.interface.ScalarBundleInterface">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hls4ml.contrib.parameter_banks.interface.</span></span><span class="sig-name descname"><span class="pre">ScalarBundleInterface</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">parameter</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ports</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">width</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.interface.ScalarBundleInterface" title="Link to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="#hls4ml.contrib.parameter_banks.interface.ParameterInterface" title="hls4ml.contrib.parameter_banks.interface.ParameterInterface"><code class="xref py py-class docutils literal notranslate"><span class="pre">ParameterInterface</span></code></a></p>
+<p>A fully partitioned parameter: one <code class="docutils literal notranslate"><span class="pre">ap_none</span></code> input port per scalar.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.interface.ScalarBundleInterface.describe">
+<span class="sig-name descname"><span class="pre">describe</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.interface.ScalarBundleInterface.describe" title="Link to this definition"></a></dt>
+<dd><p>JSON-ready summary for parameter_banks.json.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.interface.ScalarBundleInterface.loader_data_width">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">loader_data_width</span></span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.interface.ScalarBundleInterface.loader_data_width" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.interface.ScalarBundleInterface.loader_depth">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">loader_depth</span></span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.interface.ScalarBundleInterface.loader_depth" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.interface.ScalarBundleInterface.n_scalars">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">n_scalars</span></span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.interface.ScalarBundleInterface.n_scalars" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.interface.bram_is_read_only">
+<span class="sig-prename descclassname"><span class="pre">hls4ml.contrib.parameter_banks.interface.</span></span><span class="sig-name descname"><span class="pre">bram_is_read_only</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">project_dir</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">project_name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">signals</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.interface.bram_is_read_only" title="Link to this definition"></a></dt>
+<dd><p>Prove from the RTL that the IP never writes this parameter memory.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.interface.bram_port_b_unused">
+<span class="sig-prename descclassname"><span class="pre">hls4ml.contrib.parameter_banks.interface.</span></span><span class="sig-name descname"><span class="pre">bram_port_b_unused</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">project_dir</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">project_name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">signals</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.interface.bram_port_b_unused" title="Link to this definition"></a></dt>
+<dd><p>Whether the IP ties port B’s enable low, leaving the port to the loader alone.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.interface.bram_ports_use_ap_clk">
+<span class="sig-prename descclassname"><span class="pre">hls4ml.contrib.parameter_banks.interface.</span></span><span class="sig-name descname"><span class="pre">bram_ports_use_ap_clk</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">project_dir</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">project_name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">signals</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.interface.bram_ports_use_ap_clk" title="Link to this definition"></a></dt>
+<dd><p>Prove from the RTL that both BRAM port clocks are ap_clk: the wrapper clocks
+the banked memory with ap_clk and leaves Clk_A/Clk_B dangling.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.interface.parse_addr_shift">
+<span class="sig-prename descclassname"><span class="pre">hls4ml.contrib.parameter_banks.interface.</span></span><span class="sig-name descname"><span class="pre">parse_addr_shift</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">project_dir</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">project_name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">port</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.interface.parse_addr_shift" title="Link to this definition"></a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">(shift,</span> <span class="pre">evidence)</span></code>: how far HLS shifts this port’s word index left (0 for one-byte words, left
+unshifted); <code class="docutils literal notranslate"><span class="pre">None</span></code> if nothing drives the port or its drivers disagree.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.interface.parse_rtl_ports">
+<span class="sig-prename descclassname"><span class="pre">hls4ml.contrib.parameter_banks.interface.</span></span><span class="sig-name descname"><span class="pre">parse_rtl_ports</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">project_dir</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">project_name</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.interface.parse_rtl_ports" title="Link to this definition"></a></dt>
+<dd><p>The generated top module’s ports in header order, as <code class="docutils literal notranslate"><span class="pre">{'name',</span> <span class="pre">'dir',</span> <span class="pre">'width'}</span></code>.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.interface.solution_verilog_dir">
+<span class="sig-prename descclassname"><span class="pre">hls4ml.contrib.parameter_banks.interface.</span></span><span class="sig-name descname"><span class="pre">solution_verilog_dir</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">project_dir</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">project_name</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.interface.solution_verilog_dir" title="Link to this definition"></a></dt>
+<dd><p>Where Vitis writes the exported RTL. Callers should not spell this out.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.interface.verify">
+<span class="sig-prename descclassname"><span class="pre">hls4ml.contrib.parameter_banks.interface.</span></span><span class="sig-name descname"><span class="pre">verify</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">manifest</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">project_dir</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.interface.verify" title="Link to this definition"></a></dt>
+<dd><p>Check every described parameter against synthesis: returns <code class="docutils literal notranslate"><span class="pre">(interfaces,</span> <span class="pre">control)</span></code> or raises
+<code class="docutils literal notranslate"><span class="pre">InterfaceMismatch</span></code>.</p>
+</dd></dl>
+
+</section>
+<section id="module-hls4ml.contrib.parameter_banks.pack">
+<span id="hls4ml-contrib-parameter-banks-pack-module"></span><h2>hls4ml.contrib.parameter_banks.pack module<a class="headerlink" href="#module-hls4ml.contrib.parameter_banks.pack" title="Link to this heading"></a></h2>
+<p>Pack parameter sets into bank images.</p>
+<dl class="py class">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.pack.BankImage">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hls4ml.contrib.parameter_banks.pack.</span></span><span class="sig-name descname"><span class="pre">BankImage</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">parameter</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">per_bank</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bank_stride_words</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.pack.BankImage" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>The packed contents of one external parameter across every bank.</p>
+<dl class="py property">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.pack.BankImage.data_width">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">data_width</span></span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.pack.BankImage.data_width" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.pack.BankImage.image">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">image</span></span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.pack.BankImage.image" title="Link to this definition"></a></dt>
+<dd><p>banks one after another, each padded to the stride.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The <code class="docutils literal notranslate"><span class="pre">$readmemh</span></code> image</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.pack.BankImage.kind">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">kind</span></span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.pack.BankImage.kind" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.pack.BankImage.name">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">name</span></span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.pack.BankImage.name" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.pack.BankImage.write_mem">
+<span class="sig-name descname"><span class="pre">write_mem</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.pack.BankImage.write_mem" title="Link to this definition"></a></dt>
+<dd><p>Write the image as a <code class="docutils literal notranslate"><span class="pre">$readmemh</span></code> file: one word per line, zero-padded
+to the full logical width.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py exception">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.pack.PackingUnsupported">
+<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hls4ml.contrib.parameter_banks.pack.</span></span><span class="sig-name descname"><span class="pre">PackingUnsupported</span></span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.pack.PackingUnsupported" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">Exception</span></code></p>
+<p>The parameter sets cannot be packed for this model.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.pack.pack_banks">
+<span class="sig-prename descclassname"><span class="pre">hls4ml.contrib.parameter_banks.pack.</span></span><span class="sig-name descname"><span class="pre">pack_banks</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">banks</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.pack.pack_banks" title="Link to this definition"></a></dt>
+<dd><p>Pack one parameter set per bank. Returns <code class="docutils literal notranslate"><span class="pre">{port_name:</span> <span class="pre">BankImage}</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">model</span></code> is the written ModelGraph the IP was built from. A bank is either a ModelGraph converted from
+another trained network with the same configuration, whose compiled-in parameters must match the IP’s, or
+<code class="docutils literal notranslate"><span class="pre">{(layer,</span> <span class="pre">role):</span> <span class="pre">tensor}</span></code> holding the external parameters in the layout of the hls4ml layer.</p>
+</dd></dl>
+
+</section>
+<section id="module-hls4ml.contrib.parameter_banks.package">
+<span id="hls4ml-contrib-parameter-banks-package-module"></span><h2>hls4ml.contrib.parameter_banks.package module<a class="headerlink" href="#module-hls4ml.contrib.parameter_banks.package" title="Link to this heading"></a></h2>
+<p>Wrap a synthesized hls4ml IP, left unmodified, with banked parameter memories.</p>
+<dl class="py exception">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.package.InterfaceUnsupported">
+<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hls4ml.contrib.parameter_banks.package.</span></span><span class="sig-name descname"><span class="pre">InterfaceUnsupported</span></span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.package.InterfaceUnsupported" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">Exception</span></code></p>
+<p>The model has an external parameter this version cannot bank.</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.package.LoaderGeometry">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hls4ml.contrib.parameter_banks.package.</span></span><span class="sig-name descname"><span class="pre">LoaderGeometry</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">interfaces</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.package.LoaderGeometry" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>The one loader port set, as wide as the widest parameter: each request writes one word of a memory or
+one element of a scalar bundle.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.package.LoaderGeometry.describe">
+<span class="sig-name descname"><span class="pre">describe</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.package.LoaderGeometry.describe" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.package.LoaderGeometry.slot">
+<span class="sig-name descname"><span class="pre">slot</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.package.LoaderGeometry.slot" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.package.LoaderSlot">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hls4ml.contrib.parameter_banks.package.</span></span><span class="sig-name descname"><span class="pre">LoaderSlot</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">param_id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">iface</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.package.LoaderSlot" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>One parameter’s place on the shared loader: its id, and the valid range of
+<code class="docutils literal notranslate"><span class="pre">ld_addr</span></code> and <code class="docutils literal notranslate"><span class="pre">ld_data</span></code> for it.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.package.LoaderSlot.describe">
+<span class="sig-name descname"><span class="pre">describe</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.package.LoaderSlot.describe" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.package.LoaderSlot.name">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">name</span></span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.package.LoaderSlot.name" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.package.Wrapper">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hls4ml.contrib.parameter_banks.package.</span></span><span class="sig-name descname"><span class="pre">Wrapper</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">project_name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">interfaces</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rtl_ports</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_banks</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">control</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">images</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">memory</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'auto'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.package.Wrapper" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>The generated top: the unmodified IP, its banked memories, and one port list
+shared by the SystemVerilog module and its Verilog shim.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.package.Wrapper.describe">
+<span class="sig-name descname"><span class="pre">describe</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">rom_data</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fingerprint</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.package.Wrapper.describe" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.package.Wrapper.init_default">
+<span class="sig-name descname"><span class="pre">init_default</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">interface</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.package.Wrapper.init_default" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.package.Wrapper.init_params">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">init_params</span></span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.package.Wrapper.init_params" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.package.Wrapper.passthrough">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">passthrough</span></span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.package.Wrapper.passthrough" title="Link to this definition"></a></dt>
+<dd><p>the network data.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The IP’s ports the wrapper neither owns nor banks</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.package.Wrapper.port_lines">
+<span class="sig-name descname"><span class="pre">port_lines</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.package.Wrapper.port_lines" title="Link to this definition"></a></dt>
+<dd><p>Declarations in order, with section comments and blank separators.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.package.Wrapper.port_names">
+<span class="sig-name descname"><span class="pre">port_names</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.package.Wrapper.port_names" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.package.Wrapper.ram_style">
+<span class="sig-name descname"><span class="pre">ram_style</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">bram</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.package.Wrapper.ram_style" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.package.Wrapper.write_bd_shim">
+<span class="sig-name descname"><span class="pre">write_bd_shim</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">f</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.package.Wrapper.write_bd_shim" title="Link to this definition"></a></dt>
+<dd><p>A Verilog-2001 module forwarding every port and parameter, for IP Integrator, which refuses a SystemVerilog
+top as a Module Reference.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.package.Wrapper.write_top">
+<span class="sig-name descname"><span class="pre">write_top</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">f</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.package.Wrapper.write_top" title="Link to this definition"></a></dt>
+<dd><p>Every port of the IP is connected explicitly: control to the latch, external parameters to their banks,
+the rest passed through.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.package.fingerprint_ip">
+<span class="sig-prename descclassname"><span class="pre">hls4ml.contrib.parameter_banks.package.</span></span><span class="sig-name descname"><span class="pre">fingerprint_ip</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">project_dir</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">project_name</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.package.fingerprint_ip" title="Link to this definition"></a></dt>
+<dd><p>SHA-256 of the exported RTL and ROM data, which shows the IP was left unmodified.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hls4ml.contrib.parameter_banks.package.package">
+<span class="sig-prename descclassname"><span class="pre">hls4ml.contrib.parameter_banks.package.</span></span><span class="sig-name descname"><span class="pre">package</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">project</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_banks</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">banks</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">memory</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'auto'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">output_dir</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.contrib.parameter_banks.package.package" title="Link to this definition"></a></dt>
+<dd><p>Generate the parameter-bank wrapper for a synthesized hls4ml project.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>project</strong> – a ModelGraph, or the path to its output directory.</p></li>
+<li><p><strong>n_banks</strong> – number of banks, a power of two; one bank gives reloadable parameters without bank selection.
+Defaults to the smallest that holds <code class="docutils literal notranslate"><span class="pre">banks</span></code>, or 2.</p></li>
+<li><p><strong>banks</strong> – parameter sets to preload, as for <code class="docutils literal notranslate"><span class="pre">pack_banks()</span></code>; needs the ModelGraph. Banks beyond them start
+as zero.</p></li>
+<li><p><strong>memory</strong> – <code class="docutils literal notranslate"><span class="pre">'block'</span></code> or <code class="docutils literal notranslate"><span class="pre">'distributed'</span></code> RAM for the banks; <code class="docutils literal notranslate"><span class="pre">'auto'</span></code> uses LUTRAM for shallow banks.</p></li>
+<li><p><strong>output_dir</strong> – where to write the wrapper (default <code class="docutils literal notranslate"><span class="pre">&lt;project&gt;/parameter_banks</span></code>).</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>the summary, also saved as <code class="docutils literal notranslate"><span class="pre">parameter_banks.json</span></code>.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>dict</p>
+</dd>
+</dl>
+</dd></dl>
+
+</section>
+<section id="module-hls4ml.contrib.parameter_banks">
+<span id="module-contents"></span><h2>Module contents<a class="headerlink" href="#module-hls4ml.contrib.parameter_banks" title="Link to this heading"></a></h2>
+<p>Runtime parameter banks for synthesized hls4ml designs; see <code class="docutils literal notranslate"><span class="pre">docs/advanced/runtime_parameter_banks.rst</span></code>.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2026, Fast Machine Learning Lab.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

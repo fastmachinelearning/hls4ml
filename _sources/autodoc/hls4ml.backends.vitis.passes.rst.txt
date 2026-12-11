@@ -4,6 +4,14 @@ hls4ml.backends.vitis.passes package
 Submodules
 ----------
 
+hls4ml.backends.vitis.passes.external\_parameters module
+--------------------------------------------------------
+
+.. automodule:: hls4ml.backends.vitis.passes.external_parameters
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 hls4ml.backends.vitis.passes.feature\_check module
 --------------------------------------------------
 

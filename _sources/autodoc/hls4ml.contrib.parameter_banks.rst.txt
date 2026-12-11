@@ -1,0 +1,37 @@
+hls4ml.contrib.parameter\_banks package
+=======================================
+
+Submodules
+----------
+
+hls4ml.contrib.parameter\_banks.interface module
+------------------------------------------------
+
+.. automodule:: hls4ml.contrib.parameter_banks.interface
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+hls4ml.contrib.parameter\_banks.pack module
+-------------------------------------------
+
+.. automodule:: hls4ml.contrib.parameter_banks.pack
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+hls4ml.contrib.parameter\_banks.package module
+----------------------------------------------
+
+.. automodule:: hls4ml.contrib.parameter_banks.package
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+Module contents
+---------------
+
+.. automodule:: hls4ml.contrib.parameter_banks
+   :members:
+   :show-inheritance:
+   :undoc-members:

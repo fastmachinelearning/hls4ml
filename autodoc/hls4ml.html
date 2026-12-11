@@ -92,6 +92,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../advanced/snn.html">Spiking Neural Networks (PyTorch/SNN)</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../advanced/model_optimization.html">Hardware-aware Optimization API</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../advanced/bramfactor.html">Loading weights from external BRAM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/runtime_parameter_banks.html">Runtime parameter banks</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../advanced/plugins.html">External Backend and Writer Plugins</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Internals</span></p>
@@ -297,6 +298,17 @@
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="hls4ml.contrib.html">hls4ml.contrib package</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="hls4ml.contrib.html#subpackages">Subpackages</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html">hls4ml.contrib.parameter_banks package</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#submodules">Submodules</a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#module-hls4ml.contrib.parameter_banks.interface">hls4ml.contrib.parameter_banks.interface module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#module-hls4ml.contrib.parameter_banks.pack">hls4ml.contrib.parameter_banks.pack module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#module-hls4ml.contrib.parameter_banks.package">hls4ml.contrib.parameter_banks.package module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#module-hls4ml.contrib.parameter_banks">Module contents</a></li>
+</ul>
+</li>
+</ul>
+</li>
 <li class="toctree-l2"><a class="reference internal" href="hls4ml.contrib.html#submodules">Submodules</a></li>
 <li class="toctree-l2"><a class="reference internal" href="hls4ml.contrib.html#hls4ml-contrib-garnet-module">hls4ml.contrib.garnet module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="hls4ml.contrib.html#hls4ml-contrib-snntorch-module">hls4ml.contrib.snntorch module</a></li>
@@ -510,6 +522,57 @@
 <li class="toctree-l3"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.attributes.VariableMapping"><code class="docutils literal notranslate"><span class="pre">VariableMapping</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.attributes.WeightAttribute"><code class="docutils literal notranslate"><span class="pre">WeightAttribute</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.attributes.WeightMapping"><code class="docutils literal notranslate"><span class="pre">WeightMapping</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="hls4ml.model.html#module-hls4ml.model.external_parameters">hls4ml.model.external_parameters module</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.BlockLayout"><code class="docutils literal notranslate"><span class="pre">BlockLayout</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.BlockLayout.capacity"><code class="docutils literal notranslate"><span class="pre">BlockLayout.capacity</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.BlockLayout.depth"><code class="docutils literal notranslate"><span class="pre">BlockLayout.depth</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.BlockLayout.mode"><code class="docutils literal notranslate"><span class="pre">BlockLayout.mode</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.BlockLayout.pack"><code class="docutils literal notranslate"><span class="pre">BlockLayout.pack()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.BlockLayout.serialize_state"><code class="docutils literal notranslate"><span class="pre">BlockLayout.serialize_state()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.CompleteLayout"><code class="docutils literal notranslate"><span class="pre">CompleteLayout</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.CompleteLayout.depth"><code class="docutils literal notranslate"><span class="pre">CompleteLayout.depth</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.CompleteLayout.mode"><code class="docutils literal notranslate"><span class="pre">CompleteLayout.mode</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.CompleteLayout.pack"><code class="docutils literal notranslate"><span class="pre">CompleteLayout.pack()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.CompleteLayout.serialize_state"><code class="docutils literal notranslate"><span class="pre">CompleteLayout.serialize_state()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameter"><code class="docutils literal notranslate"><span class="pre">ExternalParameter</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameter.KINDS"><code class="docutils literal notranslate"><span class="pre">ExternalParameter.KINDS</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameter.described"><code class="docutils literal notranslate"><span class="pre">ExternalParameter.described</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameter.deserialize"><code class="docutils literal notranslate"><span class="pre">ExternalParameter.deserialize()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameter.key"><code class="docutils literal notranslate"><span class="pre">ExternalParameter.key</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameter.pack"><code class="docutils literal notranslate"><span class="pre">ExternalParameter.pack()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameter.pack_flat"><code class="docutils literal notranslate"><span class="pre">ExternalParameter.pack_flat()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameter.quantize"><code class="docutils literal notranslate"><span class="pre">ExternalParameter.quantize()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameter.require_described"><code class="docutils literal notranslate"><span class="pre">ExternalParameter.require_described()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameter.serialize_state"><code class="docutils literal notranslate"><span class="pre">ExternalParameter.serialize_state()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameterError"><code class="docutils literal notranslate"><span class="pre">ExternalParameterError</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameterManifest"><code class="docutils literal notranslate"><span class="pre">ExternalParameterManifest</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameterManifest.described"><code class="docutils literal notranslate"><span class="pre">ExternalParameterManifest.described</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameterManifest.deserialize"><code class="docutils literal notranslate"><span class="pre">ExternalParameterManifest.deserialize()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameterManifest.from_model"><code class="docutils literal notranslate"><span class="pre">ExternalParameterManifest.from_model()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameterManifest.get"><code class="docutils literal notranslate"><span class="pre">ExternalParameterManifest.get()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameterManifest.load"><code class="docutils literal notranslate"><span class="pre">ExternalParameterManifest.load()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameterManifest.path_in"><code class="docutils literal notranslate"><span class="pre">ExternalParameterManifest.path_in()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameterManifest.save"><code class="docutils literal notranslate"><span class="pre">ExternalParameterManifest.save()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameterManifest.serialize_state"><code class="docutils literal notranslate"><span class="pre">ExternalParameterManifest.serialize_state()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameterManifest.undescribed"><code class="docutils literal notranslate"><span class="pre">ExternalParameterManifest.undescribed</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.FlatOrder"><code class="docutils literal notranslate"><span class="pre">FlatOrder</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.FlatOrder.flatten"><code class="docutils literal notranslate"><span class="pre">FlatOrder.flatten()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.FlatOrder.serialize_state"><code class="docutils literal notranslate"><span class="pre">FlatOrder.serialize_state()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.FlatOrder.size"><code class="docutils literal notranslate"><span class="pre">FlatOrder.size</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.quantize_fixed"><code class="docutils literal notranslate"><span class="pre">quantize_fixed()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.external_parameters.unencodable_reason"><code class="docutils literal notranslate"><span class="pre">unencodable_reason()</span></code></a></li>
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="hls4ml.model.html#module-hls4ml.model.graph">hls4ml.model.graph module</a><ul>
@@ -1292,6 +1355,7 @@
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.writer.html#hls4ml.writer.vitis_writer.VitisWriter.write_board_script_override"><code class="docutils literal notranslate"><span class="pre">VitisWriter.write_board_script_override()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.writer.html#hls4ml.writer.vitis_writer.VitisWriter.write_build_opts"><code class="docutils literal notranslate"><span class="pre">VitisWriter.write_build_opts()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.writer.html#hls4ml.writer.vitis_writer.VitisWriter.write_build_prj_override"><code class="docutils literal notranslate"><span class="pre">VitisWriter.write_build_prj_override()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.writer.html#hls4ml.writer.vitis_writer.VitisWriter.write_external_parameter_manifest"><code class="docutils literal notranslate"><span class="pre">VitisWriter.write_external_parameter_manifest()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.writer.html#hls4ml.writer.vitis_writer.VitisWriter.write_hls"><code class="docutils literal notranslate"><span class="pre">VitisWriter.write_hls()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.writer.html#hls4ml.writer.vitis_writer.VitisWriter.write_nnet_utils_overrides"><code class="docutils literal notranslate"><span class="pre">VitisWriter.write_nnet_utils_overrides()</span></code></a></li>
 </ul>

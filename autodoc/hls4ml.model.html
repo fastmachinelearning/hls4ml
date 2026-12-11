@@ -94,6 +94,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../advanced/snn.html">Spiking Neural Networks (PyTorch/SNN)</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../advanced/model_optimization.html">Hardware-aware Optimization API</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../advanced/bramfactor.html">Loading weights from external BRAM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/runtime_parameter_banks.html">Runtime parameter banks</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../advanced/plugins.html">External Backend and Writer Plugins</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Internals</span></p>
@@ -112,6 +113,7 @@
 <li class="toctree-l2"><a class="reference internal" href="#subpackages">Subpackages</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#submodules">Submodules</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#module-hls4ml.model.attributes">hls4ml.model.attributes module</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#module-hls4ml.model.external_parameters">hls4ml.model.external_parameters module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#module-hls4ml.model.graph">hls4ml.model.graph module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#module-hls4ml.model.layers">hls4ml.model.layers module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#hls4ml-model-profiling-module">hls4ml.model.profiling module</a></li>
@@ -422,6 +424,225 @@ when defining the expected attributes of layer classes.</p>
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hls4ml.model.attributes.</span></span><span class="sig-name descname"><span class="pre">WeightMapping</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">attributes</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.attributes.WeightMapping" title="Link to this definition"></a></dt>
 <dd><p>Bases: <a class="reference internal" href="#hls4ml.model.attributes.AttributeMapping" title="hls4ml.model.attributes.AttributeMapping"><code class="xref py py-class docutils literal notranslate"><span class="pre">AttributeMapping</span></code></a></p>
 <p>Mapping that only sees <code class="docutils literal notranslate"><span class="pre">WeightVariable</span></code> instances (i.e., weights).</p>
+</dd></dl>
+
+</section>
+<section id="module-hls4ml.model.external_parameters">
+<span id="hls4ml-model-external-parameters-module"></span><h2>hls4ml.model.external_parameters module<a class="headerlink" href="#module-hls4ml.model.external_parameters" title="Link to this heading"></a></h2>
+<p>Parameters exposed on the interface of the HLS compute IP, and how their values map onto it.</p>
+<p>Saved with the project as <code class="docutils literal notranslate"><span class="pre">firmware/weights/external_parameters.json</span></code>; what HLS built is checked against it
+before use.</p>
+<dl class="py class">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.BlockLayout">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hls4ml.model.external_parameters.</span></span><span class="sig-name descname"><span class="pre">BlockLayout</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">block_size</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">lanes</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.external_parameters.BlockLayout" title="Link to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="#hls4ml.model.types.Serializable" title="hls4ml.model.types.Serializable"><code class="xref py py-class docutils literal notranslate"><span class="pre">Serializable</span></code></a></p>
+<p>Words of a reshaped memory: scalar <code class="docutils literal notranslate"><span class="pre">f</span></code> lands in word <code class="docutils literal notranslate"><span class="pre">f</span> <span class="pre">%</span> <span class="pre">block_size</span></code>
+at lane <code class="docutils literal notranslate"><span class="pre">f</span> <span class="pre">//</span> <span class="pre">block_size</span></code>.</p>
+<dl class="py property">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.BlockLayout.capacity">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">capacity</span></span><a class="headerlink" href="#hls4ml.model.external_parameters.BlockLayout.capacity" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.BlockLayout.depth">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">depth</span></span><a class="headerlink" href="#hls4ml.model.external_parameters.BlockLayout.depth" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.BlockLayout.mode">
+<span class="sig-name descname"><span class="pre">mode</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'block'</span></span><a class="headerlink" href="#hls4ml.model.external_parameters.BlockLayout.mode" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.BlockLayout.pack">
+<span class="sig-name descname"><span class="pre">pack</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">codes</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">width</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.external_parameters.BlockLayout.pack" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.BlockLayout.serialize_state">
+<span class="sig-name descname"><span class="pre">serialize_state</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.external_parameters.BlockLayout.serialize_state" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.CompleteLayout">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hls4ml.model.external_parameters.</span></span><span class="sig-name descname"><span class="pre">CompleteLayout</span></span><a class="headerlink" href="#hls4ml.model.external_parameters.CompleteLayout" title="Link to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="#hls4ml.model.types.Serializable" title="hls4ml.model.types.Serializable"><code class="xref py py-class docutils literal notranslate"><span class="pre">Serializable</span></code></a></p>
+<p>A fully partitioned parameter: one port per scalar, so the “words” are the
+scalars themselves.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.CompleteLayout.depth">
+<span class="sig-name descname"><span class="pre">depth</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#hls4ml.model.external_parameters.CompleteLayout.depth" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.CompleteLayout.mode">
+<span class="sig-name descname"><span class="pre">mode</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'complete'</span></span><a class="headerlink" href="#hls4ml.model.external_parameters.CompleteLayout.mode" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.CompleteLayout.pack">
+<span class="sig-name descname"><span class="pre">pack</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">codes</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">width</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.external_parameters.CompleteLayout.pack" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.CompleteLayout.serialize_state">
+<span class="sig-name descname"><span class="pre">serialize_state</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.external_parameters.CompleteLayout.serialize_state" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.ExternalParameter">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hls4ml.model.external_parameters.</span></span><span class="sig-name descname"><span class="pre">ExternalParameter</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">layer</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">layer_class</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">role</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tensor_shape</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_scalars</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">precision</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reuse_factor</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">strategy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">kernel_variant</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">interface_kind</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">data_width</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">depth</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">flat_order</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">layout</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">note</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.external_parameters.ExternalParameter" title="Link to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="#hls4ml.model.types.Serializable" title="hls4ml.model.types.Serializable"><code class="xref py py-class docutils literal notranslate"><span class="pre">Serializable</span></code></a></p>
+<p>One parameter on the compute IP’s interface. Its geometry (<code class="docutils literal notranslate"><span class="pre">interface_kind</span></code>, <code class="docutils literal notranslate"><span class="pre">data_width</span></code>, <code class="docutils literal notranslate"><span class="pre">depth</span></code>,
+<code class="docutils literal notranslate"><span class="pre">flat_order</span></code>, <code class="docutils literal notranslate"><span class="pre">layout</span></code>) is present only when it could be described; otherwise <code class="docutils literal notranslate"><span class="pre">note</span></code> says why.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.ExternalParameter.KINDS">
+<span class="sig-name descname"><span class="pre">KINDS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">('bram',</span> <span class="pre">'scalar_bundle')</span></span><a class="headerlink" href="#hls4ml.model.external_parameters.ExternalParameter.KINDS" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.ExternalParameter.described">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">described</span></span><a class="headerlink" href="#hls4ml.model.external_parameters.ExternalParameter.described" title="Link to this definition"></a></dt>
+<dd><p>Whether the writer claimed an interface and a packing rule.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.ExternalParameter.deserialize">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">deserialize</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">state</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.external_parameters.ExternalParameter.deserialize" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.ExternalParameter.key">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">key</span></span><a class="headerlink" href="#hls4ml.model.external_parameters.ExternalParameter.key" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.ExternalParameter.pack">
+<span class="sig-name descname"><span class="pre">pack</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tensor</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.external_parameters.ExternalParameter.pack" title="Link to this definition"></a></dt>
+<dd><p>Tensor in the declared shape -&gt; interface words.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.ExternalParameter.pack_flat">
+<span class="sig-name descname"><span class="pre">pack_flat</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">values</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.external_parameters.ExternalParameter.pack_flat" title="Link to this definition"></a></dt>
+<dd><p>Flat reals -&gt; one int per word (per scalar port for a complete layout).</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.ExternalParameter.quantize">
+<span class="sig-name descname"><span class="pre">quantize</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">values</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.external_parameters.ExternalParameter.quantize" title="Link to this definition"></a></dt>
+<dd><p>Reals -&gt; raw two’s-complement codes of this parameter’s precision.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.ExternalParameter.require_described">
+<span class="sig-name descname"><span class="pre">require_described</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.external_parameters.ExternalParameter.require_described" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.ExternalParameter.serialize_state">
+<span class="sig-name descname"><span class="pre">serialize_state</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.external_parameters.ExternalParameter.serialize_state" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py exception">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.ExternalParameterError">
+<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hls4ml.model.external_parameters.</span></span><span class="sig-name descname"><span class="pre">ExternalParameterError</span></span><a class="headerlink" href="#hls4ml.model.external_parameters.ExternalParameterError" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">Exception</span></code></p>
+<p>The parameter description does not support the requested operation.</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.ExternalParameterManifest">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hls4ml.model.external_parameters.</span></span><span class="sig-name descname"><span class="pre">ExternalParameterManifest</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">project_name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">backend</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">io_type</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">part</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">clock_period</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">parameters</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hls4ml_version</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.external_parameters.ExternalParameterManifest" title="Link to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="#hls4ml.model.types.Serializable" title="hls4ml.model.types.Serializable"><code class="xref py py-class docutils literal notranslate"><span class="pre">Serializable</span></code></a></p>
+<p>What a written project exposes: its external parameters plus the project
+facts a consumer needs to find and check the synthesized interface.</p>
+<dl class="py property">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.ExternalParameterManifest.described">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">described</span></span><a class="headerlink" href="#hls4ml.model.external_parameters.ExternalParameterManifest.described" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.ExternalParameterManifest.deserialize">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">deserialize</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">state</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.external_parameters.ExternalParameterManifest.deserialize" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.ExternalParameterManifest.from_model">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">from_model</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.external_parameters.ExternalParameterManifest.from_model" title="Link to this definition"></a></dt>
+<dd><p>The parameters a backend described while converting <code class="docutils literal notranslate"><span class="pre">model</span></code>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.ExternalParameterManifest.get">
+<span class="sig-name descname"><span class="pre">get</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">layer</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">role</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.external_parameters.ExternalParameterManifest.get" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.ExternalParameterManifest.load">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">load</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">project_dir</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.external_parameters.ExternalParameterManifest.load" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.ExternalParameterManifest.path_in">
+<span class="property"><span class="k"><span class="pre">static</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">path_in</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">project_dir</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.external_parameters.ExternalParameterManifest.path_in" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.ExternalParameterManifest.save">
+<span class="sig-name descname"><span class="pre">save</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">project_dir</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.external_parameters.ExternalParameterManifest.save" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.ExternalParameterManifest.serialize_state">
+<span class="sig-name descname"><span class="pre">serialize_state</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.external_parameters.ExternalParameterManifest.serialize_state" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.ExternalParameterManifest.undescribed">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">undescribed</span></span><a class="headerlink" href="#hls4ml.model.external_parameters.ExternalParameterManifest.undescribed" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.FlatOrder">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hls4ml.model.external_parameters.</span></span><span class="sig-name descname"><span class="pre">FlatOrder</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tensor_axes</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">axes</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shape</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.external_parameters.FlatOrder" title="Link to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="#hls4ml.model.types.Serializable" title="hls4ml.model.types.Serializable"><code class="xref py py-class docutils literal notranslate"><span class="pre">Serializable</span></code></a></p>
+<p>Tensor -&gt; flat scalar sequence: a transpose from <code class="docutils literal notranslate"><span class="pre">tensor_axes</span></code> to <code class="docutils literal notranslate"><span class="pre">axes</span></code>, then a ravel.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.FlatOrder.flatten">
+<span class="sig-name descname"><span class="pre">flatten</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tensor</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.external_parameters.FlatOrder.flatten" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.FlatOrder.serialize_state">
+<span class="sig-name descname"><span class="pre">serialize_state</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.external_parameters.FlatOrder.serialize_state" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.FlatOrder.size">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">size</span></span><a class="headerlink" href="#hls4ml.model.external_parameters.FlatOrder.size" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.quantize_fixed">
+<span class="sig-prename descclassname"><span class="pre">hls4ml.model.external_parameters.</span></span><span class="sig-name descname"><span class="pre">quantize_fixed</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">precision</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.external_parameters.quantize_fixed" title="Link to this definition"></a></dt>
+<dd><p>The two’s-complement code the C++ compiler makes of the literal hls4ml writes for <code class="docutils literal notranslate"><span class="pre">value</span></code>.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hls4ml.model.external_parameters.unencodable_reason">
+<span class="sig-prename descclassname"><span class="pre">hls4ml.model.external_parameters.</span></span><span class="sig-name descname"><span class="pre">unencodable_reason</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">precision</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.external_parameters.unencodable_reason" title="Link to this definition"></a></dt>
+<dd><p>Why <code class="docutils literal notranslate"><span class="pre">quantize_fixed</span></code> cannot encode this precision, or None if it can.</p>
 </dd></dl>
 
 </section>

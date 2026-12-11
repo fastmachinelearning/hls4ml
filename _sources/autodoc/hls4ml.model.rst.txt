@@ -21,6 +21,14 @@ hls4ml.model.attributes module
    :show-inheritance:
    :undoc-members:
 
+hls4ml.model.external\_parameters module
+----------------------------------------
+
+.. automodule:: hls4ml.model.external_parameters
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 hls4ml.model.graph module
 -------------------------
 

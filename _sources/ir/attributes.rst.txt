@@ -679,6 +679,10 @@ Configurable attributes
 
 * bias_t: NamedType
 
+* external_parameters: list (Default: [])
+
+  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.
+
 Backend-specific attributes
 ---------------------------
 * accum_t: NamedType
@@ -789,6 +793,10 @@ Configurable attributes
 
 * bias_t: NamedType
 
+* external_parameters: list (Default: [])
+
+  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.
+
 Backend-specific attributes
 ---------------------------
 * accum_t: NamedType
@@ -887,6 +895,10 @@ Configurable attributes
 
 * bias_t: NamedType
 
+* external_parameters: list (Default: [])
+
+  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.
+
 Backend-specific attributes
 ---------------------------
 * accum_t: NamedType
@@ -984,6 +996,10 @@ Configurable attributes
 * weight_t: NamedType
 
 * bias_t: NamedType
+
+* external_parameters: list (Default: [])
+
+  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.
 
 Backend-specific attributes
 ---------------------------
@@ -1190,6 +1206,10 @@ Configurable attributes
 * weight_t: NamedType
 
 * bias_t: NamedType
+
+* external_parameters: list (Default: [])
+
+  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.
 
 * weight_t: NamedType
 
@@ -1436,6 +1456,10 @@ Configurable attributes
 * weight_t: NamedType
 
 * bias_t: NamedType
+
+* external_parameters: list (Default: [])
+
+  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.
 
 * weight_t: NamedType
 
@@ -3827,6 +3851,10 @@ Configurable attributes
 
 * bias_t: NamedType
 
+* external_parameters: list (Default: [])
+
+  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.
+
 Backend-specific attributes
 ---------------------------
 * accum_t: NamedType
@@ -3924,6 +3952,10 @@ Configurable attributes
 * weight_t: NamedType
 
 * bias_t: NamedType
+
+* external_parameters: list (Default: [])
+
+  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.
 
 Backend-specific attributes
 ---------------------------

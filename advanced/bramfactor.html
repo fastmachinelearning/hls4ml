@@ -21,7 +21,7 @@
     <script src="../_static/js/theme.js"></script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="External Backend and Writer Plugins" href="plugins.html" />
+    <link rel="next" title="Runtime parameter banks" href="runtime_parameter_banks.html" />
     <link rel="prev" title="Hardware-aware Optimization API" href="model_optimization.html" /> 
 </head>
 
@@ -94,6 +94,7 @@
 <li class="toctree-l1"><a class="reference internal" href="snn.html">Spiking Neural Networks (PyTorch/SNN)</a></li>
 <li class="toctree-l1"><a class="reference internal" href="model_optimization.html">Hardware-aware Optimization API</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Loading weights from external BRAM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="runtime_parameter_banks.html">Runtime parameter banks</a></li>
 <li class="toctree-l1"><a class="reference internal" href="plugins.html">External Backend and Writer Plugins</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Internals</span></p>
@@ -141,9 +142,10 @@
              
   <section id="loading-weights-from-external-bram">
 <h1>Loading weights from external BRAM<a class="headerlink" href="#loading-weights-from-external-bram" title="Link to this heading"></a></h1>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>This feature is being evaluated for re-implementation. We welcome feedback from users on how to make the implementation more flexible.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p><code class="docutils literal notranslate"><span class="pre">BramFactor</span></code> is deprecated for the Vitis backend. There, the <code class="docutils literal notranslate"><span class="pre">ExternalParameters</span></code> layer attribute selects the
+parameters to expose per layer instead; see <a class="reference internal" href="runtime_parameter_banks.html"><span class="doc">Runtime parameter banks</span></a>.</p>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">hls4ml</span></code> can optionally store weights in BRAMs external to the design. This is supported in the Vivado/Vitis and Catapult backends. It is the responsibility of the user to ensure the weights are properly loaded during the operation of the design.</p>
 <p>The feature works as a threshold, exposed through a <code class="docutils literal notranslate"><span class="pre">BramFactor</span></code> config parameter. Layers with more weights than the threshold will be exposed as a BRAM interface. Consider the following code:</p>
@@ -182,7 +184,7 @@
           </div>
           <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
         <a href="model_optimization.html" class="btn btn-neutral float-left" title="Hardware-aware Optimization API" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
-        <a href="plugins.html" class="btn btn-neutral float-right" title="External Backend and Writer Plugins" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+        <a href="runtime_parameter_banks.html" class="btn btn-neutral float-right" title="Runtime parameter banks" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
     </div>
 
   <hr/>

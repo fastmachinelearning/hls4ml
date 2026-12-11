@@ -94,6 +94,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../advanced/snn.html">Spiking Neural Networks (PyTorch/SNN)</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../advanced/model_optimization.html">Hardware-aware Optimization API</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../advanced/bramfactor.html">Loading weights from external BRAM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/runtime_parameter_banks.html">Runtime parameter banks</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../advanced/plugins.html">External Backend and Writer Plugins</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Internals</span></p>
@@ -1032,6 +1033,11 @@
 </li>
 <li><p>weight_t: NamedType</p></li>
 <li><p>bias_t: NamedType</p></li>
+<li><p>external_parameters: list (Default: [])</p>
+<ul>
+<li><p>Parameters, by role (for example [“weight”, “bias”]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.</p></li>
+</ul>
+</li>
 </ul>
 </section>
 <section id="id46">
@@ -1166,6 +1172,11 @@
 </li>
 <li><p>weight_t: NamedType</p></li>
 <li><p>bias_t: NamedType</p></li>
+<li><p>external_parameters: list (Default: [])</p>
+<ul>
+<li><p>Parameters, by role (for example [“weight”, “bias”]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.</p></li>
+</ul>
+</li>
 </ul>
 </section>
 <section id="id55">
@@ -1264,6 +1275,11 @@
 </li>
 <li><p>weight_t: NamedType</p></li>
 <li><p>bias_t: NamedType</p></li>
+<li><p>external_parameters: list (Default: [])</p>
+<ul>
+<li><p>Parameters, by role (for example [“weight”, “bias”]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.</p></li>
+</ul>
+</li>
 </ul>
 </section>
 <section id="id60">
@@ -1362,6 +1378,11 @@
 </li>
 <li><p>weight_t: NamedType</p></li>
 <li><p>bias_t: NamedType</p></li>
+<li><p>external_parameters: list (Default: [])</p>
+<ul>
+<li><p>Parameters, by role (for example [“weight”, “bias”]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.</p></li>
+</ul>
+</li>
 </ul>
 </section>
 <section id="id65">
@@ -1569,6 +1590,11 @@
 </li>
 <li><p>weight_t: NamedType</p></li>
 <li><p>bias_t: NamedType</p></li>
+<li><p>external_parameters: list (Default: [])</p>
+<ul>
+<li><p>Parameters, by role (for example [“weight”, “bias”]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.</p></li>
+</ul>
+</li>
 <li><p>weight_t: NamedType</p></li>
 <li><p>bias_t: NamedType</p></li>
 </ul>
@@ -1796,6 +1822,11 @@
 </li>
 <li><p>weight_t: NamedType</p></li>
 <li><p>bias_t: NamedType</p></li>
+<li><p>external_parameters: list (Default: [])</p>
+<ul>
+<li><p>Parameters, by role (for example [“weight”, “bias”]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.</p></li>
+</ul>
+</li>
 <li><p>weight_t: NamedType</p></li>
 <li><p>bias_t: NamedType</p></li>
 </ul>
@@ -4674,6 +4705,11 @@
 </li>
 <li><p>weight_t: NamedType</p></li>
 <li><p>bias_t: NamedType</p></li>
+<li><p>external_parameters: list (Default: [])</p>
+<ul>
+<li><p>Parameters, by role (for example [“weight”, “bias”]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.</p></li>
+</ul>
+</li>
 </ul>
 </section>
 <section id="id268">
@@ -4772,6 +4808,11 @@
 </li>
 <li><p>weight_t: NamedType</p></li>
 <li><p>bias_t: NamedType</p></li>
+<li><p>external_parameters: list (Default: [])</p>
+<ul>
+<li><p>Parameters, by role (for example [“weight”, “bias”]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.</p></li>
+</ul>
+</li>
 </ul>
 </section>
 <section id="id273">

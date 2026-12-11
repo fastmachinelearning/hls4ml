@@ -91,6 +91,7 @@
 <li class="toctree-l1"><a class="reference internal" href="advanced/snn.html">Spiking Neural Networks (PyTorch/SNN)</a></li>
 <li class="toctree-l1"><a class="reference internal" href="advanced/model_optimization.html">Hardware-aware Optimization API</a></li>
 <li class="toctree-l1"><a class="reference internal" href="advanced/bramfactor.html">Loading weights from external BRAM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="advanced/runtime_parameter_banks.html">Runtime parameter banks</a></li>
 <li class="toctree-l1"><a class="reference internal" href="advanced/plugins.html">External Backend and Writer Plugins</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Internals</span></p>
@@ -347,6 +348,10 @@
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autodoc/hls4ml.backends.html#hls4ml.backends.backend.Backend">Backend (class in hls4ml.backends.backend)</a>
 </li>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.BramInterface.bank_stride_words">bank_stride_words (hls4ml.contrib.parameter_banks.interface.BramInterface property)</a>
+</li>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.pack.BankImage">BankImage (class in hls4ml.contrib.parameter_banks.pack)</a>
+</li>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.layers.BatchNormalization">BatchNormalization (class in hls4ml.model.layers)</a>
 </li>
       <li><a href="autodoc/hls4ml.backends.altera.passes.html#hls4ml.backends.altera.passes.core_templates.BatchNormalizationConfigTemplate">BatchNormalizationConfigTemplate (class in hls4ml.backends.altera.passes.core_templates)</a>
@@ -411,10 +416,10 @@
 </li>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.quantizers.BinaryQuantizer">BinaryQuantizer (class in hls4ml.model.quantizers)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.binary_padding.BinaryZeroPadding">BinaryZeroPadding (class in hls4ml.model.optimizer.passes.binary_padding)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.layers.BipolarQuant">BipolarQuant (class in hls4ml.model.layers)</a>
 </li>
       <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.bipolar_quant_opt.BipolarQuantConstantParameters">BipolarQuantConstantParameters (class in hls4ml.model.optimizer.passes.bipolar_quant_opt)</a>
@@ -426,6 +431,16 @@
       <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.bit_exact.BitExact">BitExact (class in hls4ml.model.optimizer.passes.bit_exact)</a>
 </li>
       <li><a href="autodoc/hls4ml.optimization.dsp_aware_pruning.html#hls4ml.optimization.dsp_aware_pruning.config.SUPPORTED_STRUCTURES.BLOCK">BLOCK (hls4ml.optimization.dsp_aware_pruning.config.SUPPORTED_STRUCTURES attribute)</a>
+</li>
+      <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.BlockLayout">BlockLayout (class in hls4ml.model.external_parameters)</a>
+</li>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.bram_is_read_only">bram_is_read_only() (in module hls4ml.contrib.parameter_banks.interface)</a>
+</li>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.bram_port_b_unused">bram_port_b_unused() (in module hls4ml.contrib.parameter_banks.interface)</a>
+</li>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.bram_ports_use_ap_clk">bram_ports_use_ap_clk() (in module hls4ml.contrib.parameter_banks.interface)</a>
+</li>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.BramInterface">BramInterface (class in hls4ml.contrib.parameter_banks.interface)</a>
 </li>
       <li><a href="autodoc/hls4ml.backends.fpga.html#hls4ml.backends.fpga.fpga_types.BramWeightVariableConverter">BramWeightVariableConverter (class in hls4ml.backends.fpga.fpga_types)</a>
 </li>
@@ -488,6 +503,8 @@
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autodoc/hls4ml.utils.html#hls4ml.utils.einsum_utils.EinsumRecipe.C">C (hls4ml.utils.einsum_utils.EinsumRecipe attribute)</a>
+</li>
+      <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.BlockLayout.capacity">capacity (hls4ml.model.external_parameters.BlockLayout property)</a>
 </li>
       <li><a href="autodoc/hls4ml.backends.catapult.html#hls4ml.backends.catapult.catapult_types.CatapultArrayVariableConverter">CatapultArrayVariableConverter (class in hls4ml.backends.catapult.catapult_types)</a>
 </li>
@@ -559,6 +576,8 @@
         <li><a href="autodoc/hls4ml.utils.html#hls4ml.utils.link.FilesystemModelGraph.compile">(hls4ml.utils.link.FilesystemModelGraph method)</a>
 </li>
       </ul></li>
+      <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.CompleteLayout">CompleteLayout (class in hls4ml.model.external_parameters)</a>
+</li>
       <li><a href="autodoc/hls4ml.backends.fpga.html#hls4ml.backends.fpga.fpga_backend.FPGABackend.compute_conv1d_instructions">compute_conv1d_instructions() (hls4ml.backends.fpga.fpga_backend.FPGABackend method)</a>
 </li>
       <li><a href="autodoc/hls4ml.backends.fpga.html#hls4ml.backends.fpga.fpga_backend.FPGABackend.compute_conv2d_instructions">compute_conv2d_instructions() (hls4ml.backends.fpga.fpga_backend.FPGABackend method)</a>
@@ -797,6 +816,8 @@
 </li>
       <li><a href="autodoc/hls4ml.backends.vivado.passes.html#hls4ml.backends.vivado.passes.distributed_arithmetic.DALatencyDenseTemplate">DALatencyDenseTemplate (class in hls4ml.backends.vivado.passes.distributed_arithmetic)</a>
 </li>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.pack.BankImage.data_width">data_width (hls4ml.contrib.parameter_banks.pack.BankImage property)</a>
+</li>
       <li><a href="autodoc/hls4ml.backends.altera.html#hls4ml.backends.altera.altera_types.AlteraInterfaceVariableDefinition.declare_cpp">declare_cpp() (hls4ml.backends.altera.altera_types.AlteraInterfaceVariableDefinition method)</a>
 
       <ul>
@@ -887,8 +908,6 @@
         <li><a href="autodoc/hls4ml.backends.vivado.html#hls4ml.backends.vivado.vivado_types.VivadoStreamVariableDefinition.definition_cpp">(hls4ml.backends.vivado.vivado_types.VivadoStreamVariableDefinition method)</a>
 </li>
       </ul></li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.layers.Dense">Dense (class in hls4ml.model.layers)</a>
 </li>
       <li><a href="autodoc/hls4ml.backends.altera.passes.html#hls4ml.backends.altera.passes.einsum_dense.EinsumDenseConfigTemplate.dense_config">dense_config() (hls4ml.backends.altera.passes.einsum_dense.EinsumDenseConfigTemplate method)</a>
@@ -897,6 +916,8 @@
         <li><a href="autodoc/hls4ml.backends.vivado.passes.html#hls4ml.backends.vivado.passes.einsum_dense.EinsumDenseConfigTemplate.dense_config">(hls4ml.backends.vivado.passes.einsum_dense.EinsumDenseConfigTemplate method)</a>
 </li>
       </ul></li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autodoc/hls4ml.backends.altera.passes.html#hls4ml.backends.altera.passes.core_templates.DenseConfigTemplate">DenseConfigTemplate (class in hls4ml.backends.altera.passes.core_templates)</a>
 
       <ul>
@@ -923,6 +944,12 @@
 </li>
       <li><a href="autodoc/hls4ml.backends.altera.passes.html#hls4ml.backends.altera.passes.core_templates.DenseTaskSequenceTemplate">DenseTaskSequenceTemplate (class in hls4ml.backends.altera.passes.core_templates)</a>
 </li>
+      <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.BlockLayout.depth">depth (hls4ml.model.external_parameters.BlockLayout property)</a>
+
+      <ul>
+        <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.CompleteLayout.depth">(hls4ml.model.external_parameters.CompleteLayout attribute)</a>
+</li>
+      </ul></li>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.layers.DepthwiseConv1D">DepthwiseConv1D (class in hls4ml.model.layers)</a>
 </li>
       <li><a href="autodoc/hls4ml.backends.altera.passes.html#hls4ml.backends.altera.passes.convolution_templates.DepthwiseConv1DFunctionTemplate">DepthwiseConv1DFunctionTemplate (class in hls4ml.backends.altera.passes.convolution_templates)</a>
@@ -943,15 +970,43 @@
         <li><a href="autodoc/hls4ml.backends.vivado.passes.html#hls4ml.backends.vivado.passes.convolution_templates.DepthwiseConv2DFunctionTemplate">(class in hls4ml.backends.vivado.passes.convolution_templates)</a>
 </li>
       </ul></li>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.BramInterface.describe">describe() (hls4ml.contrib.parameter_banks.interface.BramInterface method)</a>
+
+      <ul>
+        <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.ParameterInterface.describe">(hls4ml.contrib.parameter_banks.interface.ParameterInterface method)</a>
+</li>
+        <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.ScalarBundleInterface.describe">(hls4ml.contrib.parameter_banks.interface.ScalarBundleInterface method)</a>
+</li>
+        <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.LoaderGeometry.describe">(hls4ml.contrib.parameter_banks.package.LoaderGeometry method)</a>
+</li>
+        <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.LoaderSlot.describe">(hls4ml.contrib.parameter_banks.package.LoaderSlot method)</a>
+</li>
+        <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.Wrapper.describe">(hls4ml.contrib.parameter_banks.package.Wrapper method)</a>
+</li>
+      </ul></li>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.attributes.Attribute.describe_expected">describe_expected() (hls4ml.model.attributes.Attribute method)</a>
 
       <ul>
         <li><a href="autodoc/hls4ml.model.html#hls4ml.model.attributes.ChoiceAttribute.describe_expected">(hls4ml.model.attributes.ChoiceAttribute method)</a>
 </li>
       </ul></li>
-      <li><a href="autodoc/hls4ml.model.html#hls4ml.model.graph.HLSConfig.deserialize">deserialize() (hls4ml.model.graph.HLSConfig class method)</a>
+      <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameter.described">described (hls4ml.model.external_parameters.ExternalParameter property)</a>
 
       <ul>
+        <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameterManifest.described">(hls4ml.model.external_parameters.ExternalParameterManifest property)</a>
+</li>
+      </ul></li>
+      <li><a href="autodoc/hls4ml.backends.vitis.passes.html#hls4ml.backends.vitis.passes.external_parameters.described_combinations">described_combinations() (in module hls4ml.backends.vitis.passes.external_parameters)</a>
+</li>
+      <li><a href="autodoc/hls4ml.backends.vitis.passes.html#hls4ml.backends.vitis.passes.external_parameters.DescribeExternalParameters">DescribeExternalParameters (class in hls4ml.backends.vitis.passes.external_parameters)</a>
+</li>
+      <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameter.deserialize">deserialize() (hls4ml.model.external_parameters.ExternalParameter class method)</a>
+
+      <ul>
+        <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameterManifest.deserialize">(hls4ml.model.external_parameters.ExternalParameterManifest class method)</a>
+</li>
+        <li><a href="autodoc/hls4ml.model.html#hls4ml.model.graph.HLSConfig.deserialize">(hls4ml.model.graph.HLSConfig class method)</a>
+</li>
         <li><a href="autodoc/hls4ml.model.html#hls4ml.model.graph.ModelGraph.deserialize">(hls4ml.model.graph.ModelGraph class method)</a>
 </li>
         <li><a href="autodoc/hls4ml.model.html#hls4ml.model.types.InplaceTensorVariable.deserialize">(hls4ml.model.types.InplaceTensorVariable class method)</a>
@@ -1043,10 +1098,10 @@
 </li>
       <li><a href="autodoc/hls4ml.backends.fpga.passes.html#hls4ml.backends.fpga.passes.embedding.EmbeddingFunctionTemplate">EmbeddingFunctionTemplate (class in hls4ml.backends.fpga.passes.embedding)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autodoc/hls4ml.backends.altera.passes.html#hls4ml.backends.altera.passes.embedding_templates.EmbeddingStreamFunctionTemplate">EmbeddingStreamFunctionTemplate (class in hls4ml.backends.altera.passes.embedding_templates)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autodoc/hls4ml.backends.altera.passes.html#hls4ml.backends.altera.passes.embedding_templates.EmbeddingTaskSequenceTemplate">EmbeddingTaskSequenceTemplate (class in hls4ml.backends.altera.passes.embedding_templates)</a>
 </li>
       <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.hgq_proxy_model.EnforceProxyModelEmbeddedConfig">EnforceProxyModelEmbeddedConfig (class in hls4ml.model.optimizer.passes.hgq_proxy_model)</a>
@@ -1076,6 +1131,12 @@
       <li><a href="autodoc/hls4ml.backends.symbolic.passes.html#hls4ml.backends.symbolic.passes.expr_templates.ExpressionConfigTemplate">ExpressionConfigTemplate (class in hls4ml.backends.symbolic.passes.expr_templates)</a>
 </li>
       <li><a href="autodoc/hls4ml.backends.symbolic.passes.html#hls4ml.backends.symbolic.passes.expr_templates.ExpressionFunctionTemplate">ExpressionFunctionTemplate (class in hls4ml.backends.symbolic.passes.expr_templates)</a>
+</li>
+      <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameter">ExternalParameter (class in hls4ml.model.external_parameters)</a>
+</li>
+      <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameterError">ExternalParameterError</a>
+</li>
+      <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameterManifest">ExternalParameterManifest (class in hls4ml.model.external_parameters)</a>
 </li>
       <li><a href="autodoc/hls4ml.model.optimizer.html#hls4ml.model.optimizer.optimizer.extract_optimizers_from_object">extract_optimizers_from_object() (in module hls4ml.model.optimizer.optimizer)</a>
 </li>
@@ -1117,6 +1178,8 @@
 </li>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.types.find_minimum_width">find_minimum_width() (in module hls4ml.model.types)</a>
 </li>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.fingerprint_ip">fingerprint_ip() (in module hls4ml.contrib.parameter_banks.package)</a>
+</li>
       <li><a href="autodoc/hls4ml.writer.html#hls4ml.writer.xls_writer.firmware_dir">firmware_dir() (in module hls4ml.writer.xls_writer)</a>
 </li>
       <li><a href="autodoc/hls4ml.converters.keras_v3.hgq2.html#hls4ml.converters.keras_v3.hgq2.softmax.fixed_quantizer_to_hls4ml_t">fixed_quantizer_to_hls4ml_t() (in module hls4ml.converters.keras_v3.hgq2.softmax)</a>
@@ -1132,6 +1195,10 @@
       <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.bit_exact.FixInputPrecision">FixInputPrecision (class in hls4ml.model.optimizer.passes.bit_exact)</a>
 </li>
       <li><a href="autodoc/hls4ml.backends.fpga.passes.html#hls4ml.backends.fpga.passes.fix_softmax_table_size.FixSoftmaxTableSize">FixSoftmaxTableSize (class in hls4ml.backends.fpga.passes.fix_softmax_table_size)</a>
+</li>
+      <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.FlatOrder">FlatOrder (class in hls4ml.model.external_parameters)</a>
+</li>
+      <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.FlatOrder.flatten">flatten() (hls4ml.model.external_parameters.FlatOrder method)</a>
 </li>
       <li><a href="autodoc/hls4ml.backends.xls.html#hls4ml.backends.xls.xls_types.float_to_significand">float_to_significand() (in module hls4ml.backends.xls.xls_types)</a>
 </li>
@@ -1575,6 +1642,8 @@
 </li>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.graph.ModelGraph.from_layer_list">from_layer_list() (hls4ml.model.graph.ModelGraph class method)</a>
 </li>
+      <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameterManifest.from_model">from_model() (hls4ml.model.external_parameters.ExternalParameterManifest class method)</a>
+</li>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.graph.MultiModelGraph.from_model_graph">from_model_graph() (hls4ml.model.graph.MultiModelGraph class method)</a>
 </li>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.graph.ModelGraph.from_saved_state">from_saved_state() (hls4ml.model.graph.ModelGraph class method)</a>
@@ -1672,6 +1741,8 @@
       <li><a href="autodoc/hls4ml.backends.vitis.passes.html#hls4ml.backends.vitis.passes.streaming_snn.GenerateStreamingSNN">GenerateStreamingSNN (class in hls4ml.backends.vitis.passes.streaming_snn)</a>
 </li>
       <li><a href="autodoc/hls4ml.backends.vivado.passes.html#hls4ml.backends.vivado.passes.unrolled_codegen.GenerateUnrolledDenseResource">GenerateUnrolledDenseResource (class in hls4ml.backends.vivado.passes.unrolled_codegen)</a>
+</li>
+      <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameterManifest.get">get() (hls4ml.model.external_parameters.ExternalParameterManifest method)</a>
 </li>
       <li><a href="autodoc/hls4ml.converters.keras.html#hls4ml.converters.keras.qkeras.get_activation_quantizer">get_activation_quantizer() (in module hls4ml.converters.keras.qkeras)</a>
 </li>
@@ -2681,6 +2752,13 @@
 </li>
       </ul></li>
       <li>
+    hls4ml.backends.vitis.passes.external_parameters
+
+      <ul>
+        <li><a href="autodoc/hls4ml.backends.vitis.passes.html#module-hls4ml.backends.vitis.passes.external_parameters">module</a>
+</li>
+      </ul></li>
+      <li>
     hls4ml.backends.vitis.passes.feature_check
 
       <ul>
@@ -2904,8 +2982,6 @@
         <li><a href="autodoc/hls4ml.backends.vivado.passes.html#module-hls4ml.backends.vivado.passes.unrolled_codegen">module</a>
 </li>
       </ul></li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li>
     hls4ml.backends.vivado.vivado_backend
 
@@ -2920,6 +2996,8 @@
         <li><a href="autodoc/hls4ml.backends.vivado.html#module-hls4ml.backends.vivado.vivado_types">module</a>
 </li>
       </ul></li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li>
     hls4ml.backends.vivado_accelerator
 
@@ -2995,6 +3073,34 @@
 
       <ul>
         <li><a href="autodoc/hls4ml.contrib.html#module-hls4ml.contrib">module</a>
+</li>
+      </ul></li>
+      <li>
+    hls4ml.contrib.parameter_banks
+
+      <ul>
+        <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#module-hls4ml.contrib.parameter_banks">module</a>
+</li>
+      </ul></li>
+      <li>
+    hls4ml.contrib.parameter_banks.interface
+
+      <ul>
+        <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#module-hls4ml.contrib.parameter_banks.interface">module</a>
+</li>
+      </ul></li>
+      <li>
+    hls4ml.contrib.parameter_banks.pack
+
+      <ul>
+        <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#module-hls4ml.contrib.parameter_banks.pack">module</a>
+</li>
+      </ul></li>
+      <li>
+    hls4ml.contrib.parameter_banks.package
+
+      <ul>
+        <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#module-hls4ml.contrib.parameter_banks.package">module</a>
 </li>
       </ul></li>
       <li>
@@ -3380,6 +3486,13 @@
 
       <ul>
         <li><a href="autodoc/hls4ml.model.html#module-hls4ml.model.attributes">module</a>
+</li>
+      </ul></li>
+      <li>
+    hls4ml.model.external_parameters
+
+      <ul>
+        <li><a href="autodoc/hls4ml.model.html#module-hls4ml.model.external_parameters">module</a>
 </li>
       </ul></li>
       <li>
@@ -3929,6 +4042,8 @@
 </li>
       <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.bit_exact.im2col">im2col() (in module hls4ml.model.optimizer.passes.bit_exact)</a>
 </li>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.pack.BankImage.image">image (hls4ml.contrib.parameter_banks.pack.BankImage property)</a>
+</li>
       <li><a href="autodoc/hls4ml.utils.html#hls4ml.utils.einsum_utils.EinsumRecipe.in_transpose_idxs">in_transpose_idxs (hls4ml.utils.einsum_utils.EinsumRecipe attribute)</a>
 </li>
       <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.infer_precision.InferPrecisionTypes">InferPrecisionTypes (class in hls4ml.model.optimizer.passes.infer_precision)</a>
@@ -3966,6 +4081,8 @@
 </li>
       </ul></li>
       <li><a href="autodoc/hls4ml.backends.vivado.html#hls4ml.backends.vivado.vivado_backend.VivadoBackend.init_conv2d_transpose">init_conv2d_transpose() (hls4ml.backends.vivado.vivado_backend.VivadoBackend method)</a>
+</li>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.Wrapper.init_default">init_default() (hls4ml.contrib.parameter_banks.package.Wrapper method)</a>
 </li>
       <li><a href="autodoc/hls4ml.backends.altera.html#hls4ml.backends.altera.altera_backend.AlteraBackend.init_dense">init_dense() (hls4ml.backends.altera.altera_backend.AlteraBackend method)</a>
 
@@ -4037,6 +4154,8 @@
         <li><a href="autodoc/hls4ml.backends.vivado.html#hls4ml.backends.vivado.vivado_backend.VivadoBackend.init_lstm">(hls4ml.backends.vivado.vivado_backend.VivadoBackend method)</a>
 </li>
       </ul></li>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.Wrapper.init_params">init_params (hls4ml.contrib.parameter_banks.package.Wrapper property)</a>
+</li>
       <li><a href="autodoc/hls4ml.backends.catapult.html#hls4ml.backends.catapult.catapult_backend.CatapultBackend.init_pooling1d">init_pooling1d() (hls4ml.backends.catapult.catapult_backend.CatapultBackend method)</a>
 </li>
       <li><a href="autodoc/hls4ml.backends.catapult.html#hls4ml.backends.catapult.catapult_backend.CatapultBackend.init_pooling2d">init_pooling2d() (hls4ml.backends.catapult.catapult_backend.CatapultBackend method)</a>
@@ -4257,6 +4376,10 @@
 </li>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.types.IntegerPrecisionType">IntegerPrecisionType (class in hls4ml.model.types)</a>
 </li>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.InterfaceMismatch">InterfaceMismatch</a>
+</li>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.InterfaceUnsupported">InterfaceUnsupported</a>
+</li>
       <li><a href="autodoc/hls4ml.utils.html#hls4ml.utils.fixed_point_utils.FixedPointEmulator.inv_float">inv_float() (hls4ml.utils.fixed_point_utils.FixedPointEmulator method)</a>
 </li>
       <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.binary_input.ValidateBinaryInput.is_binary">is_binary() (hls4ml.model.optimizer.passes.binary_input.ValidateBinaryInput method)</a>
@@ -4283,19 +4406,29 @@
 </li>
       <li><a href="autodoc/hls4ml.converters.html#hls4ml.converters.keras_v2_to_hls.KerasModelReader">KerasModelReader (class in hls4ml.converters.keras_v2_to_hls)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autodoc/hls4ml.converters.html#hls4ml.converters.keras_v2_to_hls.KerasNestedFileReader">KerasNestedFileReader (class in hls4ml.converters.keras_v2_to_hls)</a>
 </li>
       <li><a href="autodoc/hls4ml.converters.html#hls4ml.converters.keras_v2_to_hls.KerasReader">KerasReader (class in hls4ml.converters.keras_v2_to_hls)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autodoc/hls4ml.converters.html#hls4ml.converters.keras_v3_to_hls.KerasV3HandlerDispatcher">KerasV3HandlerDispatcher (class in hls4ml.converters.keras_v3_to_hls)</a>
 </li>
       <li><a href="autodoc/hls4ml.converters.html#hls4ml.converters.keras_v2_to_hls.KerasWrappedLayerFileReader">KerasWrappedLayerFileReader (class in hls4ml.converters.keras_v2_to_hls)</a>
 </li>
       <li><a href="autodoc/hls4ml.converters.html#hls4ml.converters.keras_v2_to_hls.KerasWrappedLayerReader">KerasWrappedLayerReader (class in hls4ml.converters.keras_v2_to_hls)</a>
 </li>
+      <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameter.key">key (hls4ml.model.external_parameters.ExternalParameter property)</a>
+</li>
       <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.bit_exact.kif_arrs_to_ints">kif_arrs_to_ints() (in module hls4ml.model.optimizer.passes.bit_exact)</a>
+</li>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.ParameterInterface.kind">kind (hls4ml.contrib.parameter_banks.interface.ParameterInterface property)</a>
+
+      <ul>
+        <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.pack.BankImage.kind">(hls4ml.contrib.parameter_banks.pack.BankImage property)</a>
+</li>
+      </ul></li>
+      <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameter.KINDS">KINDS (hls4ml.model.external_parameters.ExternalParameter attribute)</a>
 </li>
   </ul></td>
 </tr></table>
@@ -4339,8 +4472,6 @@
 </li>
       <li><a href="autodoc/hls4ml.backends.libero.html#hls4ml.backends.libero.libero_types.LiberoInplaceArrayVariableConverter">LiberoInplaceArrayVariableConverter (class in hls4ml.backends.libero.libero_types)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autodoc/hls4ml.backends.libero.html#hls4ml.backends.libero.libero_types.LiberoInplaceArrayVariableDefinition">LiberoInplaceArrayVariableDefinition (class in hls4ml.backends.libero.libero_types)</a>
 </li>
       <li><a href="autodoc/hls4ml.backends.libero.html#hls4ml.backends.libero.libero_types.LiberoInplaceStreamVariableConverter">LiberoInplaceStreamVariableConverter (class in hls4ml.backends.libero.libero_types)</a>
@@ -4351,6 +4482,8 @@
 </li>
       <li><a href="autodoc/hls4ml.backends.libero.html#hls4ml.backends.libero.libero_types.LiberoStreamVariableDefinition">LiberoStreamVariableDefinition (class in hls4ml.backends.libero.libero_types)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autodoc/hls4ml.backends.libero.html#hls4ml.backends.libero.libero_types.LiberoStructWrapperVariableConverter">LiberoStructWrapperVariableConverter (class in hls4ml.backends.libero.libero_types)</a>
 </li>
       <li><a href="autodoc/hls4ml.backends.libero.html#hls4ml.backends.libero.libero_types.LiberoStructWrapperVariableDefinition">LiberoStructWrapperVariableDefinition (class in hls4ml.backends.libero.libero_types)</a>
@@ -4367,9 +4500,31 @@
 </li>
       <li><a href="autodoc/hls4ml.converters.html#hls4ml.converters.link_existing_project">link_existing_project() (in module hls4ml.converters)</a>
 </li>
+      <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameterManifest.load">load() (hls4ml.model.external_parameters.ExternalParameterManifest class method)</a>
+</li>
       <li><a href="autodoc/hls4ml.backends.html#hls4ml.backends.plugin_loader.load_backend_plugins">load_backend_plugins() (in module hls4ml.backends.plugin_loader)</a>
 </li>
       <li><a href="autodoc/hls4ml.converters.html#hls4ml.converters.load_saved_model">load_saved_model() (in module hls4ml.converters)</a>
+</li>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.BramInterface.loader_data_width">loader_data_width (hls4ml.contrib.parameter_banks.interface.BramInterface property)</a>
+
+      <ul>
+        <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.ParameterInterface.loader_data_width">(hls4ml.contrib.parameter_banks.interface.ParameterInterface attribute)</a>
+</li>
+        <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.ScalarBundleInterface.loader_data_width">(hls4ml.contrib.parameter_banks.interface.ScalarBundleInterface property)</a>
+</li>
+      </ul></li>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.BramInterface.loader_depth">loader_depth (hls4ml.contrib.parameter_banks.interface.BramInterface property)</a>
+
+      <ul>
+        <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.ParameterInterface.loader_depth">(hls4ml.contrib.parameter_banks.interface.ParameterInterface attribute)</a>
+</li>
+        <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.ScalarBundleInterface.loader_depth">(hls4ml.contrib.parameter_banks.interface.ScalarBundleInterface property)</a>
+</li>
+      </ul></li>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.LoaderGeometry">LoaderGeometry (class in hls4ml.contrib.parameter_banks.package)</a>
+</li>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.LoaderSlot">LoaderSlot (class in hls4ml.contrib.parameter_banks.package)</a>
 </li>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.layers.LSTM">LSTM (class in hls4ml.model.layers)</a>
 </li>
@@ -4451,6 +4606,8 @@
         <li><a href="autodoc/hls4ml.backends.symbolic.passes.html#hls4ml.backends.symbolic.passes.validate_lut.ValidateUserLookupTable.match">(hls4ml.backends.symbolic.passes.validate_lut.ValidateUserLookupTable method)</a>
 </li>
         <li><a href="autodoc/hls4ml.backends.html#hls4ml.backends.template.Template.match">(hls4ml.backends.template.Template method)</a>
+</li>
+        <li><a href="autodoc/hls4ml.backends.vitis.passes.html#hls4ml.backends.vitis.passes.external_parameters.DescribeExternalParameters.match">(hls4ml.backends.vitis.passes.external_parameters.DescribeExternalParameters method)</a>
 </li>
         <li><a href="autodoc/hls4ml.backends.vitis.passes.html#hls4ml.backends.vitis.passes.feature_check.ValidateConvImplementation.match">(hls4ml.backends.vitis.passes.feature_check.ValidateConvImplementation method)</a>
 </li>
@@ -4693,6 +4850,12 @@
 </li>
       <li><a href="autodoc/hls4ml.utils.html#hls4ml.utils.qinterval.minimal_kif">minimal_kif() (in module hls4ml.utils.qinterval)</a>
 </li>
+      <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.BlockLayout.mode">mode (hls4ml.model.external_parameters.BlockLayout attribute)</a>
+
+      <ul>
+        <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.CompleteLayout.mode">(hls4ml.model.external_parameters.CompleteLayout attribute)</a>
+</li>
+      </ul></li>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.layers.Layer.model">model (hls4ml.model.layers.Layer attribute)</a>
 </li>
       <li><a href="autodoc/hls4ml.model.optimizer.html#hls4ml.model.optimizer.optimizer.model_optimizer">model_optimizer() (in module hls4ml.model.optimizer.optimizer)</a>
@@ -4871,6 +5034,8 @@
 </li>
         <li><a href="autodoc/hls4ml.backends.vitis.passes.html#module-hls4ml.backends.vitis.passes">hls4ml.backends.vitis.passes</a>
 </li>
+        <li><a href="autodoc/hls4ml.backends.vitis.passes.html#module-hls4ml.backends.vitis.passes.external_parameters">hls4ml.backends.vitis.passes.external_parameters</a>
+</li>
         <li><a href="autodoc/hls4ml.backends.vitis.passes.html#module-hls4ml.backends.vitis.passes.feature_check">hls4ml.backends.vitis.passes.feature_check</a>
 </li>
         <li><a href="autodoc/hls4ml.backends.vitis.passes.html#module-hls4ml.backends.vitis.passes.fifo_depth_optimization">hls4ml.backends.vitis.passes.fifo_depth_optimization</a>
@@ -4960,6 +5125,14 @@
         <li><a href="autodoc/hls4ml.cli.html#module-hls4ml.cli">hls4ml.cli</a>
 </li>
         <li><a href="autodoc/hls4ml.contrib.html#module-hls4ml.contrib">hls4ml.contrib</a>
+</li>
+        <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#module-hls4ml.contrib.parameter_banks">hls4ml.contrib.parameter_banks</a>
+</li>
+        <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#module-hls4ml.contrib.parameter_banks.interface">hls4ml.contrib.parameter_banks.interface</a>
+</li>
+        <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#module-hls4ml.contrib.parameter_banks.pack">hls4ml.contrib.parameter_banks.pack</a>
+</li>
+        <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#module-hls4ml.contrib.parameter_banks.package">hls4ml.contrib.parameter_banks.package</a>
 </li>
         <li><a href="autodoc/hls4ml.converters.html#module-hls4ml.converters">hls4ml.converters</a>
 </li>
@@ -5070,6 +5243,8 @@
         <li><a href="autodoc/hls4ml.model.html#module-hls4ml.model">hls4ml.model</a>
 </li>
         <li><a href="autodoc/hls4ml.model.html#module-hls4ml.model.attributes">hls4ml.model.attributes</a>
+</li>
+        <li><a href="autodoc/hls4ml.model.html#module-hls4ml.model.external_parameters">hls4ml.model.external_parameters</a>
 </li>
         <li><a href="autodoc/hls4ml.model.flow.html#module-hls4ml.model.flow">hls4ml.model.flow</a>
 </li>
@@ -5234,6 +5409,8 @@
 <h2 id="N">N</h2>
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.ScalarBundleInterface.n_scalars">n_scalars (hls4ml.contrib.parameter_banks.interface.ScalarBundleInterface property)</a>
+</li>
       <li><a href="autodoc/hls4ml.backends.catapult.passes.html#hls4ml.backends.catapult.passes.conv_same_pad.InsertZeroPaddingBeforeConv1D.name">name (hls4ml.backends.catapult.passes.conv_same_pad.InsertZeroPaddingBeforeConv1D attribute)</a>
 
       <ul>
@@ -5248,6 +5425,12 @@
         <li><a href="autodoc/hls4ml.backends.vivado.passes.html#hls4ml.backends.vivado.passes.conv_same_pad.InsertZeroPaddingBeforeConv1D.name">(hls4ml.backends.vivado.passes.conv_same_pad.InsertZeroPaddingBeforeConv1D attribute)</a>
 </li>
         <li><a href="autodoc/hls4ml.backends.vivado.passes.html#hls4ml.backends.vivado.passes.conv_same_pad.InsertZeroPaddingBeforeConv2D.name">(hls4ml.backends.vivado.passes.conv_same_pad.InsertZeroPaddingBeforeConv2D attribute)</a>
+</li>
+        <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.ParameterInterface.name">(hls4ml.contrib.parameter_banks.interface.ParameterInterface property)</a>
+</li>
+        <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.pack.BankImage.name">(hls4ml.contrib.parameter_banks.pack.BankImage property)</a>
+</li>
+        <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.LoaderSlot.name">(hls4ml.contrib.parameter_banks.package.LoaderSlot property)</a>
 </li>
         <li><a href="autodoc/hls4ml.model.optimizer.html#hls4ml.model.optimizer.optimizer.OptimizerPass.name">(hls4ml.model.optimizer.optimizer.OptimizerPass attribute)</a>
 </li>
@@ -5322,9 +5505,25 @@
 <h2 id="P">P</h2>
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.BlockLayout.pack">pack() (hls4ml.model.external_parameters.BlockLayout method)</a>
+
+      <ul>
+        <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.CompleteLayout.pack">(hls4ml.model.external_parameters.CompleteLayout method)</a>
+</li>
+        <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameter.pack">(hls4ml.model.external_parameters.ExternalParameter method)</a>
+</li>
+      </ul></li>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.pack.pack_banks">pack_banks() (in module hls4ml.contrib.parameter_banks.pack)</a>
+</li>
+      <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameter.pack_flat">pack_flat() (hls4ml.model.external_parameters.ExternalParameter method)</a>
+</li>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.package">package() (in module hls4ml.contrib.parameter_banks.package)</a>
+</li>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.types.PackedType">PackedType (class in hls4ml.model.types)</a>
 </li>
       <li><a href="autodoc/hls4ml.backends.fpga.html#hls4ml.backends.fpga.fpga_types.PackedTypeConverter">PackedTypeConverter (class in hls4ml.backends.fpga.fpga_types)</a>
+</li>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.pack.PackingUnsupported">PackingUnsupported</a>
 </li>
       <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.bit_exact.pad_arrs">pad_arrs() (in module hls4ml.model.optimizer.passes.bit_exact)</a>
 </li>
@@ -5338,6 +5537,8 @@
         <li><a href="autodoc/hls4ml.backends.vivado.passes.html#hls4ml.backends.vivado.passes.core_templates.ParamActivationConfigTemplate">(class in hls4ml.backends.vivado.passes.core_templates)</a>
 </li>
       </ul></li>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.ParameterInterface">ParameterInterface (class in hls4ml.contrib.parameter_banks.interface)</a>
+</li>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.layers.ParametrizedActivation">ParametrizedActivation (class in hls4ml.model.layers)</a>
 </li>
       <li><a href="autodoc/hls4ml.backends.altera.passes.html#hls4ml.backends.altera.passes.core_templates.ParametrizedActivationFunctionTemplate">ParametrizedActivationFunctionTemplate (class in hls4ml.backends.altera.passes.core_templates)</a>
@@ -5360,6 +5561,8 @@
         <li><a href="autodoc/hls4ml.converters.pytorch.html#hls4ml.converters.pytorch.core.parse_activation_layer">(in module hls4ml.converters.pytorch.core)</a>
 </li>
       </ul></li>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.parse_addr_shift">parse_addr_shift() (in module hls4ml.contrib.parameter_banks.interface)</a>
+</li>
       <li><a href="autodoc/hls4ml.report.html#hls4ml.report.altera_report.parse_altera_report">parse_altera_report() (in module hls4ml.report.altera_report)</a>
 </li>
       <li><a href="autodoc/hls4ml.converters.keras.html#hls4ml.converters.keras.core.parse_batchnorm_layer">parse_batchnorm_layer() (in module hls4ml.converters.keras.core)</a>
@@ -5522,12 +5725,12 @@
 </li>
       <li><a href="autodoc/hls4ml.converters.keras.html#hls4ml.converters.keras.qkeras.parse_qsepconv_layer">parse_qsepconv_layer() (in module hls4ml.converters.keras.qkeras)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autodoc/hls4ml.converters.pytorch.html#hls4ml.converters.pytorch.pquant.parse_quant_activation_layer">parse_quant_activation_layer() (in module hls4ml.converters.pytorch.pquant)</a>
 </li>
       <li><a href="autodoc/hls4ml.converters.onnx.html#hls4ml.converters.onnx.core.parse_quant_layer">parse_quant_layer() (in module hls4ml.converters.onnx.core)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autodoc/hls4ml.converters.pytorch.html#hls4ml.converters.pytorch.pquant.parse_quantizer_layer">parse_quantizer_layer() (in module hls4ml.converters.pytorch.pquant)</a>
 </li>
       <li><a href="autodoc/hls4ml.converters.keras.html#hls4ml.converters.keras.reshape.parse_reshape_layer">parse_reshape_layer() (in module hls4ml.converters.keras.reshape)</a>
@@ -5546,6 +5749,8 @@
         <li><a href="autodoc/hls4ml.converters.pytorch.html#hls4ml.converters.pytorch.recurrent.parse_rnn_layer">(in module hls4ml.converters.pytorch.recurrent)</a>
 </li>
       </ul></li>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.parse_rtl_ports">parse_rtl_ports() (in module hls4ml.contrib.parameter_banks.interface)</a>
+</li>
       <li><a href="autodoc/hls4ml.converters.pytorch.html#hls4ml.converters.pytorch.snn.parse_snn_readout_layer">parse_snn_readout_layer() (in module hls4ml.converters.pytorch.snn)</a>
 </li>
       <li><a href="autodoc/hls4ml.converters.pytorch.html#hls4ml.converters.pytorch.reshape.parse_squeeze_layer">parse_squeeze_layer() (in module hls4ml.converters.pytorch.reshape)</a>
@@ -5573,6 +5778,10 @@
       <li><a href="autodoc/hls4ml.converters.keras.html#hls4ml.converters.keras.reshaping.parse_zeropadding1d_layer">parse_zeropadding1d_layer() (in module hls4ml.converters.keras.reshaping)</a>
 </li>
       <li><a href="autodoc/hls4ml.converters.keras.html#hls4ml.converters.keras.reshaping.parse_zeropadding2d_layer">parse_zeropadding2d_layer() (in module hls4ml.converters.keras.reshaping)</a>
+</li>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.Wrapper.passthrough">passthrough (hls4ml.contrib.parameter_banks.package.Wrapper property)</a>
+</li>
+      <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameterManifest.path_in">path_in() (hls4ml.model.external_parameters.ExternalParameterManifest static method)</a>
 </li>
       <li><a href="autodoc/hls4ml.optimization.dsp_aware_pruning.html#hls4ml.optimization.dsp_aware_pruning.config.SUPPORTED_STRUCTURES.PATTERN">PATTERN (hls4ml.optimization.dsp_aware_pruning.config.SUPPORTED_STRUCTURES attribute)</a>
 </li>
@@ -5656,6 +5865,10 @@
         <li><a href="autodoc/hls4ml.backends.vivado.passes.html#hls4ml.backends.vivado.passes.fifo_depth_optimization.populate_values">(in module hls4ml.backends.vivado.passes.fifo_depth_optimization)</a>
 </li>
       </ul></li>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.Wrapper.port_lines">port_lines() (hls4ml.contrib.parameter_banks.package.Wrapper method)</a>
+</li>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.Wrapper.port_names">port_names() (hls4ml.contrib.parameter_banks.package.Wrapper method)</a>
+</li>
       <li><a href="autodoc/hls4ml.converters.keras_v3.pquant.html#hls4ml.converters.keras_v3.pquant.pooling.PQAvgPoolHandler">PQAvgPoolHandler (class in hls4ml.converters.keras_v3.pquant.pooling)</a>
 </li>
       <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.qkeras.OutputRoundingSaturationMode.precision_string_modify">precision_string_modify() (hls4ml.model.optimizer.passes.qkeras.OutputRoundingSaturationMode method)</a>
@@ -5762,15 +5975,19 @@
 </li>
       <li><a href="autodoc/hls4ml.report.html#hls4ml.report.catapult_report.qofr">qofr() (in module hls4ml.report.catapult_report)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autodoc/hls4ml.converters.keras_v3.hgq2.html#hls4ml.converters.keras_v3.hgq2.pooling.QPoolingHandler">QPoolingHandler (class in hls4ml.converters.keras_v3.hgq2.pooling)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autodoc/hls4ml.converters.keras_v3.hgq2.html#hls4ml.converters.keras_v3.hgq2.softmax.QSoftmaxHandler">QSoftmaxHandler (class in hls4ml.converters.keras_v3.hgq2.softmax)</a>
 </li>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.layers.Quant">Quant (class in hls4ml.model.layers)</a>
 </li>
       <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.quant_opt.QuantConstantParameters">QuantConstantParameters (class in hls4ml.model.optimizer.passes.quant_opt)</a>
+</li>
+      <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameter.quantize">quantize() (hls4ml.model.external_parameters.ExternalParameter method)</a>
+</li>
+      <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.quantize_fixed">quantize_fixed() (in module hls4ml.model.external_parameters)</a>
 </li>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.layers.BatchNormalization.quantized_data">quantized_data() (hls4ml.model.layers.BatchNormalization method)</a>
 </li>
@@ -5799,6 +6016,8 @@
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.bit_exact.r_im2col">r_im2col() (in module hls4ml.model.optimizer.passes.bit_exact)</a>
+</li>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.Wrapper.ram_style">ram_style() (hls4ml.contrib.parameter_banks.package.Wrapper method)</a>
 </li>
       <li><a href="autodoc/hls4ml.backends.xls.html#hls4ml.backends.xls.xls_types.XLSArrayTypeDefinition.rank">rank (hls4ml.backends.xls.xls_types.XLSArrayTypeDefinition property)</a>
 </li>
@@ -5932,6 +6151,8 @@
 </li>
       <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.bit_exact.requested_kif">requested_kif() (in module hls4ml.model.optimizer.passes.bit_exact)</a>
 </li>
+      <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameter.require_described">require_described() (hls4ml.model.external_parameters.ExternalParameter method)</a>
+</li>
       <li><a href="autodoc/hls4ml.utils.html#hls4ml.utils.dependency.requires">requires() (in module hls4ml.utils.dependency)</a>
 </li>
       <li><a href="autodoc/hls4ml.html#hls4ml.reseed">reseed() (in module hls4ml)</a>
@@ -6038,7 +6259,13 @@
       </ul></li>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.types.SaturationMode">SaturationMode (class in hls4ml.model.types)</a>
 </li>
-      <li><a href="autodoc/hls4ml.model.html#hls4ml.model.graph.ModelGraph.save">save() (hls4ml.model.graph.ModelGraph method)</a>
+      <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameterManifest.save">save() (hls4ml.model.external_parameters.ExternalParameterManifest method)</a>
+
+      <ul>
+        <li><a href="autodoc/hls4ml.model.html#hls4ml.model.graph.ModelGraph.save">(hls4ml.model.graph.ModelGraph method)</a>
+</li>
+      </ul></li>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.ScalarBundleInterface">ScalarBundleInterface (class in hls4ml.contrib.parameter_banks.interface)</a>
 </li>
       <li><a href="autodoc/hls4ml.backends.fpga.html#hls4ml.backends.fpga.fpga_types.ScalarStreamVariableConverter">ScalarStreamVariableConverter (class in hls4ml.backends.fpga.fpga_types)</a>
 </li>
@@ -6096,9 +6323,19 @@
       </ul></li>
       <li><a href="autodoc/hls4ml.utils.html#hls4ml.utils.serialization.serialize_model">serialize_model() (in module hls4ml.utils.serialization)</a>
 </li>
-      <li><a href="autodoc/hls4ml.model.html#hls4ml.model.layers.Layer.serialize_state">serialize_state() (hls4ml.model.layers.Layer method)</a>
+      <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.BlockLayout.serialize_state">serialize_state() (hls4ml.model.external_parameters.BlockLayout method)</a>
 
       <ul>
+        <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.CompleteLayout.serialize_state">(hls4ml.model.external_parameters.CompleteLayout method)</a>
+</li>
+        <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameter.serialize_state">(hls4ml.model.external_parameters.ExternalParameter method)</a>
+</li>
+        <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameterManifest.serialize_state">(hls4ml.model.external_parameters.ExternalParameterManifest method)</a>
+</li>
+        <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.FlatOrder.serialize_state">(hls4ml.model.external_parameters.FlatOrder method)</a>
+</li>
+        <li><a href="autodoc/hls4ml.model.html#hls4ml.model.layers.Layer.serialize_state">(hls4ml.model.layers.Layer method)</a>
+</li>
         <li><a href="autodoc/hls4ml.model.html#hls4ml.model.layers.StreamingSNN.serialize_state">(hls4ml.model.layers.StreamingSNN method)</a>
 </li>
         <li><a href="autodoc/hls4ml.model.html#hls4ml.model.quantizers.BinaryQuantizer.serialize_state">(hls4ml.model.quantizers.BinaryQuantizer method)</a>
@@ -6158,12 +6395,12 @@
         <li><a href="autodoc/hls4ml.backends.vivado.passes.html#hls4ml.backends.vivado.passes.fifo_depth_optimization.set_fifo_depth">(in module hls4ml.backends.vivado.passes.fifo_depth_optimization)</a>
 </li>
       </ul></li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autodoc/hls4ml.utils.html#hls4ml.utils.fixed_point_utils.FixedPointEmulator.set_msb_bits">set_msb_bits() (hls4ml.utils.fixed_point_utils.FixedPointEmulator method)</a>
 </li>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.graph.HLSConfig.set_name_config">set_name_config() (hls4ml.model.graph.HLSConfig method)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autodoc/hls4ml.backends.vitis.passes.html#hls4ml.backends.vitis.passes.fifo_depth_optimization.set_optimized_fifo_depths">set_optimized_fifo_depths() (in module hls4ml.backends.vitis.passes.fifo_depth_optimization)</a>
 </li>
       <li><a href="autodoc/hls4ml.backends.fpga.html#hls4ml.backends.fpga.fpga_backend.FPGABackend.set_target_reuse_factor">set_target_reuse_factor() (hls4ml.backends.fpga.fpga_backend.FPGABackend method)</a>
@@ -6186,6 +6423,8 @@
 </li>
       <li><a href="autodoc/hls4ml.backends.altera.passes.html#hls4ml.backends.altera.passes.recurrent_templates.SimpleRNNFunctionTemplate">SimpleRNNFunctionTemplate (class in hls4ml.backends.altera.passes.recurrent_templates)</a>
 </li>
+      <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.FlatOrder.size">size (hls4ml.model.external_parameters.FlatOrder property)</a>
+</li>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.types.TensorVariable.size">size() (hls4ml.model.types.TensorVariable method)</a>
 
       <ul>
@@ -6195,6 +6434,8 @@
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.types.TensorVariable.size_cpp">size_cpp() (hls4ml.model.types.TensorVariable method)</a>
 </li>
       <li><a href="autodoc/hls4ml.backends.fpga.passes.html#hls4ml.backends.fpga.passes.remove_softmax.SkipSoftmax">SkipSoftmax (class in hls4ml.backends.fpga.passes.remove_softmax)</a>
+</li>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.LoaderGeometry.slot">slot() (hls4ml.contrib.parameter_banks.package.LoaderGeometry method)</a>
 </li>
       <li><a href="autodoc/hls4ml.backends.xls.html#hls4ml.backends.xls.xls_types.sN">sN() (in module hls4ml.backends.xls.xls_types)</a>
 </li>
@@ -6217,6 +6458,8 @@
       <li><a href="autodoc/hls4ml.backends.vivado.passes.html#hls4ml.backends.vivado.passes.core_templates.SoftmaxFunctionTemplate">SoftmaxFunctionTemplate (class in hls4ml.backends.vivado.passes.core_templates)</a>
 </li>
       <li><a href="autodoc/hls4ml.converters.keras_v3.html#hls4ml.converters.keras_v3.core.SoftmaxHandler">SoftmaxHandler (class in hls4ml.converters.keras_v3.core)</a>
+</li>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.solution_verilog_dir">solution_verilog_dir() (in module hls4ml.contrib.parameter_banks.interface)</a>
 </li>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.types.Source">Source (class in hls4ml.model.types)</a>
 </li>
@@ -6416,6 +6659,8 @@
         <li><a href="autodoc/hls4ml.backends.html#hls4ml.backends.template.FunctionCallTemplate.transform">(hls4ml.backends.template.FunctionCallTemplate method)</a>
 </li>
         <li><a href="autodoc/hls4ml.backends.html#hls4ml.backends.template.Template.transform">(hls4ml.backends.template.Template method)</a>
+</li>
+        <li><a href="autodoc/hls4ml.backends.vitis.passes.html#hls4ml.backends.vitis.passes.external_parameters.DescribeExternalParameters.transform">(hls4ml.backends.vitis.passes.external_parameters.DescribeExternalParameters method)</a>
 </li>
         <li><a href="autodoc/hls4ml.backends.vitis.passes.html#hls4ml.backends.vitis.passes.feature_check.ValidateConvImplementation.transform">(hls4ml.backends.vitis.passes.feature_check.ValidateConvImplementation method)</a>
 </li>
@@ -6670,10 +6915,16 @@
 </li>
       <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.hgq_proxy_model.UnaryLUT">UnaryLUT (class in hls4ml.model.optimizer.passes.hgq_proxy_model)</a>
 </li>
-      <li><a href="autodoc/hls4ml.converters.html#hls4ml.converters.keras_v3_to_hls.UniqueName">UniqueName (class in hls4ml.converters.keras_v3_to_hls)</a>
+      <li><a href="autodoc/hls4ml.backends.vitis.passes.html#hls4ml.backends.vitis.passes.external_parameters.Unbankable">Unbankable</a>
+</li>
+      <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.ExternalParameterManifest.undescribed">undescribed (hls4ml.model.external_parameters.ExternalParameterManifest property)</a>
+</li>
+      <li><a href="autodoc/hls4ml.model.html#hls4ml.model.external_parameters.unencodable_reason">unencodable_reason() (in module hls4ml.model.external_parameters)</a>
 </li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="autodoc/hls4ml.converters.html#hls4ml.converters.keras_v3_to_hls.UniqueName">UniqueName (class in hls4ml.converters.keras_v3_to_hls)</a>
+</li>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.types.UnspecifiedPrecisionType">UnspecifiedPrecisionType (class in hls4ml.model.types)</a>
 </li>
       <li><a href="autodoc/hls4ml.optimization.dsp_aware_pruning.html#hls4ml.optimization.dsp_aware_pruning.config.SUPPORTED_STRUCTURES.UNSTRUCTURED">UNSTRUCTURED (hls4ml.optimization.dsp_aware_pruning.config.SUPPORTED_STRUCTURES attribute)</a>
@@ -6730,11 +6981,13 @@
 </li>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.types.Variable">Variable (class in hls4ml.model.types)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autodoc/hls4ml.backends.fpga.html#hls4ml.backends.fpga.fpga_types.VariableDefinition">VariableDefinition (class in hls4ml.backends.fpga.fpga_types)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.attributes.VariableMapping">VariableMapping (class in hls4ml.model.attributes)</a>
+</li>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.verify">verify() (in module hls4ml.contrib.parameter_banks.interface)</a>
 </li>
       <li><a href="autodoc/hls4ml.backends.vitis.html#hls4ml.backends.vitis.vitis_backend.VitisBackend">VitisBackend (class in hls4ml.backends.vitis.vitis_backend)</a>
 </li>
@@ -6794,6 +7047,8 @@
 </li>
       <li><a href="autodoc/hls4ml.model.optimizer.html#hls4ml.model.optimizer.optimizer.WrappedOptimizerPass">WrappedOptimizerPass (class in hls4ml.model.optimizer.optimizer)</a>
 </li>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.Wrapper">Wrapper (class in hls4ml.contrib.parameter_banks.package)</a>
+</li>
       <li><a href="autodoc/hls4ml.backends.fpga.html#hls4ml.backends.fpga.fpga_backend.FPGABackend.write">write() (hls4ml.backends.fpga.fpga_backend.FPGABackend method)</a>
 
       <ul>
@@ -6805,6 +7060,8 @@
       <li><a href="autodoc/hls4ml.writer.html#hls4ml.writer.altera_writer.AlteraWriter.write_activation_tables">write_activation_tables() (hls4ml.writer.altera_writer.AlteraWriter method)</a>
 </li>
       <li><a href="autodoc/hls4ml.writer.html#hls4ml.writer.vivado_accelerator_writer.VivadoAcceleratorWriter.write_axi_wrapper">write_axi_wrapper() (hls4ml.writer.vivado_accelerator_writer.VivadoAcceleratorWriter method)</a>
+</li>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.Wrapper.write_bd_shim">write_bd_shim() (hls4ml.contrib.parameter_banks.package.Wrapper method)</a>
 </li>
       <li><a href="autodoc/hls4ml.writer.html#hls4ml.writer.vivado_accelerator_writer.VivadoAcceleratorWriter.write_board_script">write_board_script() (hls4ml.writer.vivado_accelerator_writer.VivadoAcceleratorWriter method)</a>
 </li>
@@ -6878,6 +7135,8 @@
         <li><a href="autodoc/hls4ml.writer.html#hls4ml.writer.vivado_accelerator_writer.VivadoAcceleratorWriter.write_driver">(hls4ml.writer.vivado_accelerator_writer.VivadoAcceleratorWriter method)</a>
 </li>
       </ul></li>
+      <li><a href="autodoc/hls4ml.writer.html#hls4ml.writer.vitis_writer.VitisWriter.write_external_parameter_manifest">write_external_parameter_manifest() (hls4ml.writer.vitis_writer.VitisWriter method)</a>
+</li>
       <li><a href="autodoc/hls4ml.writer.html#hls4ml.writer.altera_writer.AlteraWriter.write_generated_code">write_generated_code() (hls4ml.writer.altera_writer.AlteraWriter method)</a>
 
       <ul>
@@ -6914,13 +7173,15 @@
         <li><a href="autodoc/hls4ml.writer.html#hls4ml.writer.xls_writer.XLSWriter.write_hls">(hls4ml.writer.xls_writer.XLSWriter method)</a>
 </li>
       </ul></li>
-      <li><a href="autodoc/hls4ml.writer.html#hls4ml.writer.coyote_writer.CoyoteWriter.write_host_code">write_host_code() (hls4ml.writer.coyote_writer.CoyoteWriter method)</a>
-</li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="autodoc/hls4ml.writer.html#hls4ml.writer.coyote_writer.CoyoteWriter.write_host_code">write_host_code() (hls4ml.writer.coyote_writer.CoyoteWriter method)</a>
+</li>
       <li><a href="autodoc/hls4ml.writer.html#hls4ml.writer.xls_writer.XLSWriter.write_layer">write_layer() (hls4ml.writer.xls_writer.XLSWriter method)</a>
 </li>
       <li><a href="autodoc/hls4ml.writer.html#hls4ml.writer.xls_writer.XLSWriter.write_layers">write_layers() (hls4ml.writer.xls_writer.XLSWriter method)</a>
+</li>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.pack.BankImage.write_mem">write_mem() (hls4ml.contrib.parameter_banks.pack.BankImage method)</a>
 </li>
       <li><a href="autodoc/hls4ml.writer.html#hls4ml.writer.coyote_writer.CoyoteWriter.write_model_wrapper">write_model_wrapper() (hls4ml.writer.coyote_writer.CoyoteWriter method)</a>
 </li>
@@ -7028,6 +7289,8 @@
         <li><a href="autodoc/hls4ml.writer.html#hls4ml.writer.vivado_writer.VivadoWriter.write_test_bench">(hls4ml.writer.vivado_writer.VivadoWriter method)</a>
 </li>
       </ul></li>
+      <li><a href="autodoc/hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.Wrapper.write_top">write_top() (hls4ml.contrib.parameter_banks.package.Wrapper method)</a>
+</li>
       <li><a href="autodoc/hls4ml.utils.html#hls4ml.utils.simulation_utils.write_verilog_testbench">write_verilog_testbench() (in module hls4ml.utils.simulation_utils)</a>
 </li>
       <li><a href="autodoc/hls4ml.writer.html#hls4ml.writer.altera_writer.AlteraWriter.write_weights">write_weights() (hls4ml.writer.altera_writer.AlteraWriter method)</a>

@@ -92,6 +92,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../advanced/snn.html">Spiking Neural Networks (PyTorch/SNN)</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../advanced/model_optimization.html">Hardware-aware Optimization API</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../advanced/bramfactor.html">Loading weights from external BRAM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/runtime_parameter_banks.html">Runtime parameter banks</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../advanced/plugins.html">External Backend and Writer Plugins</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Internals</span></p>
@@ -139,6 +140,92 @@
              
   <section id="hls4ml-contrib-package">
 <h1>hls4ml.contrib package<a class="headerlink" href="#hls4ml-contrib-package" title="Link to this heading"></a></h1>
+<section id="subpackages">
+<h2>Subpackages<a class="headerlink" href="#subpackages" title="Link to this heading"></a></h2>
+<div class="toctree-wrapper compound">
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html">hls4ml.contrib.parameter_banks package</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#submodules">Submodules</a></li>
+<li class="toctree-l2"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#module-hls4ml.contrib.parameter_banks.interface">hls4ml.contrib.parameter_banks.interface module</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.BramInterface"><code class="docutils literal notranslate"><span class="pre">BramInterface</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.BramInterface.bank_stride_words"><code class="docutils literal notranslate"><span class="pre">BramInterface.bank_stride_words</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.BramInterface.describe"><code class="docutils literal notranslate"><span class="pre">BramInterface.describe()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.BramInterface.loader_data_width"><code class="docutils literal notranslate"><span class="pre">BramInterface.loader_data_width</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.BramInterface.loader_depth"><code class="docutils literal notranslate"><span class="pre">BramInterface.loader_depth</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.InterfaceMismatch"><code class="docutils literal notranslate"><span class="pre">InterfaceMismatch</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.ParameterInterface"><code class="docutils literal notranslate"><span class="pre">ParameterInterface</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.ParameterInterface.describe"><code class="docutils literal notranslate"><span class="pre">ParameterInterface.describe()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.ParameterInterface.kind"><code class="docutils literal notranslate"><span class="pre">ParameterInterface.kind</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.ParameterInterface.loader_data_width"><code class="docutils literal notranslate"><span class="pre">ParameterInterface.loader_data_width</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.ParameterInterface.loader_depth"><code class="docutils literal notranslate"><span class="pre">ParameterInterface.loader_depth</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.ParameterInterface.name"><code class="docutils literal notranslate"><span class="pre">ParameterInterface.name</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.ScalarBundleInterface"><code class="docutils literal notranslate"><span class="pre">ScalarBundleInterface</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.ScalarBundleInterface.describe"><code class="docutils literal notranslate"><span class="pre">ScalarBundleInterface.describe()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.ScalarBundleInterface.loader_data_width"><code class="docutils literal notranslate"><span class="pre">ScalarBundleInterface.loader_data_width</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.ScalarBundleInterface.loader_depth"><code class="docutils literal notranslate"><span class="pre">ScalarBundleInterface.loader_depth</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.ScalarBundleInterface.n_scalars"><code class="docutils literal notranslate"><span class="pre">ScalarBundleInterface.n_scalars</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.bram_is_read_only"><code class="docutils literal notranslate"><span class="pre">bram_is_read_only()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.bram_port_b_unused"><code class="docutils literal notranslate"><span class="pre">bram_port_b_unused()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.bram_ports_use_ap_clk"><code class="docutils literal notranslate"><span class="pre">bram_ports_use_ap_clk()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.parse_addr_shift"><code class="docutils literal notranslate"><span class="pre">parse_addr_shift()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.parse_rtl_ports"><code class="docutils literal notranslate"><span class="pre">parse_rtl_ports()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.solution_verilog_dir"><code class="docutils literal notranslate"><span class="pre">solution_verilog_dir()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.interface.verify"><code class="docutils literal notranslate"><span class="pre">verify()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#module-hls4ml.contrib.parameter_banks.pack">hls4ml.contrib.parameter_banks.pack module</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.pack.BankImage"><code class="docutils literal notranslate"><span class="pre">BankImage</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.pack.BankImage.data_width"><code class="docutils literal notranslate"><span class="pre">BankImage.data_width</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.pack.BankImage.image"><code class="docutils literal notranslate"><span class="pre">BankImage.image</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.pack.BankImage.kind"><code class="docutils literal notranslate"><span class="pre">BankImage.kind</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.pack.BankImage.name"><code class="docutils literal notranslate"><span class="pre">BankImage.name</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.pack.BankImage.write_mem"><code class="docutils literal notranslate"><span class="pre">BankImage.write_mem()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.pack.PackingUnsupported"><code class="docutils literal notranslate"><span class="pre">PackingUnsupported</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.pack.pack_banks"><code class="docutils literal notranslate"><span class="pre">pack_banks()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#module-hls4ml.contrib.parameter_banks.package">hls4ml.contrib.parameter_banks.package module</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.InterfaceUnsupported"><code class="docutils literal notranslate"><span class="pre">InterfaceUnsupported</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.LoaderGeometry"><code class="docutils literal notranslate"><span class="pre">LoaderGeometry</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.LoaderGeometry.describe"><code class="docutils literal notranslate"><span class="pre">LoaderGeometry.describe()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.LoaderGeometry.slot"><code class="docutils literal notranslate"><span class="pre">LoaderGeometry.slot()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.LoaderSlot"><code class="docutils literal notranslate"><span class="pre">LoaderSlot</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.LoaderSlot.describe"><code class="docutils literal notranslate"><span class="pre">LoaderSlot.describe()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.LoaderSlot.name"><code class="docutils literal notranslate"><span class="pre">LoaderSlot.name</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.Wrapper"><code class="docutils literal notranslate"><span class="pre">Wrapper</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.Wrapper.describe"><code class="docutils literal notranslate"><span class="pre">Wrapper.describe()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.Wrapper.init_default"><code class="docutils literal notranslate"><span class="pre">Wrapper.init_default()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.Wrapper.init_params"><code class="docutils literal notranslate"><span class="pre">Wrapper.init_params</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.Wrapper.passthrough"><code class="docutils literal notranslate"><span class="pre">Wrapper.passthrough</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.Wrapper.port_lines"><code class="docutils literal notranslate"><span class="pre">Wrapper.port_lines()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.Wrapper.port_names"><code class="docutils literal notranslate"><span class="pre">Wrapper.port_names()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.Wrapper.ram_style"><code class="docutils literal notranslate"><span class="pre">Wrapper.ram_style()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.Wrapper.write_bd_shim"><code class="docutils literal notranslate"><span class="pre">Wrapper.write_bd_shim()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.Wrapper.write_top"><code class="docutils literal notranslate"><span class="pre">Wrapper.write_top()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.fingerprint_ip"><code class="docutils literal notranslate"><span class="pre">fingerprint_ip()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#hls4ml.contrib.parameter_banks.package.package"><code class="docutils literal notranslate"><span class="pre">package()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="hls4ml.contrib.parameter_banks.html#module-hls4ml.contrib.parameter_banks">Module contents</a></li>
+</ul>
+</li>
+</ul>
+</div>
+</section>
 <section id="submodules">
 <h2>Submodules<a class="headerlink" href="#submodules" title="Link to this heading"></a></h2>
 </section>

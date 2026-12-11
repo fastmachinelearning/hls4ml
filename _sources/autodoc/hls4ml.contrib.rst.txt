@@ -1,6 +1,14 @@
 hls4ml.contrib package
 ======================
 
+Subpackages
+-----------
+
+.. toctree::
+   :maxdepth: 4
+
+   hls4ml.contrib.parameter_banks
+
 Submodules
 ----------
 

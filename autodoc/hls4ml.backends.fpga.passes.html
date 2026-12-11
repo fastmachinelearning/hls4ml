@@ -94,6 +94,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../advanced/snn.html">Spiking Neural Networks (PyTorch/SNN)</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../advanced/model_optimization.html">Hardware-aware Optimization API</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../advanced/bramfactor.html">Loading weights from external BRAM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/runtime_parameter_banks.html">Runtime parameter banks</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../advanced/plugins.html">External Backend and Writer Plugins</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Internals</span></p>
@@ -161,6 +162,7 @@
 <dt class="sig sig-object py" id="hls4ml.backends.fpga.passes.bram_weights.RegisterBramWeights">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hls4ml.backends.fpga.passes.bram_weights.</span></span><span class="sig-name descname"><span class="pre">RegisterBramWeights</span></span><a class="headerlink" href="#hls4ml.backends.fpga.passes.bram_weights.RegisterBramWeights" title="Link to this definition"></a></dt>
 <dd><p>Bases: <a class="reference internal" href="hls4ml.model.optimizer.html#hls4ml.model.optimizer.optimizer.OptimizerPass" title="hls4ml.model.optimizer.optimizer.OptimizerPass"><code class="xref py py-class docutils literal notranslate"><span class="pre">OptimizerPass</span></code></a></p>
+<p>Convert selected weight variables to external BRAM-interface variables.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="hls4ml.backends.fpga.passes.bram_weights.RegisterBramWeights.match">
 <span class="sig-name descname"><span class="pre">match</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">node</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.backends.fpga.passes.bram_weights.RegisterBramWeights.match" title="Link to this definition"></a></dt>
