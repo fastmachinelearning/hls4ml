@@ -1,7 +1,9 @@
 import inspect
 import os
+import warnings
 from pathlib import Path
 
+from hls4ml.backends.supported_features import SupportedFeatures
 from hls4ml.backends.template import Template
 from hls4ml.model.flow import get_backend_flows, update_flow
 from hls4ml.model.optimizer import (
@@ -18,7 +20,45 @@ class Backend:
     def __init__(self, name):
         self.name = name
         self.custom_source = {}
+        self.supported_features = self._load_supported_features()
         self._init_optimizers()
+
+    def _load_supported_features(self, cls=None):
+        """Load the features the backend supports from ``supported_features.yaml`` in the directory of the backend's
+        own class. A backend class that supports the same cases as another, or fewer, can instead set
+        ``supported_features_from`` to that class, to use its features. A file of its own is then added to them, and
+        can only add limitations and layers. The setting is not inherited, and a backend does not use the file of the
+        backend class it extends.
+
+        Args:
+            cls (type, optional): The backend class whose features to load. Defaults to the class of the backend.
+
+        Raises:
+            ValueError: If the file of a backend that sets ``supported_features_from`` repeats the name of a
+                limitation it adds to.
+
+        Returns:
+            SupportedFeatures: The supported features, or ``None`` for a backend with neither the file nor the setting,
+                which is not checked.
+        """
+
+        cls = cls or type(self)
+        path = os.path.join(os.path.dirname(inspect.getfile(cls)), 'supported_features.yaml')
+        if 'supported_features_from' in vars(cls):
+            features = self._load_supported_features(cls.supported_features_from)
+            if features is not None and os.path.isfile(path):
+                features.add_limitations(SupportedFeatures.from_file(path), path)
+            return features
+        if not os.path.isfile(path):
+            warnings.warn(
+                f'The {self.name} backend has no supported features file, expected {path}, so models are not checked '
+                f'against it. Add the file, or set supported_features_from in {cls.__name__} to the backend class whose '
+                'features it should use. A backend with neither will not load in a future version',
+                FutureWarning,
+                stacklevel=2,
+            )
+            return None
+        return SupportedFeatures.from_file(path)
 
     def _init_optimizers(self):
         optimizers = {}
@@ -138,16 +178,66 @@ class Backend:
             for f in flow:
                 update_flow(f, add_optimizers=[opt_name])
 
-    def register_template(self, template_cls):
-        """Register a template "optimizer".
+    def register_feature(self, layer_class, templates=(), limitations=None):
+        """Declare that the backend supports a layer, and register the templates that write the layer's code. For a
+        layer the backend already supports, such as when adding another implementation of it, the templates are
+        registered and the limitations are added to those the layer has.
 
-        E.g., function call template or op configuration template.
+        Example::
+
+            backend.register_feature(
+                HReverse,
+                templates=[HReverseConfigTemplate, HReverseFunctionTemplate],
+                limitations={
+                    'io_stream': {
+                        'description': 'streaming input and output (io_stream)',
+                        'when': {'io_type': {'in': ['io_stream']}},
+                    },
+                },
+            )
+
+        Args:
+            layer_class (class): The layer class.
+            templates (list, optional): The template classes of the layer, such as its configuration template and its
+                function call template. Defaults to no templates.
+            limitations (dict, optional): The cases of the layer the backend does not support, in the form of a layer
+                entry of a supported features file: each key names a limitation and holds its ``description`` and
+                ``when``. Defaults to ``None``, meaning the layer is fully supported, or keeps the limitations it has.
+
+        Raises:
+            ValueError: If the layer already has a limitation of the same name, or a limitation does not follow the
+                format.
+        """
+
+        if self.supported_features is not None:
+            self.supported_features.add_layer(layer_class, limitations, f'register_feature on the {self.name} backend')
+        for template_cls in templates:
+            self._add_template(template_cls)
+
+    def register_template(self, template_cls):
+        """Register a template "optimizer", such as a function call template or a configuration template.
+
+        Deprecated: use ``register_feature``, which also declares the layer as supported. The layers of the template
+        that have no entry in the supported features of the backend are marked as fully supported.
 
         Args:
             template_cls (class): Template to register.
         """
+
+        warnings.warn(
+            'register_template is deprecated and will be removed in a future version, use register_feature instead',
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        template = self._add_template(template_cls)
+        for layer_class in template.layer_class:
+            if self.supported_features is not None and layer_class not in self.supported_features:
+                self.supported_features.add_layer(layer_class)
+
+    def _add_template(self, template_cls):
         template = template_cls()
         register_pass(template.get_name(), template, backend=self.name)
+        return template
 
 
 backend_map = {}

@@ -173,10 +173,9 @@ class Layer(Serializable):
             exp_attr = all_attributes.pop(attr_name, None)
             if exp_attr is not None:
                 if not exp_attr.validate_value(attr_value):
-                    expected = f'one of {exp_attr.choices}' if isinstance(exp_attr, ChoiceAttribute) else exp_attr.value_type
                     raise Exception(
                         'Unexpected value of attribute "{}" of layer "{}" ({}). Expected {}, got {} ({})'.format(
-                            attr_name, self.name, self.class_name, expected, type(attr_value), attr_value
+                            attr_name, self.name, self.class_name, exp_attr.describe_expected(), type(attr_value), attr_value
                         )
                     )
                 if isinstance(exp_attr, ChoiceAttribute):

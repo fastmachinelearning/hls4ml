@@ -618,8 +618,6 @@ class FPGABackend(Backend):
             stride_width = stride
 
         # Current limitations
-        assert kernel_height == kernel_width
-        assert stride_height == stride_width
         assert pad == 0
 
         if kernel_height >= stride_height:

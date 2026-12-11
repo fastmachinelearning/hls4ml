@@ -45,8 +45,8 @@ def register_clone(backend):
     # Register the optimization passes
     backend.register_pass('clone_output', CloneOutput)
 
-    # Register template passes
-    backend.register_template(CloneFunctionTemplate)
+    # Declare the layer as supported and register its templates
+    backend.register_feature(Clone, templates=[CloneFunctionTemplate])
 
 
 class CloneOutput(OptimizerPass):

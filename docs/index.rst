@@ -34,6 +34,7 @@
     :glob:
     :caption: Backends
 
+    backend/supported_features
     backend/vitis
     backend/accelerator
     backend/altera
