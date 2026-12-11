@@ -10,6 +10,9 @@ The layouts at the model inputs and outputs are set by ``InputLayout`` and ``Out
 configuration: ``'source'`` keeps the source framework's order, ``'native'`` uses the order the adjacent operation
 needs. Either can be a dict keyed by tensor name. The resulting layouts are stored in ``model.io_layouts``.
 
+A layer class outside hls4ml, such as one added through the Extension API, can declare how it uses the layout with a
+class attribute ``layout``: ``'channels_last'``, ``'source'`` or ``'elementwise'``.
+
 Similar in spirit to https://github.com/fastmachinelearning/qonnx/blob/main/src/qonnx/transformation/channels_last.py
 """
 
@@ -94,6 +97,7 @@ _last_axis_layers = (
     StreamingSNN,
 )
 _elementwise_layers = (Activation, Merge, ApplyAlpha, FixedPointQuantizer)
+_declared_kinds = ('channels_last', 'source', 'elementwise')
 
 
 def _identity(rank):
@@ -110,6 +114,11 @@ def transpose_perm(state, target):
 
 
 def _layout_kind(node):
+    declared = getattr(type(node), 'layout', None)
+    if declared is not None:
+        if declared not in _declared_kinds:
+            raise ValueError(f"{node.class_name}.layout must be one of {_declared_kinds}, got '{declared}'.")
+        return declared
     if isinstance(node, ApplyAlpha):  # A BatchNormalization subclass, but element-wise
         return 'elementwise'
     if isinstance(node, _channel_axis_layers):
@@ -142,6 +151,14 @@ def _contract(model, key, name):
     return value
 
 
+def _check_contract_names(model, key, names):
+    value = _model_config(model).get(key, 'source')
+    if isinstance(value, dict):
+        unknown = [name for name in value if name not in names]
+        if unknown:
+            raise ValueError(f'{key} names {unknown} match no model {key[:-6].lower()}; the names are {names}.')
+
+
 class LayoutInference(ModelOptimizerPass):
     """Stores every tensor in the order its consumers need, inserting Transpose layers where they disagree."""
 
@@ -158,6 +175,9 @@ class LayoutInference(ModelOptimizerPass):
         self.warned_classes = set()
         self.nop_transposes = []
 
+        _check_contract_names(model, 'InputLayout', list(model.inputs))
+        _check_contract_names(model, 'OutputLayout', list(model.outputs))
+
         io_layouts = {'inputs': [], 'outputs': []}
         for node in list(model.graph.values()):
             if isinstance(node, Input):
@@ -169,9 +189,13 @@ class LayoutInference(ModelOptimizerPass):
             io_layouts['outputs'].append(self._set_output_layout(i, out_name))
 
         for node in self.nop_transposes:
-            model.remove_node(node)
-        for entry, name in zip(io_layouts['outputs'], model.outputs):
-            entry['name'] = name
+            if node.inputs[0] in model.outputs and node.outputs[0] in model.outputs:
+                # Removing it would make one tensor two model outputs, so it becomes a copy
+                copy = model.make_node(Activation, node.name, {'activation': 'linear'}, node.inputs, node.outputs)
+                copy.get_output_variable().type.precision = node.get_input_variable().type.precision
+                model.replace_node(node, copy)
+            else:
+                model.remove_node(node)
 
         model.io_layouts = io_layouts
         model.tensor_layouts = {name: list(state) for name, state in self.states.items()}
@@ -223,13 +247,16 @@ class LayoutInference(ModelOptimizerPass):
         layout = _contract(self.model, 'OutputLayout', out_name)
         source_shape = [var.shape[perm.index(i)] for i in range(rank)]
         if layout == 'source' and perm != _identity(rank):
-            transpose = self._make_transpose(out_name, perm, _identity(rank), f'transpose_output_{out_name}', None)
-            self.model.outputs[index] = transpose.outputs[0]
+            key = (out_name, _identity(rank))
+            if key not in self.transposes:
+                transpose = self._make_transpose(out_name, perm, _identity(rank), f'transpose_output_{out_name}', None)
+                self.transposes[key] = transpose.outputs[0]
+            self.model.outputs[index] = self.transposes[key]
             if var.type.name == 'result_t':
                 # The former output keeps its own type; result_t moves to the new output
                 producer = next(n for n in self.model.graph.values() if out_name in n.outputs)
                 var.type.name = f'layer{producer.index}_t'
-            self.model.register_output_variable(transpose.outputs[0], transpose.get_output_variable())
+            self.model.register_output_variable(self.transposes[key], self.model.output_vars[self.transposes[key]])
             perm = _identity(rank)
         return {'name': out_name, 'layout': layout, 'source_shape': source_shape, 'perm': list(perm)}
 

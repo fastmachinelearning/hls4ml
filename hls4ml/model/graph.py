@@ -373,6 +373,8 @@ class ModelGraph(Serializable):
         model = cls(config, graph_state_dict['inputs'], graph_state_dict['outputs'])
         model._applied_flows = graph_state_dict['applied_flows']
         model.index = graph_state_dict['index']
+        model.io_layouts = graph_state_dict.get('io_layouts')
+        model.tensor_layouts = graph_state_dict.get('tensor_layouts')
 
         return model
 
@@ -956,6 +958,8 @@ class ModelGraph(Serializable):
             'outputs': self.outputs.copy(),
             'index': self.index,
             'applied_flows': applied_flows,
+            'io_layouts': self.io_layouts,
+            'tensor_layouts': self.tensor_layouts,
         }
 
         return state

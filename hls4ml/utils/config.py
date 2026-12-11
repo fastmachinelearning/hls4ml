@@ -294,10 +294,10 @@ def config_from_keras_model(
     return config
 
 
-_input_layout_from_channels_last_conversion = {'full': 'source', 'internal': 'native', 'off': None}
+_input_layout_from_channels_last_conversion = {'full': 'source', 'internal': 'native', 'off': 'source'}
 
 
-def resolve_pytorch_layout_config(model_config):
+def resolve_pytorch_layout_config(model_config, fill_defaults=True):
     """Translate the deprecated ``ChannelsLastConversion`` and ``TransposeOutputs`` keys of a PyTorch model
     configuration into ``InputLayout`` and ``OutputLayout``, and fill in the defaults.
 
@@ -305,6 +305,7 @@ def resolve_pytorch_layout_config(model_config):
 
     Args:
         model_config (dict): The 'Model' section of the HLS config. It is modified in place.
+        fill_defaults (bool, optional): Whether to set ``LayoutInference`` and the layouts the config leaves out.
 
     Returns:
         dict: The updated 'Model' section.
@@ -325,7 +326,7 @@ def resolve_pytorch_layout_config(model_config):
         warnings.warn(
             'ChannelsLastConversion and TransposeOutputs are deprecated; use InputLayout and OutputLayout '
             "('source' or 'native') instead.",
-            DeprecationWarning,
+            FutureWarning,
             stacklevel=3,
         )
         if channels_last_conversion is not None:
@@ -333,12 +334,15 @@ def resolve_pytorch_layout_config(model_config):
                 raise ValueError(
                     f"ChannelsLastConversion must be 'full', 'internal' or 'off', got '{channels_last_conversion}'."
                 )
-            input_layout = _input_layout_from_channels_last_conversion[channels_last_conversion]
-            if input_layout is not None:
-                model_config['InputLayout'] = input_layout
-        if transpose_outputs is not None:
+            model_config['InputLayout'] = _input_layout_from_channels_last_conversion[channels_last_conversion]
+        if channels_last_conversion == 'off':
+            # Outputs were never transposed with 'off', so they stayed in PyTorch's order
+            model_config['OutputLayout'] = 'source'
+        elif transpose_outputs is not None:
             model_config['OutputLayout'] = 'source' if transpose_outputs else 'native'
 
+    if not fill_defaults:
+        return model_config
     model_config['LayoutInference'] = True
     model_config.setdefault('InputLayout', 'source')
     model_config.setdefault('OutputLayout', 'source')
@@ -388,15 +392,17 @@ def config_from_pytorch_model(
             be an explicit precision: 'auto' is not allowed.
         default_reuse_factor (int, optional): Default reuse factor. Defaults to 1.
         channels_last_conversion (str, optional): Deprecated, use ``input_layout``. 'full' maps to
-            ``input_layout='source'``, 'internal' to ``input_layout='native'``; 'off' has no effect.
+            ``input_layout='source'``, 'internal' to ``input_layout='native'``, and 'off' to 'source' for both
+            inputs and outputs.
         transpose_outputs (bool, optional): Deprecated, use ``output_layout``. True maps to
-            ``output_layout='source'``, False to ``output_layout='native'``.
+            ``output_layout='source'``, False to ``output_layout='native'``. Ignored with
+            ``channels_last_conversion='off'``.
         max_precision (str or None, optional): Maximum width precision to use. Defaults to None, meaning no maximum.
             Note:  Only integer and fixed precisions are supported
         input_layout (str or dict, optional): Layout of the model inputs, 'source' (default) or 'native'. A dict
-            keyed by input name sets it per input.
+            keyed by input name sets it per input. Left out of the config unless given.
         output_layout (str or dict, optional): Layout of the model outputs, 'source' (default) or 'native'. A dict
-            keyed by output name sets it per output.
+            keyed by output name sets it per output. Left out of the config unless given.
 
     Raises:
         Exception: If PyTorch model has layers not supported by hls4ml.
@@ -428,7 +434,7 @@ def config_from_pytorch_model(
         model_config['InputLayout'] = input_layout
     if output_layout is not None:
         model_config['OutputLayout'] = output_layout
-    resolve_pytorch_layout_config(model_config)
+    resolve_pytorch_layout_config(model_config, fill_defaults=False)
     model_config['Strategy'] = 'Latency'
 
     config['Model'] = model_config

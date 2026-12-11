@@ -33,15 +33,26 @@ arguments of :py:func:`~hls4ml.utils.config.config_from_pytorch_model` (``InputL
   layer uses. ``hls_model.get_io_layouts()`` reports that order for each input and output, and
   ``hls4ml.utils.transpose_utils.to_native_layout`` and ``to_source_layout`` convert NumPy arrays.
 
-Either argument can be a dict keyed by input or output name to set the layout per tensor. Transposes in ``io_stream``
-buffer a whole tensor, and ``hls4ml`` warns when it inserts one; ``'native'`` layouts avoid those at the boundary.
+Either argument can be a dict keyed by the input or output names that ``get_io_layouts()`` reports to set the layout
+per tensor; a name that matches no input or output is an error.
 
-The ``channels_last_conversion`` and ``transpose_outputs`` arguments are deprecated. ``'full'`` corresponds to
-``input_layout='source'``, ``'internal'`` to ``input_layout='native'``, and ``'off'`` has no effect;
-``transpose_outputs=True`` corresponds to ``output_layout='source'`` and ``False`` to ``output_layout='native'``.
+Transposes in ``io_stream`` buffer a whole tensor in registers, and ``hls4ml`` warns when it inserts one. With the
+default ``'source'`` output layout, a model whose output comes from a convolution, pooling, padding or upsampling
+layer gets such a transpose at the output, which costs a lot for image-sized outputs. ``'native'`` layouts avoid
+transposes at the boundary.
+
+The ``channels_last_conversion`` and ``transpose_outputs`` arguments, and the ``ChannelsLastConversion`` and
+``TransposeOutputs`` keys, are deprecated. ``'full'`` corresponds to ``input_layout='source'``, ``'internal'`` to
+``input_layout='native'``, and ``'off'`` to ``'source'`` for both inputs and outputs, ignoring ``transpose_outputs``;
+otherwise ``transpose_outputs=True`` corresponds to ``output_layout='source'`` and ``False`` to
+``output_layout='native'``. With ``'off'``, pooling, padding and upsampling layers are now also computed channels-last,
+so such a model gets transposes around them that it did not have before.
 Setting ``LayoutInference`` to ``False`` in the ``Model`` section temporarily restores the previous conversion.
 
-Custom PyTorch layers can be supported through the :ref:`Extension API`; see that page for details.
+Custom PyTorch layers can be supported through the :ref:`Extension API`; see that page for details. Their ``hls4ml``
+layer class can set a class attribute ``layout`` to ``'channels_last'``, ``'source'`` or ``'elementwise'`` to tell the
+layout inference how it uses its input; without it, the layer gets its input in PyTorch's order and a warning is
+printed.
 
 .. note::
     Experimental spiking layer support is available for selected modules. See :doc:`../advanced/snn` for details.
