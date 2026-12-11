@@ -7,13 +7,10 @@ from torch import nn
 
 import hls4ml
 from hls4ml.model.optimizer.passes.layout_inference import transpose_perm
+from hls4ml.utils.serialization import deserialize_model
 from hls4ml.utils.transpose_utils import to_native_layout, to_source_layout
 
 test_root_path = Path(__file__).parent
-
-atol = 0.03
-# LayerNorm uses lookup tables; 5e-2 matches test_layernorm_pytorch.py
-atol_overrides = {'layernorm_on_seq': 5e-2}
 
 
 class LinearOnSeq(nn.Module):
@@ -187,6 +184,79 @@ class TwoInputs(nn.Module):
         return self.fc(torch.cat([torch.flatten(self.c(image), 1), h[-1]], dim=1))
 
 
+class SimpleRNNHead(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.rnn = nn.RNN(5, 4, batch_first=True)
+        self.fc = nn.Linear(4, 2)
+
+    def forward(self, x):
+        _, h = self.rnn(x)
+        return self.fc(h[-1])
+
+
+class EinsumMatmul(nn.Module):
+    def forward(self, a, b):
+        return torch.einsum('bij,bjk->bik', a, b)
+
+
+class ConvFlattenAndLN(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.c = nn.Conv1d(2, 3, 3)
+        self.fc = nn.Linear(3 * 6, 4)
+        self.ln = nn.LayerNorm(6)
+
+    def forward(self, x):
+        y = self.c(x)
+        return self.fc(torch.flatten(y, 1)), self.ln(y)
+
+
+class ConvFlattenAndWidthLinear(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.c = nn.Conv1d(2, 3, 3)
+        self.fc = nn.Linear(3 * 6, 4)
+        self.width = nn.Linear(6, 4)
+
+    def forward(self, x):
+        y = self.c(x)
+        return self.fc(torch.flatten(y, 1)), self.width(y)
+
+
+class ConvOutputAndFlatten(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.c = nn.Conv1d(2, 3, 3)
+        self.fc = nn.Linear(3 * 6, 4)
+
+    def forward(self, x):
+        y = torch.relu(self.c(x))
+        return y, self.fc(torch.flatten(y, 1))
+
+
+class OutputAndPermuted(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.c = nn.Conv1d(2, 3, 3)
+
+    def forward(self, x):
+        y = torch.relu(self.c(x))
+        return y, y.permute(0, 2, 1)
+
+
+class WidthLinearAndPaddedConv(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.c1 = nn.Conv1d(2, 3, 3)
+        self.width = nn.Linear(6, 4)
+        self.c2 = nn.Conv1d(3, 2, 3, padding=1)
+
+    def forward(self, x):
+        y = self.c1(x)
+        return self.width(y), self.c2(y)
+
+
 # name: (constructor, input shapes without batch, default precision)
 models = {
     'mlp_1d': (lambda: nn.Sequential(nn.Linear(5, 3), nn.ReLU(), nn.Linear(3, 2)), [(5,)], 'ap_fixed<24,10>'),
@@ -210,19 +280,36 @@ models = {
     'token_linear_then_conv': (TokenLinearThenConv, [(8, 5)], 'ap_fixed<24,10>'),
     'fan_out': (FanOut, [(4, 6)], 'ap_fixed<32,16>'),
     'two_inputs': (TwoInputs, [(2, 5, 5), (6, 5)], 'ap_fixed<32,16>'),
+    'simple_rnn_head': (SimpleRNNHead, [(6, 5)], 'ap_fixed<32,16>'),
+    'einsum_matmul': (EinsumMatmul, [(3, 6), (6, 4)], 'ap_fixed<24,10>'),
+    'conv_flatten_and_ln': (ConvFlattenAndLN, [(2, 8)], 'ap_fixed<24,10>'),
+    'conv_flatten_and_width_linear': (ConvFlattenAndWidthLinear, [(2, 8)], 'ap_fixed<24,10>'),
+    'conv_output_and_flatten': (ConvOutputAndFlatten, [(2, 8)], 'ap_fixed<24,10>'),
+    'output_and_permuted': (OutputAndPermuted, [(2, 8)], 'ap_fixed<24,10>'),
+    'width_linear_and_padded_conv': (WidthLinearAndPaddedConv, [(2, 8)], 'ap_fixed<24,10>'),
 }
 
 atol = 0.03
 # LayerNorm and Softmax use lookup tables. With the default tables, softmax saturates near 0.24 for these logits, the
 # same as a 1-D softmax over one row does; normalising over the wrong axis gives errors around 0.3 to 0.5.
-atol_overrides = {'layernorm_on_seq': 5e-2, 'conv1d_softmax': 0.15}
+atol_overrides = {'layernorm_on_seq': 5e-2, 'conv_flatten_and_ln': 5e-2, 'conv1d_softmax': 0.15}
 
 # Transpose layers left in the converted model with 'native' layouts at both ends, in io_parallel. In two_inputs the
-# Transpose before Flatten feeds a Concatenate, not a Dense layer, so it cannot be folded into the weights.
+# Transpose before Flatten feeds a Concatenate, not a Dense layer, so it cannot be folded into the weights; in
+# conv_flatten_and_* it also feeds a second layer.
 expected_transposes = {name: 0 for name in models}
-expected_transposes.update({'conv1d_softmax': 1, 'fan_out': 1, 'two_inputs': 1})
+expected_transposes.update(
+    {
+        'conv1d_softmax': 1,
+        'fan_out': 1,
+        'two_inputs': 1,
+        'conv_flatten_and_ln': 1,
+        'conv_flatten_and_width_linear': 1,
+        'width_linear_and_padded_conv': 1,
+    }
+)
 # io_stream cannot fold the Transpose before Flatten into the next Dense layer
-expected_transposes_stream = {'conv1d_flatten_linear': 1}
+expected_transposes_stream = {'conv1d_flatten_linear': 1, 'conv_output_and_flatten': 1}
 # Additional Transpose layers with 'source' layouts: one per input whose first layer needs channels-last data and one
 # per output not stored in PyTorch order
 boundary_transposes = {name: 0 for name in models}
@@ -241,11 +328,18 @@ boundary_transposes.update(
         'token_linear_then_conv': 1,
         'fan_out': 1,
         'two_inputs': 1,
+        'conv_flatten_and_ln': 1,
+        'conv_flatten_and_width_linear': 1,
+        'conv_output_and_flatten': 2,
+        'output_and_permuted': 2,
+        'width_linear_and_padded_conv': 2,
     }
 )
+# In io_stream the output of conv_output_and_flatten shares the Transpose before Flatten
+boundary_transposes_stream = {'conv_output_and_flatten': 1}
 
-# LayerNorm has no io_stream kernel on any backend
-io_parallel_only = ['layernorm_on_seq']
+# LayerNorm has no io_stream kernel on any backend, Einsum none on Vivado
+io_parallel_only = ['layernorm_on_seq', 'conv_flatten_and_ln', 'einsum_matmul']
 vitis_models = ['conv1d_flatten_linear', 'gru_seq', 'conv_then_gru']
 
 
@@ -309,13 +403,15 @@ def test_layout_inference(test_case_id, name, io_type, layout, backend):
     tol = atol_overrides.get(name, atol)
     for y, ref, entry in zip(y_hls, y_ref, layouts['outputs']):
         y_source = to_source_layout(np.asarray(y).reshape(len(ref), *entry['stored_shape']), entry['perm'])
-        np.testing.assert_allclose(y_source, ref, rtol=0, atol=tol)
+        # The Einsum layer keeps the batch axis as an extra axis of size 1 in its output shape
+        np.testing.assert_allclose(y_source.reshape(ref.shape), ref, rtol=0, atol=tol)
 
     expected = expected_transposes[name]
     if io_type == 'io_stream':
         expected = expected_transposes_stream.get(name, expected)
     if layout == 'source':
-        expected += boundary_transposes[name]
+        boundary = boundary_transposes_stream if io_type == 'io_stream' else boundary_transposes
+        expected += boundary.get(name, boundary_transposes[name])
     assert count_transposes(hls_model) == expected
     if layout == 'source':
         assert all(entry['perm'] == sorted(entry['perm']) for entry in layouts['inputs'] + layouts['outputs'])
@@ -342,29 +438,34 @@ def test_transpose_perm(state, target, perm):
 @pytest.mark.parametrize(
     'old_args, input_layout, output_layout',
     [
-        ({'channels_last_conversion': 'full'}, 'source', 'source'),
-        ({'channels_last_conversion': 'internal'}, 'native', 'source'),
+        ({'channels_last_conversion': 'full'}, 'source', None),
+        ({'channels_last_conversion': 'internal'}, 'native', None),
         ({'channels_last_conversion': 'off'}, 'source', 'source'),
-        ({'transpose_outputs': True}, 'source', 'source'),
-        ({'transpose_outputs': False}, 'source', 'native'),
+        ({'channels_last_conversion': 'off', 'transpose_outputs': False}, 'source', 'source'),
+        ({'transpose_outputs': True}, None, 'source'),
+        ({'transpose_outputs': False}, None, 'native'),
         ({'channels_last_conversion': 'internal', 'transpose_outputs': False}, 'native', 'native'),
     ],
 )
 def test_deprecated_layout_arguments(old_args, input_layout, output_layout):
     model = Conv2dOnly().eval()
-    with pytest.warns(DeprecationWarning):
+    with pytest.warns(FutureWarning):
         config = hls4ml.utils.config_from_pytorch_model(model, (2, 5, 5), **old_args)
-    assert config['Model']['InputLayout'] == input_layout
-    assert config['Model']['OutputLayout'] == output_layout
-    assert config['Model']['LayoutInference'] is True
+    assert config['Model'].get('InputLayout') == input_layout
+    assert config['Model'].get('OutputLayout') == output_layout
     assert 'ChannelsLastConversion' not in config['Model']
     assert 'TransposeOutputs' not in config['Model']
 
 
-def test_default_layout_arguments():
-    config = hls4ml.utils.config_from_pytorch_model(Conv2dOnly().eval(), (2, 5, 5))
-    assert config['Model']['InputLayout'] == 'source'
-    assert config['Model']['OutputLayout'] == 'source'
+def test_default_layout_arguments(test_case_id):
+    model = Conv2dOnly().eval()
+    config = hls4ml.utils.config_from_pytorch_model(model, (2, 5, 5))
+    assert not {'InputLayout', 'OutputLayout', 'ChannelsLastConversion', 'TransposeOutputs'} & set(config['Model'])
+    hls_model = hls4ml.converters.convert_from_pytorch_model(
+        model, hls_config=config, output_dir=str(test_root_path / test_case_id)
+    )
+    layouts = hls_model.get_io_layouts()
+    assert [entry['layout'] for entry in layouts['inputs'] + layouts['outputs']] == ['source', 'source']
 
 
 def test_old_and_new_layout_arguments_conflict():
@@ -377,11 +478,9 @@ def test_old_and_new_layout_arguments_conflict():
 def test_hls_config_with_old_keys(test_case_id):
     model = Conv2dOnly().eval()
     config = hls4ml.utils.config_from_pytorch_model(model, (2, 5, 5))
-    for key in ['InputLayout', 'OutputLayout', 'LayoutInference']:
-        del config['Model'][key]
     config['Model']['ChannelsLastConversion'] = 'internal'
     config['Model']['TransposeOutputs'] = False
-    with pytest.warns(DeprecationWarning):
+    with pytest.warns(FutureWarning):
         hls_model = hls4ml.converters.convert_from_pytorch_model(
             model, hls_config=config, output_dir=str(test_root_path / test_case_id)
         )
@@ -445,11 +544,10 @@ def test_permute_parsing(test_case_id, form):
     fn, shape, perm = permute_forms[form]
     model = Permute(fn, shape[-2] if form != 'rank3' else shape[1]).eval()
     config = hls4ml.utils.config_from_pytorch_model(model, shape)
-    config['Model']['LayoutInference'] = False
-    config['Model']['ChannelsLastConversion'] = 'off'
     hls_model = hls4ml.converters.convert_from_pytorch_model(
         model, hls_config=config, output_dir=str(test_root_path / test_case_id)
     )
+    # The permute itself is removed; the Transpose that restores source order for the Linear layer has its perm
     assert [layer.get_attr('perm') for layer in hls_model.get_layers() if layer.class_name == 'Transpose'] == [perm]
 
 
@@ -501,3 +599,62 @@ def test_get_io_layouts(test_case_id):
     )
     assert (seq['source_shape'], seq['stored_shape'], seq['perm']) == ([6, 5], [6, 5], [0, 1])
     assert layouts['outputs'][0]['perm'] == [0]
+
+
+class ConvPermuteOutput(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.c = nn.Conv1d(2, 3, 3)
+
+    def forward(self, x):
+        return torch.relu(self.c(x)).permute(0, 2, 1)
+
+
+def test_per_tensor_layout_names(test_case_id):
+    model = ConvPermuteOutput().eval()
+    output_dir = str(test_root_path / test_case_id)
+    layouts = _convert(model, [(2, 8)], 'ap_fixed<16,6>', output_dir).get_io_layouts()
+    in_name, out_name = layouts['inputs'][0]['name'], layouts['outputs'][0]['name']
+
+    hls_model = _convert(
+        model,
+        [(2, 8)],
+        'ap_fixed<16,6>',
+        output_dir,
+        input_layout={in_name: 'native'},
+        output_layout={out_name: 'native'},
+    )
+    layouts = hls_model.get_io_layouts()
+    assert [entry['name'] for entry in layouts['inputs'] + layouts['outputs']] == [in_name, out_name]
+    assert [entry['layout'] for entry in layouts['inputs'] + layouts['outputs']] == ['native', 'native']
+
+    for layout_args in [{'input_layout': {'X': 'native'}}, {'output_layout': {'output': 'native'}}]:
+        with pytest.raises(ValueError, match='match no model'):
+            _convert(model, [(2, 8)], 'ap_fixed<16,6>', output_dir, **layout_args)
+
+
+def test_save_and_load_layouts(test_case_id, tmp_path):
+    torch.manual_seed(0)
+    model = Conv2dOnly().eval()
+    X = np.round(np.random.default_rng(0).uniform(-1, 1, (8, 2, 5, 5)) * 2**8) * 2**-8
+    y_ref = model(torch.tensor(X, dtype=torch.float32)).detach().numpy()
+    hls_model = _convert(
+        model,
+        [(2, 5, 5)],
+        'ap_fixed<24,10>',
+        str(test_root_path / test_case_id),
+        input_layout='native',
+        output_layout='native',
+    )
+    hls_model.save(tmp_path / 'model.fml')
+
+    loaded = deserialize_model(tmp_path / 'model.fml')
+    assert loaded.get_io_layouts() == hls_model.get_io_layouts()
+    assert loaded.tensor_layouts == hls_model.tensor_layouts
+
+    loaded.compile()
+    layouts = loaded.get_io_layouts()
+    y_hls = loaded.predict(to_native_layout(X, layouts['inputs'][0]['perm']))
+    out = layouts['outputs'][0]
+    y_source = to_source_layout(np.asarray(y_hls).reshape(len(X), *out['stored_shape']), out['perm'])
+    np.testing.assert_allclose(y_source, y_ref, rtol=0, atol=atol)

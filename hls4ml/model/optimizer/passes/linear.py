@@ -8,7 +8,9 @@ class EliminateLinearActivation(OptimizerPass):
         cast = False
         if isinstance(node, Activation):
             cast = node.get_input_variable().type.precision != node.get_output_variable().type.precision
-        return isinstance(node, Activation) and node.get_attr('activation') == 'linear' and not cast
+        # A copy of one model output into another cannot be removed
+        copy = node.inputs[0] in node.model.outputs and node.outputs[0] in node.model.outputs
+        return isinstance(node, Activation) and node.get_attr('activation') == 'linear' and not cast and not copy
 
     def transform(self, model, node):
         model.remove_node(node)

@@ -215,6 +215,8 @@ class RemoveTransposeBeforeFlatten(OptimizerPass):
             if (
                 len(node.get_attr('target_shape')) == 1
                 and isinstance(input_node, Transpose)
+                and len(input_node.get_output_nodes()) == 1
+                and input_node.outputs[0] not in node.model.outputs
                 and len(output_nodes) == 1
                 and isinstance(output_nodes[0], Dense)
             ):

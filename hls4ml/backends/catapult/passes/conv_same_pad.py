@@ -42,7 +42,7 @@ class InsertZeroPaddingBeforeConv1D(OptimizerPass):
         # Insert new ZeroPadding1D node above Conv1D
         padding_layer = model.make_node('ZeroPadding1D', 'zp1d_' + node.name, attrs, node.inputs.copy())
         padding_layer.get_output_variable().type.precision = node.get_input_variable().type.precision
-        model.insert_node(padding_layer)
+        model.insert_node(padding_layer, before=node)
 
         return True
 
