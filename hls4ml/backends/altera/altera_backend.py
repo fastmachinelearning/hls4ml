@@ -76,7 +76,8 @@ class AlteraBackend(FPGABackend):
             )
             self.attribute_map[layer] = attrs
 
-        for layer in [Dense, Conv1D, Conv2D, GRU, BatchNormalization]:
+        # Dense and the convolutions declare it themselves
+        for layer in [GRU, BatchNormalization]:
             attrs = self.attribute_map.get(layer, [])
             attrs.append(
                 ConfigurableAttribute(
@@ -87,7 +88,7 @@ class AlteraBackend(FPGABackend):
 
     def _register_flows(self):
         initializers = self._get_layer_initializers()
-        init_flow = register_flow('init_layers', initializers, requires=['optimize'], backend=self.name)
+        init_flow = register_flow('init_layers', initializers, requires=['check_support'], backend=self.name)
 
         streaming_passes = ['altera:clone_output']
         streaming_flow = register_flow('streaming', streaming_passes, requires=[init_flow], backend=self.name)

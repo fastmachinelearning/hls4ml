@@ -71,8 +71,6 @@ class ZeroPaddingFunctionTemplate(FunctionCallTemplate):
 
     def format(self, node):
         params = self._default_function_params(node)
-        if node.get_attr('data_format') == 'channels_first':
-            raise Exception('Altera only supports channels_last data format')
         params['data_format'] = 'cl'
 
         return self.templates[node.class_name].format(**params)
@@ -88,8 +86,6 @@ class ZeroPaddingTaskSequenceTemplate(TaskSequenceTemplate):
 
     def format(self, node):
         params = self._default_function_params(node)
-        if node.get_attr('data_format') == 'channels_first':
-            raise RuntimeError('channels_first not supported on Altera')
         params['data_format'] = 'cl'
 
         return self.templates[node.class_name].format(**params)
@@ -143,8 +139,6 @@ class ResizeFunctionTemplate(FunctionCallTemplate):
 
     def format(self, node):
         params = self._default_function_params(node)
-        if node.get_attr('algorithm') != 'nearest':
-            raise Exception('Currently only supporting resize_nearest')
         params['algorithm'] = node.get_attr('algorithm')
 
         return self.template.format(**params)
@@ -157,8 +151,6 @@ class ResizeTaskSequenceTemplate(TaskSequenceTemplate):
 
     def format(self, node):
         params = self._default_function_params(node)
-        if node.get_attr('algorithm') != 'nearest':
-            raise Exception('Currently only supporting resize_nearest')
         params['algorithm'] = node.get_attr('algorithm')
 
         return self.template.format(**params)

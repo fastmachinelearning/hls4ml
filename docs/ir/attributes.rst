@@ -679,6 +679,10 @@ Configurable attributes
 
 * bias_t: NamedType
 
+* external_parameters: Sequence (Default: ())
+
+  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend. In the Altera backend, they are kept in on-chip memory with the number of banks set by the backend option parameter_banks, and each can have at most 65535 values, including any padding for the reuse factor.
+
 Backend-specific attributes
 ---------------------------
 * accum_t: NamedType
@@ -692,12 +696,6 @@ Backend-specific attributes
   * The number of times each multiplier is used by controlling the amount of pipelining/unrolling. A lower number results in more parallelism and lower latency at the expense of the resources used. Reuse factor = 1 corresponds to all multiplications executed in parallel, and hence, the lowest possible latency.
 
   * Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, SymbolicExpression, Altera, Coyote, Libero, XLS
-
-* external_parameters: Sequence (Default: ())
-
-  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend. Currently only supported by the Altera backend, where they are kept in on-chip memory with the number of banks set by the backend option parameter_banks. Each can have at most 65535 values, including any padding for the reuse factor.
-
-  * Available in: Altera
 
 * strategy: list [latency,resource] (Default: latency)
 
@@ -795,6 +793,10 @@ Configurable attributes
 
 * bias_t: NamedType
 
+* external_parameters: Sequence (Default: ())
+
+  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend. In the Altera backend, they are kept in on-chip memory with the number of banks set by the backend option parameter_banks, and each can have at most 65535 values, including any padding for the reuse factor.
+
 Backend-specific attributes
 ---------------------------
 * accum_t: NamedType
@@ -824,12 +826,6 @@ Backend-specific attributes
 * conv_implementation: list [im2col,winograd,combination] (Default: im2col)
 
   * "im2col" turns the convolution into a matrix multiplication. "winograd" uses the Winograd algorithm, which needs fewer multiplications but is available only for some filter sizes and is less exact. "combination" uses Winograd where it is available and im2col elsewhere.
-
-  * Available in: Altera
-
-* external_parameters: Sequence (Default: ())
-
-  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend. Currently only supported by the Altera backend, where they are kept in on-chip memory with the number of banks set by the backend option parameter_banks. Each can have at most 65535 values, including any padding for the reuse factor.
 
   * Available in: Altera
 
@@ -899,6 +895,10 @@ Configurable attributes
 
 * bias_t: NamedType
 
+* external_parameters: Sequence (Default: ())
+
+  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend. In the Altera backend, they are kept in on-chip memory with the number of banks set by the backend option parameter_banks, and each can have at most 65535 values, including any padding for the reuse factor.
+
 Backend-specific attributes
 ---------------------------
 * accum_t: NamedType
@@ -928,12 +928,6 @@ Backend-specific attributes
 * conv_implementation: list [im2col,winograd,combination] (Default: im2col)
 
   * "im2col" turns the convolution into a matrix multiplication. "winograd" uses the Winograd algorithm, which needs fewer multiplications but is available only for some filter sizes and is less exact. "combination" uses Winograd where it is available and im2col elsewhere.
-
-  * Available in: Altera
-
-* external_parameters: Sequence (Default: ())
-
-  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend. Currently only supported by the Altera backend, where they are kept in on-chip memory with the number of banks set by the backend option parameter_banks. Each can have at most 65535 values, including any padding for the reuse factor.
 
   * Available in: Altera
 
@@ -1003,6 +997,10 @@ Configurable attributes
 
 * bias_t: NamedType
 
+* external_parameters: Sequence (Default: ())
+
+  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend. In the Altera backend, they are kept in on-chip memory with the number of banks set by the backend option parameter_banks, and each can have at most 65535 values, including any padding for the reuse factor.
+
 Backend-specific attributes
 ---------------------------
 * accum_t: NamedType
@@ -1032,12 +1030,6 @@ Backend-specific attributes
 * conv_implementation: list [im2col,winograd,combination] (Default: im2col)
 
   * "im2col" turns the convolution into a matrix multiplication. "winograd" uses the Winograd algorithm, which needs fewer multiplications but is available only for some filter sizes and is less exact. "combination" uses Winograd where it is available and im2col elsewhere.
-
-  * Available in: Altera
-
-* external_parameters: Sequence (Default: ())
-
-  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend. Currently only supported by the Altera backend, where they are kept in on-chip memory with the number of banks set by the backend option parameter_banks. Each can have at most 65535 values, including any padding for the reuse factor.
 
   * Available in: Altera
 
@@ -1215,6 +1207,10 @@ Configurable attributes
 
 * bias_t: NamedType
 
+* external_parameters: Sequence (Default: ())
+
+  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend. In the Altera backend, they are kept in on-chip memory with the number of banks set by the backend option parameter_banks, and each can have at most 65535 values, including any padding for the reuse factor.
+
 * weight_t: NamedType
 
 * bias_t: NamedType
@@ -1248,12 +1244,6 @@ Backend-specific attributes
 * conv_implementation: list [im2col,winograd,combination] (Default: im2col)
 
   * "im2col" turns the convolution into a matrix multiplication. "winograd" uses the Winograd algorithm, which needs fewer multiplications but is available only for some filter sizes and is less exact. "combination" uses Winograd where it is available and im2col elsewhere.
-
-  * Available in: Altera
-
-* external_parameters: Sequence (Default: ())
-
-  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend. Currently only supported by the Altera backend, where they are kept in on-chip memory with the number of banks set by the backend option parameter_banks. Each can have at most 65535 values, including any padding for the reuse factor.
 
   * Available in: Altera
 
@@ -1467,6 +1457,10 @@ Configurable attributes
 
 * bias_t: NamedType
 
+* external_parameters: Sequence (Default: ())
+
+  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend. In the Altera backend, they are kept in on-chip memory with the number of banks set by the backend option parameter_banks, and each can have at most 65535 values, including any padding for the reuse factor.
+
 * weight_t: NamedType
 
 * bias_t: NamedType
@@ -1500,12 +1494,6 @@ Backend-specific attributes
 * conv_implementation: list [im2col,winograd,combination] (Default: im2col)
 
   * "im2col" turns the convolution into a matrix multiplication. "winograd" uses the Winograd algorithm, which needs fewer multiplications but is available only for some filter sizes and is less exact. "combination" uses Winograd where it is available and im2col elsewhere.
-
-  * Available in: Altera
-
-* external_parameters: Sequence (Default: ())
-
-  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend. Currently only supported by the Altera backend, where they are kept in on-chip memory with the number of banks set by the backend option parameter_banks. Each can have at most 65535 values, including any padding for the reuse factor.
 
   * Available in: Altera
 
@@ -1797,7 +1785,7 @@ Backend-specific attributes
 
 * external_parameters: Sequence (Default: ())
 
-  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend. Currently only supported by the Altera backend, where they are kept in on-chip memory with the number of banks set by the backend option parameter_banks. Each can have at most 65535 values, including any padding for the reuse factor.
+  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend. In the Altera backend, they are kept in on-chip memory with the number of banks set by the backend option parameter_banks, and each can have at most 65535 values, including any padding for the reuse factor.
 
   * Available in: Altera
 
@@ -2769,7 +2757,7 @@ Backend-specific attributes
 
 * external_parameters: Sequence (Default: ())
 
-  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend. Currently only supported by the Altera backend, where they are kept in on-chip memory with the number of banks set by the backend option parameter_banks. Each can have at most 65535 values, including any padding for the reuse factor.
+  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend. In the Altera backend, they are kept in on-chip memory with the number of banks set by the backend option parameter_banks, and each can have at most 65535 values, including any padding for the reuse factor.
 
   * Available in: Altera
 
@@ -3133,7 +3121,7 @@ Backend-specific attributes
 
 * external_parameters: Sequence (Default: ())
 
-  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend. Currently only supported by the Altera backend, where they are kept in on-chip memory with the number of banks set by the backend option parameter_banks. Each can have at most 65535 values, including any padding for the reuse factor.
+  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend. In the Altera backend, they are kept in on-chip memory with the number of banks set by the backend option parameter_banks, and each can have at most 65535 values, including any padding for the reuse factor.
 
   * Available in: Altera
 
@@ -3881,6 +3869,10 @@ Configurable attributes
 
 * bias_t: NamedType
 
+* external_parameters: Sequence (Default: ())
+
+  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend. In the Altera backend, they are kept in on-chip memory with the number of banks set by the backend option parameter_banks, and each can have at most 65535 values, including any padding for the reuse factor.
+
 Backend-specific attributes
 ---------------------------
 * accum_t: NamedType
@@ -3910,12 +3902,6 @@ Backend-specific attributes
 * conv_implementation: list [im2col,winograd,combination] (Default: im2col)
 
   * "im2col" turns the convolution into a matrix multiplication. "winograd" uses the Winograd algorithm, which needs fewer multiplications but is available only for some filter sizes and is less exact. "combination" uses Winograd where it is available and im2col elsewhere.
-
-  * Available in: Altera
-
-* external_parameters: Sequence (Default: ())
-
-  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend. Currently only supported by the Altera backend, where they are kept in on-chip memory with the number of banks set by the backend option parameter_banks. Each can have at most 65535 values, including any padding for the reuse factor.
 
   * Available in: Altera
 
@@ -3985,6 +3971,10 @@ Configurable attributes
 
 * bias_t: NamedType
 
+* external_parameters: Sequence (Default: ())
+
+  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend. In the Altera backend, they are kept in on-chip memory with the number of banks set by the backend option parameter_banks, and each can have at most 65535 values, including any padding for the reuse factor.
+
 Backend-specific attributes
 ---------------------------
 * accum_t: NamedType
@@ -4014,11 +4004,5 @@ Backend-specific attributes
 * conv_implementation: list [im2col,winograd,combination] (Default: im2col)
 
   * "im2col" turns the convolution into a matrix multiplication. "winograd" uses the Winograd algorithm, which needs fewer multiplications but is available only for some filter sizes and is less exact. "combination" uses Winograd where it is available and im2col elsewhere.
-
-  * Available in: Altera
-
-* external_parameters: Sequence (Default: ())
-
-  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend. Currently only supported by the Altera backend, where they are kept in on-chip memory with the number of banks set by the backend option parameter_banks. Each can have at most 65535 values, including any padding for the reuse factor.
 
   * Available in: Altera

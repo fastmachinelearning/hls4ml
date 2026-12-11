@@ -52,12 +52,6 @@ class VivadoAcceleratorConfig:
             'Platform', 'xilinx_u250_xdma_201830_2'
         )  # Get platform folder name
 
-        assert len(model_inputs) == 1, (
-            'Only models with one input tensor are currently supported by VivadoAcceleratorBackend'
-        )
-        assert len(model_outputs) == 1, (
-            'Only models with one output tensor are currently supported by VivadoAcceleratorBackend'
-        )
         self.inp = model_inputs[0]
         self.out = model_outputs[0]
         inp_axi_t = self.input_type
