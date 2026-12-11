@@ -669,8 +669,6 @@ def test_bnn(test_case_id, request, model_name, io_type, backend, strategy):
 @pytest.mark.parametrize('axis', [1, -1])
 def test_softmax_multidim(test_case_id, axis, io_type, backend):
     """Multidimensional softmax normalizes along axis."""
-    if backend == 'Altera' and io_type == 'io_parallel':
-        pytest.skip('Altera io_parallel does not support multidimensional softmax')
     graph = onnx.helper.make_graph(
         [onnx.helper.make_node('Softmax', ['x'], ['y'], axis=axis, name='softmax')],
         'softmax',
