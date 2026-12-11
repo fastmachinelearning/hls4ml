@@ -100,3 +100,5 @@ register_flow(
     ],
     requires=['convert'],
 )
+
+register_flow('check_support', ['check_supported_features'], requires=['optimize'])

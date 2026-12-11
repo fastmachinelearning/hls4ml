@@ -18,6 +18,7 @@ class SymbolicExpressionBackend(FPGABackend):
         vivado_types_flow = register_flow('specific_types', vivado_types, requires=None, backend=self.name)
 
         validation_passes = [
+            'check_supported_features',
             'symbolicexpression:validate_user_lookup_table',
         ]
         validation_flow = register_flow('validation', validation_passes, requires=None, backend=self.name)

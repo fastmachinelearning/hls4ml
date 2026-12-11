@@ -34,6 +34,7 @@
     :glob:
     :caption: Backends
 
+    backend/supported_features
     backend/vitis
     backend/accelerator
     backend/altera
@@ -58,6 +59,7 @@
     advanced/snn
     advanced/model_optimization
     advanced/bramfactor
+    advanced/runtime_parameter_banks
     advanced/plugins
 
 .. toctree::

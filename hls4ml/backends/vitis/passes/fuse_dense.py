@@ -466,7 +466,8 @@ class ValidateDenseFusion(ModelOptimizerPass):
     It lists each chain, the layers given fewer multipliers than their reuse factor allows, each layer
     that asked for the strategy but was not fused, and the pipeline style if the fusion passes changed
     it. FusedReport: false in the Model section turns it off; warnings and errors are always printed.
-    The backend and io_parallel are checked earlier, by ValidateFusedStrategy and ValidateFusedIoType.
+    The backend, the io type and reuse factor 1 are checked earlier, against the supported features of
+    the backend.
     """
 
     def __init__(self):
@@ -543,10 +544,7 @@ class ValidateDenseFusion(ModelOptimizerPass):
         )
 
     def _check_reuse_factor(self, node):
-        """Check the reuse factor in two stages: reject 1, then report a value the layer cannot reach.
-
-        Reuse factor 1 asks for a fully parallel layer, which these kernels cannot build.
-        """
+        """Report a reuse factor the layer cannot reach."""
 
         asked = max(1, int(node.get_attr('reuse_factor', 1) or 1))
         built = node.get_attr('fused_multipliers_allowed') or node.get_attr('fused_multipliers')
@@ -556,15 +554,6 @@ class ValidateDenseFusion(ModelOptimizerPass):
         if built is not None:
             built = int(built)
             lowest_usable = int(node.get_attr('n_in')) * int(node.get_attr('n_out')) // built
-
-        if asked == 1:
-            advice = f'For the most parallel fused design set ReuseFactor to {lowest_usable}. ' if lowest_usable else ''
-            raise Exception(
-                f'Layer "{node.name}" ({node.class_name}) has strategy "fused" with reuse factor 1. The '
-                'fused strategy shares multipliers over several cycles and cannot build a fully parallel '
-                f'layer. {advice}For a fully parallel layer use strategy "Latency", or '
-                '"distributed_arithmetic".'
-            )
 
         if lowest_usable is None or lowest_usable <= asked:
             return

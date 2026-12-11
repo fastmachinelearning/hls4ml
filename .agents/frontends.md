@@ -29,8 +29,7 @@ with the **extension API**, which registers the same pieces at runtime without p
 ```python
 hls4ml.converters.register_keras_v2_layer_handler('KReverse', parse_reverse_layer)
 hls4ml.model.layers.register_layer('KReverse', HReverse)
-backend.register_template(HReverseConfigTemplate)
-backend.register_template(HReverseFunctionTemplate)
+backend.register_feature(HReverse, templates=[HReverseConfigTemplate, HReverseFunctionTemplate])
 backend.register_source('/path/to/nnet_reverse.h')
 ```
 
@@ -108,8 +107,9 @@ one of them:
 
 - **The IR represents it and a kernel computes it**: parse it faithfully.
 - **The IR can represent it but no kernel computes it yet**: parse it faithfully *and* ensure the backends
-  reject it until one does. The parser and the backends split the responsibility; a faithful parse with no
-  backend guard is a silent wrong answer.
+  reject it until one does, with a limitation in each backend's `supported_features.yaml` (convolution
+  dilation is handled this way). The parser and the backends split the responsibility; a faithful parse with
+  no backend guard is a silent wrong answer.
 - **Out of scope for hls4ml** (dynamic behavior, training-time options, features no backend could reasonably
   implement): reject in the parser with an error naming the layer and the option.
 
@@ -139,16 +139,20 @@ The full path, with the skill that covers each step:
 4. Register it in `layer_map` — this skill.
 5. Add a branch to `model/optimizer/passes/infer_precision.py` if the layer's types should be inferable;
    without one it falls to the default rule — [**optimizer passes**](optimizer-passes.md).
-6. Backend initializer (`@layer_optimizer`) to set and validate attributes, plus any backend-specific
-   configurable attributes — [**optimizer passes**](optimizer-passes.md).
+6. Backend initializer (`@layer_optimizer`) to set the attributes the kernels need, plus any
+   backend-specific configurable attributes — [**optimizer passes**](optimizer-passes.md).
 7. Config and function templates for each backend in scope — [**architecture map**](architecture-map.md).
 8. The C++ kernel, for each io_type you claim to support — [**kernels**](kernels.md).
-9. Convert, compile, predict against the reference model — [**running hls4ml**](running-hls4ml.md).
-10. Synthesize — [**toolchain access**](toolchain-access.md).
-11. Tests and pull request — [**contributing changes**](contributing-changes.md).
+9. An entry for the layer in each backend's `supported_features.yaml`, with a limitation for each case its
+   kernels do not cover (an io type, a strategy, a data format); through the extension API, the `limitations`
+   of `register_feature` — "Refusing unsupported cases" in [**optimizer passes**](optimizer-passes.md).
+10. Convert, compile, predict against the reference model — [**running hls4ml**](running-hls4ml.md).
+11. Synthesize — [**toolchain access**](toolchain-access.md).
+12. Tests and pull request — [**contributing changes**](contributing-changes.md).
 
-Steps 3, 4, 7 and 8 are the ones that fail loudly. Steps 5 and 6 fail quietly: the layer converts and
-computes, with types or a strategy nobody chose.
+Steps 3, 4, 7 and 8 are the ones that fail loudly, and so does a missing table entry in step 9: the backend
+refuses the layer. A missing limitation does not: the case converts and fails later or gives a wrong result.
+Steps 5 and 6 fail quietly too: the layer converts and computes, with types or a strategy nobody chose.
 
 ## Anti-checklist
 

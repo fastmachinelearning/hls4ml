@@ -269,7 +269,6 @@ def config_from_keras_model(
         model_config['Precision']['maximum'] = max_precision
     model_config['ReuseFactor'] = default_reuse_factor
     model_config['Strategy'] = 'Latency'
-    model_config['BramFactor'] = 1_000_000_000
 
     config['Model'] = model_config
 
@@ -437,7 +436,6 @@ def config_from_pytorch_model(
         model_config['OutputLayout'] = output_layout
     resolve_pytorch_layout_config(model_config, fill_defaults=False)
     model_config['Strategy'] = 'Latency'
-    model_config['BramFactor'] = 1_000_000_000
 
     config['Model'] = model_config
     config['PytorchModel'] = model
@@ -571,7 +569,6 @@ def config_from_onnx_model(
         model_config['Precision']['maximum'] = max_precision
     model_config['ReuseFactor'] = default_reuse_factor
     model_config['Strategy'] = 'Latency'
-    model_config['BramFactor'] = 1_000_000_000
 
     config['Model'] = model_config
 

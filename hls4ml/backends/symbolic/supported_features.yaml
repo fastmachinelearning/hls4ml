@@ -1,0 +1,7 @@
+# Layers and settings supported by the SymbolicExpression backend. A layer without an entry is not supported, a layer
+# with an empty entry is fully supported, and the limitations under a layer are the cases it does not support. The
+# format is described at https://fastmachinelearning.org/hls4ml/backend/supported_features.html
+
+layers:
+  Input:
+  SymbolicExpression:
