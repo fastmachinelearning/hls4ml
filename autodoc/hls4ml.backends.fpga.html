@@ -531,9 +531,9 @@ If two numbers are equally close, return the smallest number.</p>
 <dt class="sig sig-object py" id="hls4ml.backends.fpga.fpga_backend.FPGABackend.validate_softmax_axis">
 <span class="sig-name descname"><span class="pre">validate_softmax_axis</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">layer</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.backends.fpga.fpga_backend.FPGABackend.validate_softmax_axis" title="Link to this definition"></a></dt>
 <dd><p>Check that softmax is along a supported axis, and canonicalize the last axis to -1.</p>
-<p>With io_stream, only softmax along the last axis is supported. With io_parallel, Vivado and Vitis also
-support other axes, as described by n_outer and n_inner; a different axis with n_outer and n_inner
-describing the last axis is rejected. Altera currently only supports softmax along the last axis.</p>
+<p>With io_stream, only softmax along the last axis is supported. With io_parallel, Vivado, Vitis and Altera
+also support other axes, as described by n_outer and n_inner; a different axis with n_outer and n_inner
+describing the last axis is rejected.</p>
 </dd></dl>
 
 <dl class="py method">
