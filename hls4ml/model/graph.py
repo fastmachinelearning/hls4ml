@@ -8,6 +8,7 @@ import shutil
 import threading
 import uuid
 from collections import OrderedDict
+from warnings import warn
 
 import numpy as np
 import numpy.ctypeslib as npc
@@ -51,6 +52,7 @@ class HLSConfig(Serializable):
 
         self.pipeline_style = 'auto'
         self.pipeline_ii = None
+        self.skip_optimizers = []
 
         if 'WriterConfig' in self.config:
             self.writer_config = self.config['WriterConfig']
@@ -189,12 +191,42 @@ class HLSConfig(Serializable):
     def get_writer_config(self):
         return self.writer_config
 
+    @staticmethod
+    def _get_flow_passes(flow_names):
+        flow_names = list(flow_names)
+        passes = set()
+        seen = set()
+        while flow_names:
+            flow_name = flow_names.pop()
+            if flow_name in seen:
+                continue
+            seen.add(flow_name)
+            flow = get_flow(flow_name)
+            passes.update(flow.optimizers)
+            flow_names.extend(flow.requires)
+        return passes
+
     def _parse_hls_config(self):
         hls_config = self.config['HLSConfig']
 
         self.flows = hls_config.get('Flows')
         if self.flows is None:
             self.flows = [self.backend.get_default_flow()]
+
+        skip_optimizers = hls_config.get('SkipOptimizers')
+        if skip_optimizers is not None:
+            if isinstance(skip_optimizers, str):
+                skip_optimizers = [skip_optimizers]
+            self.skip_optimizers = list(skip_optimizers)
+            flows = [*self.flows, self.backend.get_writer_flow()]
+            flow_passes = self._get_flow_passes(flows)
+            for opt in self.skip_optimizers:
+                if opt not in flow_passes:
+                    warn(
+                        f"'{opt}' in SkipOptimizers is not a pass of the flows {', '.join(flows)} or the flows they require."
+                    )
+        else:
+            self.skip_optimizers = []
 
         model_cfg = hls_config.get('Model')
         if model_cfg is not None:
@@ -271,6 +303,7 @@ class HLSConfig(Serializable):
         state['pipeline_ii'] = self.pipeline_ii
         state['writer_config'] = self.writer_config.copy()
         state['flows'] = self.flows.copy()
+        state['skip_optimizers'] = self.skip_optimizers.copy()
         state['model_bf'] = self.model_bf
 
         return state
@@ -300,6 +333,7 @@ class HLSConfig(Serializable):
         config.pipeline_ii = state['pipeline_ii']
         config.writer_config = state['writer_config']
         config.flows = state['flows']
+        config.skip_optimizers = state.get('skip_optimizers', [])
         config.model_bf = state['model_bf']
 
         return config
@@ -434,8 +468,13 @@ class ModelGraph(Serializable):
             if sub_flow not in applied_flows.keys():
                 self._apply_sub_flow(sub_flow, applied_flows)
 
-        if len(flow.optimizers) > 0:
-            applied_passes = optimize_model(self, flow.optimizers)
+        optimizers = flow.optimizers
+        if self.config.skip_optimizers:
+            skip = set(self.config.skip_optimizers)
+            optimizers = [opt for opt in optimizers if opt not in skip]
+
+        if len(optimizers) > 0:
+            applied_passes = optimize_model(self, optimizers)
         else:
             applied_passes = set()
         applied_flows[flow.name] = applied_passes
