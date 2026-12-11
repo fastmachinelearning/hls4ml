@@ -28,8 +28,8 @@ from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import LabelEncoder, StandardScaler
 
 import hls4ml
-from hls4ml.model.types import ExponentWeightVariable
 from hls4ml.converters.keras_v2_to_hls import get_model_arch
+from hls4ml.model.types import ExponentWeightVariable
 
 co = {}
 _add_supported_quantized_objects(co)
