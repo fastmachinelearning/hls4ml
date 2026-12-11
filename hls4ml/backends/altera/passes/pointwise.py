@@ -51,8 +51,6 @@ class PointwiseConv1DFunctionTemplate(FunctionCallTemplate):
 
     def format(self, node):
         params = self._default_function_params(node)
-        if node.get_attr('data_format') == 'channels_first':
-            raise RuntimeError('channels_first not supported on Altera')
         params['data_format'] = 'cl'
         params['w'] = node.get_weights('weight').name
         params['b'] = node.get_weights('bias').name
@@ -67,8 +65,6 @@ class PointwiseConv1DTaskSequenceTemplate(TaskSequenceTemplate):
 
     def format(self, node):
         params = self._default_function_params(node)
-        if node.get_attr('data_format') == 'channels_first':
-            raise RuntimeError('channels_first not supported on Altera')
         params['data_format'] = 'cl'
         return self.template.format(**params)
 
@@ -87,8 +83,6 @@ class PointwiseConv2DFunctionTemplate(FunctionCallTemplate):
 
     def format(self, node):
         params = self._default_function_params(node)
-        if node.get_attr('data_format') == 'channels_first':
-            raise RuntimeError('channels_first not supported on Altera')
         params['data_format'] = 'cl'
         params['w'] = node.get_weights('weight').name
         params['b'] = node.get_weights('bias').name
@@ -103,8 +97,6 @@ class PointwiseConv2DTaskSequenceTemplate(TaskSequenceTemplate):
 
     def format(self, node):
         params = self._default_function_params(node)
-        if node.get_attr('data_format') == 'channels_first':
-            raise RuntimeError('channels_first not supported on Altera')
         params['data_format'] = 'cl'
         return self.template.format(**params)
 
@@ -129,11 +121,9 @@ def register_pointwise(backend):
     # Register the optimization passes
     backend.register_pass('optimize_pointwise_conv', OptimizePointwiseConv)
 
-    # Register template passes
-    backend.register_template(PointwiseConv1DConfigTemplate)
-    backend.register_template(PointwiseConv1DFunctionTemplate)
-    backend.register_template(PointwiseConv2DConfigTemplate)
-    backend.register_template(PointwiseConv2DFunctionTemplate)
+    # Declare the layer as supported and register its templates
+    backend.register_feature(PointwiseConv1D, templates=[PointwiseConv1DConfigTemplate, PointwiseConv1DFunctionTemplate])
+    backend.register_feature(PointwiseConv2D, templates=[PointwiseConv2DConfigTemplate, PointwiseConv2DFunctionTemplate])
 
 
 class OptimizePointwiseConv(OptimizerPass):

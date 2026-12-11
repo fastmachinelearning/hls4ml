@@ -56,11 +56,9 @@ def register_pointwise(backend):
     # Register the optimization passes
     backend.register_pass('optimize_pointwise_conv', OptimizePointwiseConv)
 
-    # Register template passes
-    backend.register_template(PointwiseConv1DConfigTemplate)
-    backend.register_template(PointwiseConv1DFunctionTemplate)
-    backend.register_template(PointwiseConv2DConfigTemplate)
-    backend.register_template(PointwiseConv2DFunctionTemplate)
+    # Declare the layer as supported and register its templates
+    backend.register_feature(PointwiseConv1D, templates=[PointwiseConv1DConfigTemplate, PointwiseConv1DFunctionTemplate])
+    backend.register_feature(PointwiseConv2D, templates=[PointwiseConv2DConfigTemplate, PointwiseConv2DFunctionTemplate])
 
 
 class OptimizePointwiseConv(OptimizerPass):
