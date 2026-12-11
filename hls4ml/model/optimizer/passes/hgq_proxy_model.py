@@ -89,6 +89,10 @@ class FuseFixedPointQuantizer(OptimizerPass):
         if isinstance(node, FixedPointQuantizer):
             if not all(np.unique(x).size == 1 for x in node.mask_kbi):
                 return False
+            if int(node.mask_kbi[1].ravel()[0]) <= 0:
+                # No bits left: the output is constant zero, which no fixed-point type can carry, so keep the
+                # quantizer, which writes the zeros itself
+                return False
             config = node.model.config.config
             if (
                 config['Backend'].lower() == 'altera'

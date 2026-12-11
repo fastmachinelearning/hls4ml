@@ -50,9 +50,9 @@ class QUnaryLUTHandler(QLayerHandler, KerasV3LayerHandler):
 
             config = {}
             config.update(self.default_config)
+            # oq is applied below with fixed_q; calling the layer would broadcast the table against the
+            # input shape the layer was built for, which fails for inputs of rank > 2
             table = layer.activation(all_inputs)
-            if layer.enable_oq:
-                table = layer.oq(table[None, ...])[0]
             table = ops.convert_to_numpy(table)
             if k:
                 # idx by binary repr, move the positive part to the front
