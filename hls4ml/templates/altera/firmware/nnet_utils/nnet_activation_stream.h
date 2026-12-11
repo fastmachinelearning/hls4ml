@@ -252,7 +252,7 @@ SoftsignActLoop:
                 absValue = in_data[j];
             }
             ac_int<16> index = (absValue * CONFIG_T::table_size / MAX_VALUE).to_int();
-            if (absValue > MAX_VALUE)
+            if (in_data[j] >= MAX_VALUE || in_data[j] <= -MAX_VALUE)
                 index = CONFIG_T::table_size - 1;
             if (in_data[j] < 0) {
                 out_data[j] =
@@ -514,7 +514,7 @@ TanHActLoop:
                 absoluteValue = in_data[j];
 
             [[intel::fpga_register]] int index;
-            if (absoluteValue <= MAX_VALUE)
+            if (in_data[j] < MAX_VALUE && in_data[j] > -MAX_VALUE)
                 index = (absoluteValue * (CONFIG_T::table_size / MAX_VALUE)).to_int();
             else
                 index = CONFIG_T::table_size - 1;
@@ -551,7 +551,9 @@ SigmoidActLoop:
     SigmoidPackLoop:
         #pragma unroll
         for (int j = 0; j < std::tuple_size<typename ExtractPipeType<res_pipe>::value_type>{}; j++) {
-            [[intel::fpga_register]] typename ExtractPipeType<data_pipe>::value_type::value_type absoluteValue;
+            // The magnitude type has one more bit, so the most negative input does not wrap back to itself.
+            using mag_t = typename ExtractPipeType<data_pipe>::value_type::value_type::rt_unary::mag;
+            [[intel::fpga_register]] mag_t absoluteValue;
 
             if (in_data[j] < 0)
                 absoluteValue = (-1) * in_data[j];
@@ -559,7 +561,7 @@ SigmoidActLoop:
                 absoluteValue = in_data[j];
 
             [[intel::fpga_register]] int index;
-            if (absoluteValue <= MAX_VALUE)
+            if (in_data[j] < MAX_VALUE && in_data[j] > -MAX_VALUE)
                 index = (absoluteValue * (CONFIG_T::table_size / MAX_VALUE)).to_int();
             else
                 index = CONFIG_T::table_size - 1;
