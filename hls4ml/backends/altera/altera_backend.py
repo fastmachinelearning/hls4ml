@@ -72,7 +72,7 @@ class AlteraBackend(FPGABackend):
 
     def _register_flows(self):
         initializers = self._get_layer_initializers()
-        init_flow = register_flow('init_layers', initializers, requires=['optimize'], backend=self.name)
+        init_flow = register_flow('init_layers', initializers, requires=['check_support'], backend=self.name)
 
         streaming_passes = ['altera:clone_output']
         streaming_flow = register_flow('streaming', streaming_passes, requires=[init_flow], backend=self.name)

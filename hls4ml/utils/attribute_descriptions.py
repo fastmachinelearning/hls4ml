@@ -86,3 +86,10 @@ time_distributed_loop = (
     'If set to "unroll", the loop will be unrolled. This may result in excessive resource use and cannot be used in '
     '"io_stream" mode. If set to "pipeline", the loop will be pipelined.'
 )
+
+# Weight-related attributes
+
+external_parameters = (
+    'Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but '
+    'supplied at run time. How they are stored and loaded depends on the backend.'
+)

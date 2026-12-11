@@ -18,6 +18,8 @@ from hls4ml.report import parse_vitis_unified_report
 
 
 class VitisUnifiedBackend(VitisBackend):
+    supported_features_from = VitisBackend
+
     def __init__(self, name='VitisUnified'):
         super().__init__(name=name)
 
@@ -216,9 +218,6 @@ class VitisUnifiedBackend(VitisBackend):
         config['VitisUnifiedConfig']['Driver'] = driver
         config['VitisUnifiedConfig']['InputDtype'] = input_type  # float, double or ap_fixed<a,b>
         config['VitisUnifiedConfig']['OutputDtype'] = output_type  # float, double or ap_fixed<a,b>
-
-        if io_type != 'io_stream':
-            raise Exception('io_type must be io_stream')
 
         return config
 
