@@ -1,0 +1,280 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Supported Features &mdash; hls4ml 1.3.1 documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/sphinx_contributors.css?v=fe9086e2" />
+
+  
+    <link rel="shortcut icon" href="../_static/hls4ml_logo.svg"/>
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=bb516dca"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Vivado/Vitis" href="vitis.html" />
+    <link rel="prev" title="ONNX and QONNX" href="../frontend/qonnx.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #2980B9" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/hls4ml_logo_navbar.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Introduction</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../intro/introduction.html">Introduction</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../intro/status.html">Status and Features</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../intro/setup.html">Setup and Quick Start</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../intro/faq.html">Frequently asked questions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../intro/contributing.html">How to Contribute</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../intro/release_notes.html">Release Notes</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../intro/reference.html">Citation, Acknowledgments, and Contributors</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">User Guide</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../api/concepts.html">Concepts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../api/configuration.html">Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../api/command.html">Command Line Interface (deprecated)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../api/serialization.html">Saving/Loading hls4ml models</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Frontends</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../frontend/keras.html">Keras and its quantized variants</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../frontend/pytorch.html">PyTorch and Brevitas</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../frontend/qonnx.html">ONNX and QONNX</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Backends</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Supported Features</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#the-files">The files</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#format">Format</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#custom-layers-and-backends-outside-hls4ml">Custom layers and backends outside hls4ml</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="vitis.html">Vivado/Vitis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="accelerator.html">VivadoAccelerator</a></li>
+<li class="toctree-l1"><a class="reference internal" href="accelerator.html#coyote">Coyote</a></li>
+<li class="toctree-l1"><a class="reference internal" href="altera.html">Altera</a></li>
+<li class="toctree-l1"><a class="reference internal" href="vitis_unified.html">VitisUnified</a></li>
+<li class="toctree-l1"><a class="reference internal" href="catapult.html">Catapult</a></li>
+<li class="toctree-l1"><a class="reference internal" href="sr.html">SymbolicExpression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="xls.html">XLS</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Advanced Features</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/profiling.html">Profiling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/auto.html">Automatic precision inference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/hgq.html">High Granularity Quantization (HGQ2)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/da.html">Distributed Arithmetic</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/fused.html">Fused Strategy</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/precision.html">Model-wise Precision Inference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/binary.html">Binary, Ternary and Power-of-Two Quantization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/fifo_depth.html">FIFO Buffer Depth Optimization</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/extension.html">Extension API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/snn.html">Spiking Neural Networks (PyTorch/SNN)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/model_optimization.html">Hardware-aware Optimization API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/bramfactor.html">Loading weights from external BRAM</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../advanced/plugins.html">External Backend and Writer Plugins</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Internals</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../ir/ir.html">Internal representation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../ir/modelgraph.html">ModelGraph Class</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../ir/multimodelgraph.html">MultiModelGraph Class</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../ir/flows.html">Optimizer Passes and Flows</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../ir/attributes.html">Layer attributes</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Autogenerated API Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../autodoc/hls4ml.backends.html">hls4ml.backends package</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../autodoc/hls4ml.converters.html">hls4ml.converters package</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../autodoc/hls4ml.model.html">hls4ml.model package</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../autodoc/hls4ml.optimization.html">hls4ml.optimization package</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../autodoc/hls4ml.report.html">hls4ml.report package</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../autodoc/hls4ml.utils.html">hls4ml.utils package</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../autodoc/hls4ml.writer.html">hls4ml.writer package</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #2980B9" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">hls4ml</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Supported Features</li>
+      <li class="wy-breadcrumbs-aside">
+              <a href="https://github.com/fastmachinelearning/hls4ml/blob/main/docs/backend/supported_features.rst" class="fa fa-github"> Edit on GitHub</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="supported-features">
+<h1>Supported Features<a class="headerlink" href="#supported-features" title="Link to this heading"></a></h1>
+<p>Each backend lists the layers it can convert, and for each layer the cases it cannot, in a file named
+<code class="docutils literal notranslate"><span class="pre">supported_features.yaml</span></code> next to the code of the backend. Before the backend changes the model, <code class="docutils literal notranslate"><span class="pre">hls4ml</span></code> checks
+every layer against this file, and stops the conversion if the backend does not support a layer or the way it is used.
+The error lists every problem in the model at once:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>NotImplementedError: The Vivado backend does not support this model:
+  conv (Conv1D): Vivado.Conv1D.dilation, dilation other than 1: dilation not in [1] (got dilation=2)
+  rnn (Bidirectional): Vivado.Bidirectional.io_type, io types other than io_parallel: io_type not in ['io_parallel'] (got io_type='io_stream')
+  rnn (Bidirectional): Vivado.Bidirectional.merge_mode, a merge mode other than concat: merge_mode not in ['concat'] (got merge_mode='sum')
+</pre></div>
+</div>
+<p>Each line names the layer, the rule that applies to it, what the rule does not support, and the values that made it
+apply. A rule is named <code class="docutils literal notranslate"><span class="pre">&lt;backend&gt;.&lt;layer&gt;.&lt;limitation&gt;</span></code>, or <code class="docutils literal notranslate"><span class="pre">&lt;backend&gt;.model.&lt;limitation&gt;</span></code> for a rule on the whole
+model, such as the io type the backend requires. A layer the backend does not support at all is reported as
+<code class="docutils literal notranslate"><span class="pre">&lt;backend&gt;.&lt;layer&gt;,</span> <span class="pre">the</span> <span class="pre">layer</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">supported</span></code>.</p>
+<p>Some cases are still checked by the backend while it converts the model, because they depend on the sizes of the
+layers, on their precision or on how the layers are connected. For example, Softmax along an axis other than the last
+one stops the conversion later, with its own error.</p>
+<section id="the-files">
+<h2>The files<a class="headerlink" href="#the-files" title="Link to this heading"></a></h2>
+<p>The files are in the <code class="docutils literal notranslate"><span class="pre">hls4ml/backends</span></code> directory of the source tree:</p>
+<ul class="simple">
+<li><p>Vivado: <code class="docutils literal notranslate"><span class="pre">vivado/supported_features.yaml</span></code></p></li>
+<li><p>Vitis: <code class="docutils literal notranslate"><span class="pre">vitis/supported_features.yaml</span></code></p></li>
+<li><p>Catapult: <code class="docutils literal notranslate"><span class="pre">catapult/supported_features.yaml</span></code></p></li>
+<li><p>Altera: <code class="docutils literal notranslate"><span class="pre">altera/supported_features.yaml</span></code></p></li>
+<li><p>Libero: <code class="docutils literal notranslate"><span class="pre">libero/supported_features.yaml</span></code></p></li>
+<li><p>XLS: <code class="docutils literal notranslate"><span class="pre">xls/supported_features.yaml</span></code></p></li>
+<li><p>SymbolicExpression: <code class="docutils literal notranslate"><span class="pre">symbolic/supported_features.yaml</span></code></p></li>
+<li><p>VivadoAccelerator: the Vivado file, and <code class="docutils literal notranslate"><span class="pre">vivado_accelerator/supported_features.yaml</span></code></p></li>
+<li><p>Coyote: the Vitis file, and <code class="docutils literal notranslate"><span class="pre">coyote/supported_features.yaml</span></code></p></li>
+<li><p>VitisUnified: the Vitis file, and <code class="docutils literal notranslate"><span class="pre">vitis_unified/supported_features.yaml</span></code></p></li>
+</ul>
+<p>VivadoAccelerator, Coyote and VitisUnified use the file of the backend they build on. Their own file lists only the
+cases they do not support on top of it.</p>
+</section>
+<section id="format">
+<h2>Format<a class="headerlink" href="#format" title="Link to this heading"></a></h2>
+<p>A file has a <code class="docutils literal notranslate"><span class="pre">layers</span></code> section, a <code class="docutils literal notranslate"><span class="pre">model</span></code> section, or both:</p>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nt">model</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">io_type</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">io types other than io_parallel</span>
+<span class="w">    </span><span class="nt">when</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">io_type</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">not_in</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">io_parallel</span><span class="p p-Indicator">]}</span>
+
+<span class="nt">layers</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">Input</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">Dense</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">Conv2D</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">dilation</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">dilation other than 1</span>
+<span class="w">      </span><span class="nt">when</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">dilation</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">not_in</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">1</span><span class="p p-Indicator">]}</span>
+<span class="w">    </span><span class="nt">encoded_strides</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">the Encoded implementation with io_stream and different strides along height and width</span>
+<span class="w">      </span><span class="nt">when</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">conv_implementation</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">in</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">encoded</span><span class="p p-Indicator">]}</span>
+<span class="w">        </span><span class="nt">io_type</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">in</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">io_stream</span><span class="p p-Indicator">]}</span>
+<span class="w">        </span><span class="nt">stride_height</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">not_equal_to</span><span class="p">:</span><span class="w"> </span><span class="nv">stride_width</span><span class="p p-Indicator">}</span>
+</pre></div>
+</div>
+<ul class="simple">
+<li><p>A layer is named by its class in <code class="docutils literal notranslate"><span class="pre">hls4ml</span></code>, so a subclass, such as <code class="docutils literal notranslate"><span class="pre">DepthwiseConv2D</span></code> of <code class="docutils literal notranslate"><span class="pre">Conv2D</span></code>, needs an entry
+of its own. A layer without an entry is not supported. A layer with an empty entry, such as <code class="docutils literal notranslate"><span class="pre">Dense</span></code> above, is
+supported in every case.</p></li>
+<li><p>Each limitation under a layer has a name, a <code class="docutils literal notranslate"><span class="pre">description</span></code> of the case that is not supported, and the conditions
+under <code class="docutils literal notranslate"><span class="pre">when</span></code>. The limitation applies when all of its conditions hold.</p></li>
+<li><p>A condition compares a value with a list of values (<code class="docutils literal notranslate"><span class="pre">in</span></code>, <code class="docutils literal notranslate"><span class="pre">not_in</span></code>), or with another attribute of the same layer
+(<code class="docutils literal notranslate"><span class="pre">equal_to</span></code>, <code class="docutils literal notranslate"><span class="pre">not_equal_to</span></code>). Text is compared without regard to case. A condition on a value that is not set
+does not hold.</p></li>
+<li><p>A condition of a layer reads an attribute of the layer, except <code class="docutils literal notranslate"><span class="pre">io_type</span></code>, <code class="docutils literal notranslate"><span class="pre">strategy</span></code> and <code class="docutils literal notranslate"><span class="pre">reuse_factor</span></code>, which
+are read from the configuration, as the backend reads them. A condition of the <code class="docutils literal notranslate"><span class="pre">model</span></code> section reads <code class="docutils literal notranslate"><span class="pre">io_type</span></code>,
+<code class="docutils literal notranslate"><span class="pre">n_inputs</span></code> (the number of inputs of the model) or <code class="docutils literal notranslate"><span class="pre">n_outputs</span></code>.</p></li>
+<li><p>YAML anchors (<code class="docutils literal notranslate"><span class="pre">&amp;name</span></code>) and aliases (<code class="docutils literal notranslate"><span class="pre">*name</span></code>) can share a limitation between layers.</p></li>
+</ul>
+<p>The check runs after the passes that do not depend on the backend (the <code class="docutils literal notranslate"><span class="pre">optimize</span></code> flow) and before any pass of the
+backend, so it sees the layers those passes leave. For example, a separable convolution has been split into a
+depthwise and a pointwise convolution by then.</p>
+</section>
+<section id="custom-layers-and-backends-outside-hls4ml">
+<h2>Custom layers and backends outside hls4ml<a class="headerlink" href="#custom-layers-and-backends-outside-hls4ml" title="Link to this heading"></a></h2>
+<p>A custom layer is added to the features of a backend with <code class="docutils literal notranslate"><span class="pre">register_feature</span></code>, which takes the limitations of the
+layer in the same format. See <a class="reference internal" href="../advanced/extension.html#extension-api"><span class="std std-ref">Extension API</span></a>.</p>
+<p>A backend class needs its own <code class="docutils literal notranslate"><span class="pre">supported_features.yaml</span></code>, in the directory of the module that defines the class. A
+backend does not use the file of the backend class it extends. A backend that supports the same cases as another
+backend, or fewer, can instead name that backend’s class in <code class="docutils literal notranslate"><span class="pre">supported_features_from</span></code>, as VivadoAccelerator does:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">class</span><span class="w"> </span><span class="nc">VivadoAcceleratorBackend</span><span class="p">(</span><span class="n">VivadoBackend</span><span class="p">):</span>
+    <span class="n">supported_features_from</span> <span class="o">=</span> <span class="n">VivadoBackend</span>
+</pre></div>
+</div>
+<p>The backend then uses the features of the named backend. If it also has its own <code class="docutils literal notranslate"><span class="pre">supported_features.yaml</span></code>, the file
+is added to them: it can add limitations to a layer or to the model, and list layers of its own, but it cannot remove
+a limitation or use the name of one again. The setting is not inherited, so a class that extends such a backend needs
+a file or a setting of its own.</p>
+<p>A backend that has neither is not checked, and warns when it is created; it will not load in a future version. A
+backend that defines its own flows must make its first flow require <code class="docutils literal notranslate"><span class="pre">check_support</span></code>, as <code class="docutils literal notranslate"><span class="pre">init_layers</span></code> does in the
+backends of hls4ml, or the file is never read. See also
+<a class="reference internal" href="../advanced/plugins.html"><span class="doc">External Backend and Writer Plugins</span></a>.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="../frontend/qonnx.html" class="btn btn-neutral float-left" title="ONNX and QONNX" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="vitis.html" class="btn btn-neutral float-right" title="Vivado/Vitis" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2026, Fast Machine Learning Lab.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

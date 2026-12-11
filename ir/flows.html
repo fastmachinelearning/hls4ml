@@ -70,6 +70,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Backends</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../backend/supported_features.html">Supported Features</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../backend/vitis.html">Vivado/Vitis</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../backend/accelerator.html">VivadoAccelerator</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../backend/accelerator.html#coyote">Coyote</a></li>
@@ -184,7 +185,9 @@ flow starts. The function <a class="reference internal" href="../autodoc/hls4ml.
 <a class="reference internal" href="../autodoc/hls4ml.model.html#hls4ml.model.graph.ModelGraph.apply_flow" title="hls4ml.model.graph.ModelGraph.apply_flow"><code class="xref py py-func docutils literal notranslate"><span class="pre">apply_flow()</span></code></a>.</p>
 <p>There are common model-level flows that can run regardless of the backend, and there are backend-specific flows.
 The <a class="reference external" href="https://github.com/fastmachinelearning/hls4ml/blob/7c0a065935904f50bd7e4c547f85354b36276092/hls4ml/model/optimizer/__init__.py#L14-L20">convert and optimize</a>
-flows do not depend on a backend.</p>
+flows do not depend on a backend. The <code class="docutils literal notranslate"><span class="pre">check_support</span></code> flow runs after them and checks the model against the
+<a class="reference internal" href="../backend/supported_features.html"><span class="doc">supported features</span></a> of the backend. The first flow of each backend, which sets up
+the layers, requires it, so no pass of the backend runs on a model the backend does not support.</p>
 <p>Each backend provides a default flow that defines the default target for that backend. For example, the Vivado backend defaults to an
 <a class="reference external" href="https://github.com/fastmachinelearning/hls4ml/blob/7c0a065935904f50bd7e4c547f85354b36276092/hls4ml/backends/vivado/vivado_backend.py#L148-L160">IP flow</a>
 that requires additional flows and produces an IP. It runs no optimizers itself, but it requires many other flows (sub-flows) to have run.

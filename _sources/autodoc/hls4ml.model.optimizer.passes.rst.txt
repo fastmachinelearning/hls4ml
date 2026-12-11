@@ -52,6 +52,14 @@ hls4ml.model.optimizer.passes.bn\_fuse module
    :show-inheritance:
    :undoc-members:
 
+hls4ml.model.optimizer.passes.check\_supported\_features module
+---------------------------------------------------------------
+
+.. automodule:: hls4ml.model.optimizer.passes.check_supported_features
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 hls4ml.model.optimizer.passes.conv\_to\_convxd module
 -----------------------------------------------------
 

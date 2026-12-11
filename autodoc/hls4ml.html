@@ -68,6 +68,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Backends</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../backend/supported_features.html">Supported Features</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../backend/vitis.html">Vivado/Vitis</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../backend/accelerator.html">VivadoAccelerator</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../backend/accelerator.html#coyote">Coyote</a></li>
@@ -233,6 +234,7 @@
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.backends.html#hls4ml.backends.backend.Backend.get_available_flows"><code class="docutils literal notranslate"><span class="pre">Backend.get_available_flows()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.backends.html#hls4ml.backends.backend.Backend.get_custom_source"><code class="docutils literal notranslate"><span class="pre">Backend.get_custom_source()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.backends.html#hls4ml.backends.backend.Backend.get_default_flow"><code class="docutils literal notranslate"><span class="pre">Backend.get_default_flow()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.backends.html#hls4ml.backends.backend.Backend.register_feature"><code class="docutils literal notranslate"><span class="pre">Backend.register_feature()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.backends.html#hls4ml.backends.backend.Backend.register_pass"><code class="docutils literal notranslate"><span class="pre">Backend.register_pass()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.backends.html#hls4ml.backends.backend.Backend.register_source"><code class="docutils literal notranslate"><span class="pre">Backend.register_source()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.backends.html#hls4ml.backends.backend.Backend.register_template"><code class="docutils literal notranslate"><span class="pre">Backend.register_template()</span></code></a></li>
@@ -245,6 +247,28 @@
 </li>
 <li class="toctree-l2"><a class="reference internal" href="hls4ml.backends.html#module-hls4ml.backends.plugin_loader">hls4ml.backends.plugin_loader module</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="hls4ml.backends.html#hls4ml.backends.plugin_loader.load_backend_plugins"><code class="docutils literal notranslate"><span class="pre">load_backend_plugins()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="hls4ml.backends.html#module-hls4ml.backends.supported_features">hls4ml.backends.supported_features module</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.backends.html#hls4ml.backends.supported_features.Condition"><code class="docutils literal notranslate"><span class="pre">Condition</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.backends.html#hls4ml.backends.supported_features.Condition.holds"><code class="docutils literal notranslate"><span class="pre">Condition.holds()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.backends.html#hls4ml.backends.supported_features.Condition.value_names"><code class="docutils literal notranslate"><span class="pre">Condition.value_names</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.backends.html#hls4ml.backends.supported_features.Limitation"><code class="docutils literal notranslate"><span class="pre">Limitation</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.backends.html#hls4ml.backends.supported_features.Limitation.applies"><code class="docutils literal notranslate"><span class="pre">Limitation.applies()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.backends.html#hls4ml.backends.supported_features.Limitation.explain"><code class="docutils literal notranslate"><span class="pre">Limitation.explain()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.backends.html#hls4ml.backends.supported_features.Limitation.from_dict"><code class="docutils literal notranslate"><span class="pre">Limitation.from_dict()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.backends.html#hls4ml.backends.supported_features.SupportedFeatures"><code class="docutils literal notranslate"><span class="pre">SupportedFeatures</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.backends.html#hls4ml.backends.supported_features.SupportedFeatures.add_layer"><code class="docutils literal notranslate"><span class="pre">SupportedFeatures.add_layer()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.backends.html#hls4ml.backends.supported_features.SupportedFeatures.add_limitations"><code class="docutils literal notranslate"><span class="pre">SupportedFeatures.add_limitations()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.backends.html#hls4ml.backends.supported_features.SupportedFeatures.from_dict"><code class="docutils literal notranslate"><span class="pre">SupportedFeatures.from_dict()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.backends.html#hls4ml.backends.supported_features.SupportedFeatures.from_file"><code class="docutils literal notranslate"><span class="pre">SupportedFeatures.from_file()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.backends.html#hls4ml.backends.supported_features.SupportedFeatures.get_limitations"><code class="docutils literal notranslate"><span class="pre">SupportedFeatures.get_limitations()</span></code></a></li>
+</ul>
+</li>
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="hls4ml.backends.html#module-hls4ml.backends.template">hls4ml.backends.template module</a><ul>
@@ -466,12 +490,14 @@
 <li class="toctree-l2"><a class="reference internal" href="hls4ml.model.html#module-hls4ml.model.attributes">hls4ml.model.attributes module</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.attributes.Attribute"><code class="docutils literal notranslate"><span class="pre">Attribute</span></code></a><ul>
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.attributes.Attribute.config_name"><code class="docutils literal notranslate"><span class="pre">Attribute.config_name</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.attributes.Attribute.describe_expected"><code class="docutils literal notranslate"><span class="pre">Attribute.describe_expected()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.attributes.Attribute.validate_value"><code class="docutils literal notranslate"><span class="pre">Attribute.validate_value()</span></code></a></li>
 </ul>
 </li>
 <li class="toctree-l3"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.attributes.AttributeDict"><code class="docutils literal notranslate"><span class="pre">AttributeDict</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.attributes.AttributeMapping"><code class="docutils literal notranslate"><span class="pre">AttributeMapping</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.attributes.ChoiceAttribute"><code class="docutils literal notranslate"><span class="pre">ChoiceAttribute</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.attributes.ChoiceAttribute.describe_expected"><code class="docutils literal notranslate"><span class="pre">ChoiceAttribute.describe_expected()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.attributes.ChoiceAttribute.match"><code class="docutils literal notranslate"><span class="pre">ChoiceAttribute.match()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.attributes.ChoiceAttribute.validate_value"><code class="docutils literal notranslate"><span class="pre">ChoiceAttribute.validate_value()</span></code></a></li>
 </ul>

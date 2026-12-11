@@ -37,6 +37,14 @@ hls4ml.backends.plugin\_loader module
    :show-inheritance:
    :undoc-members:
 
+hls4ml.backends.supported\_features module
+------------------------------------------
+
+.. automodule:: hls4ml.backends.supported_features
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 hls4ml.backends.template module
 -------------------------------
 

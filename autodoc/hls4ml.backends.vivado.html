@@ -70,6 +70,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Backends</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../backend/supported_features.html">Supported Features</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../backend/vitis.html">Vivado/Vitis</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../backend/accelerator.html">VivadoAccelerator</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../backend/accelerator.html#coyote">Coyote</a></li>
@@ -110,6 +111,7 @@
 <li class="toctree-l2"><a class="reference internal" href="hls4ml.backends.html#submodules">Submodules</a></li>
 <li class="toctree-l2"><a class="reference internal" href="hls4ml.backends.html#module-hls4ml.backends.backend">hls4ml.backends.backend module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="hls4ml.backends.html#module-hls4ml.backends.plugin_loader">hls4ml.backends.plugin_loader module</a></li>
+<li class="toctree-l2"><a class="reference internal" href="hls4ml.backends.html#module-hls4ml.backends.supported_features">hls4ml.backends.supported_features module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="hls4ml.backends.html#module-hls4ml.backends.template">hls4ml.backends.template module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="hls4ml.backends.html#module-hls4ml.backends">Module contents</a></li>
 </ul>
@@ -389,14 +391,6 @@
 </li>
 </ul>
 </li>
-<li class="toctree-l2"><a class="reference internal" href="hls4ml.backends.vivado.passes.html#module-hls4ml.backends.vivado.passes.feature_check">hls4ml.backends.vivado.passes.feature_check module</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="hls4ml.backends.vivado.passes.html#hls4ml.backends.vivado.passes.feature_check.ValidateFusedStrategy"><code class="docutils literal notranslate"><span class="pre">ValidateFusedStrategy</span></code></a><ul>
-<li class="toctree-l4"><a class="reference internal" href="hls4ml.backends.vivado.passes.html#hls4ml.backends.vivado.passes.feature_check.ValidateFusedStrategy.match"><code class="docutils literal notranslate"><span class="pre">ValidateFusedStrategy.match()</span></code></a></li>
-<li class="toctree-l4"><a class="reference internal" href="hls4ml.backends.vivado.passes.html#hls4ml.backends.vivado.passes.feature_check.ValidateFusedStrategy.transform"><code class="docutils literal notranslate"><span class="pre">ValidateFusedStrategy.transform()</span></code></a></li>
-</ul>
-</li>
-</ul>
-</li>
 <li class="toctree-l2"><a class="reference internal" href="hls4ml.backends.vivado.passes.html#module-hls4ml.backends.vivado.passes.fifo_depth_optimization">hls4ml.backends.vivado.passes.fifo_depth_optimization module</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="hls4ml.backends.vivado.passes.html#hls4ml.backends.vivado.passes.fifo_depth_optimization.FifoDepthOptimization"><code class="docutils literal notranslate"><span class="pre">FifoDepthOptimization</span></code></a><ul>
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.backends.vivado.passes.html#hls4ml.backends.vivado.passes.fifo_depth_optimization.FifoDepthOptimization.transform"><code class="docutils literal notranslate"><span class="pre">FifoDepthOptimization.transform()</span></code></a></li>
@@ -590,7 +584,6 @@
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.backends.vivado.passes.html#hls4ml.backends.vivado.passes.snn_templates.SNNReadoutFunctionTemplate.format"><code class="docutils literal notranslate"><span class="pre">SNNReadoutFunctionTemplate.format()</span></code></a></li>
 </ul>
 </li>
-<li class="toctree-l3"><a class="reference internal" href="hls4ml.backends.vivado.passes.html#hls4ml.backends.vivado.passes.snn_templates.register_snn_templates"><code class="docutils literal notranslate"><span class="pre">register_snn_templates()</span></code></a></li>
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="hls4ml.backends.vivado.passes.html#module-hls4ml.backends.vivado.passes.sparsepixels">hls4ml.backends.vivado.passes.sparsepixels module</a><ul>
@@ -833,11 +826,6 @@ Defaults to ‘both’.</p></li>
 <dl class="py method">
 <dt class="sig sig-object py" id="hls4ml.backends.vivado.vivado_backend.VivadoBackend.init_lstm">
 <span class="sig-name descname"><span class="pre">init_lstm</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">layer</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.backends.vivado.vivado_backend.VivadoBackend.init_lstm" title="Link to this definition"></a></dt>
-<dd></dd></dl>
-
-<dl class="py method">
-<dt class="sig sig-object py" id="hls4ml.backends.vivado.vivado_backend.VivadoBackend.init_pooling1d">
-<span class="sig-name descname"><span class="pre">init_pooling1d</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">layer</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.backends.vivado.vivado_backend.VivadoBackend.init_pooling1d" title="Link to this definition"></a></dt>
 <dd></dd></dl>
 
 <dl class="py method">

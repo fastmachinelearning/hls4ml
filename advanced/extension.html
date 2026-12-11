@@ -72,6 +72,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Backends</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../backend/supported_features.html">Supported Features</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../backend/vitis.html">Vivado/Vitis</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../backend/accelerator.html">VivadoAccelerator</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../backend/accelerator.html#coyote">Coyote</a></li>
@@ -286,8 +287,8 @@ These two templates determine how to populate the config template based on the l
 </pre></div>
 </div>
 <p>Now, we need to tell hls4ml about the existence of this new layer by registering it.
-We also need to register the parser (a.k.a. the layer handler), the
-template passes, and the HLS implementation source code with the particular backend.
+We also need to register the parser (a.k.a. the layer handler), and with the particular backend, the layer as a
+supported feature together with its template passes, and the HLS implementation source code.
 In this case, the HLS code is valid for the Vivado backend.</p>
 <div class="highlight-Python notranslate"><div class="highlight"><pre><span></span><span class="c1"># Register the converter for custom Keras layer</span>
 <span class="n">hls4ml</span><span class="o">.</span><span class="n">converters</span><span class="o">.</span><span class="n">register_keras_v2_layer_handler</span><span class="p">(</span><span class="s1">'KReverse'</span><span class="p">,</span> <span class="n">parse_reverse_layer</span><span class="p">)</span>
@@ -298,14 +299,38 @@ In this case, the HLS code is valid for the Vivado backend.</p>
 
 <span class="n">backend</span> <span class="o">=</span> <span class="n">hls4ml</span><span class="o">.</span><span class="n">backends</span><span class="o">.</span><span class="n">get_backend</span><span class="p">(</span><span class="s1">'Vivado'</span><span class="p">)</span>
 
-<span class="c1"># Register template passes for the backend</span>
-<span class="n">backend</span><span class="o">.</span><span class="n">register_template</span><span class="p">(</span><span class="n">HReverseConfigTemplate</span><span class="p">)</span>
-<span class="n">backend</span><span class="o">.</span><span class="n">register_template</span><span class="p">(</span><span class="n">HReverseFunctionTemplate</span><span class="p">)</span>
+<span class="c1"># Declare the layer as supported by the backend and register its template passes</span>
+<span class="n">backend</span><span class="o">.</span><span class="n">register_feature</span><span class="p">(</span><span class="n">HReverse</span><span class="p">,</span> <span class="n">templates</span><span class="o">=</span><span class="p">[</span><span class="n">HReverseConfigTemplate</span><span class="p">,</span> <span class="n">HReverseFunctionTemplate</span><span class="p">])</span>
 
 <span class="c1"># Register HLS implementation</span>
 <span class="n">backend</span><span class="o">.</span><span class="n">register_source</span><span class="p">(</span><span class="s1">'/path/to/your/nnet_reverse.h'</span><span class="p">)</span>
 </pre></div>
 </div>
+<p>A backend refuses to convert a model with a layer it has no entry for, so <code class="docutils literal notranslate"><span class="pre">register_feature</span></code> is needed even for a
+layer without templates. If the backend supports only some cases of the layer, list the cases it does not support as
+<code class="docutils literal notranslate"><span class="pre">limitations</span></code>. Each one has a name, a <code class="docutils literal notranslate"><span class="pre">description</span></code> of the case, and the conditions under <code class="docutils literal notranslate"><span class="pre">when</span></code> that must all
+hold for it to apply. The format is the one of the files that list the features of each backend, see
+<a class="reference internal" href="../backend/supported_features.html"><span class="doc">Supported Features</span></a>. For example, to refuse the layer in <code class="docutils literal notranslate"><span class="pre">io_stream</span></code>:</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span></span><span class="n">backend</span><span class="o">.</span><span class="n">register_feature</span><span class="p">(</span>
+    <span class="n">HReverse</span><span class="p">,</span>
+    <span class="n">templates</span><span class="o">=</span><span class="p">[</span><span class="n">HReverseConfigTemplate</span><span class="p">,</span> <span class="n">HReverseFunctionTemplate</span><span class="p">],</span>
+    <span class="n">limitations</span><span class="o">=</span><span class="p">{</span>
+        <span class="s1">'io_stream'</span><span class="p">:</span> <span class="p">{</span>
+            <span class="s1">'description'</span><span class="p">:</span> <span class="s1">'streaming input and output (io_stream)'</span><span class="p">,</span>
+            <span class="s1">'when'</span><span class="p">:</span> <span class="p">{</span><span class="s1">'io_type'</span><span class="p">:</span> <span class="p">{</span><span class="s1">'in'</span><span class="p">:</span> <span class="p">[</span><span class="s1">'io_stream'</span><span class="p">]}},</span>
+        <span class="p">},</span>
+    <span class="p">},</span>
+<span class="p">)</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">register_feature</span></code> can also be called for a layer the backend already supports, for example to register the
+templates of another implementation of the layer. The limitations it is given are then added to those the layer has.</p>
+<p>VivadoAccelerator, Coyote and VitisUnified write their code with the templates of the backend they build on, Vivado or
+Vitis, so register the templates there. Each of them checks models against its own features and copies the sources
+registered with it, so also call <code class="docutils literal notranslate"><span class="pre">register_feature</span></code> and <code class="docutils literal notranslate"><span class="pre">register_source</span></code> on it. Templates registered with one of
+these backends are not used.</p>
+<p><code class="docutils literal notranslate"><span class="pre">register_template</span></code>, which registers only a template, is deprecated. It still works, and marks the layers of the
+template as fully supported.</p>
 <p>Finally, we can actually test the <code class="docutils literal notranslate"><span class="pre">hls4ml</span></code> custom layer compared to the Keras one.</p>
 <div class="highlight-Python notranslate"><div class="highlight"><pre><span></span><span class="c1"># Test if it works</span>
 <span class="n">kmodel</span> <span class="o">=</span> <span class="n">keras</span><span class="o">.</span><span class="n">models</span><span class="o">.</span><span class="n">Sequential</span><span class="p">(</span>

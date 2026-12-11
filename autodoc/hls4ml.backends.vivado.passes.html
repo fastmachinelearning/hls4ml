@@ -70,6 +70,7 @@
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Backends</span></p>
 <ul>
+<li class="toctree-l1"><a class="reference internal" href="../backend/supported_features.html">Supported Features</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../backend/vitis.html">Vivado/Vitis</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../backend/accelerator.html">VivadoAccelerator</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../backend/accelerator.html#coyote">Coyote</a></li>
@@ -110,6 +111,7 @@
 <li class="toctree-l2"><a class="reference internal" href="hls4ml.backends.html#submodules">Submodules</a></li>
 <li class="toctree-l2"><a class="reference internal" href="hls4ml.backends.html#module-hls4ml.backends.backend">hls4ml.backends.backend module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="hls4ml.backends.html#module-hls4ml.backends.plugin_loader">hls4ml.backends.plugin_loader module</a></li>
+<li class="toctree-l2"><a class="reference internal" href="hls4ml.backends.html#module-hls4ml.backends.supported_features">hls4ml.backends.supported_features module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="hls4ml.backends.html#module-hls4ml.backends.template">hls4ml.backends.template module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="hls4ml.backends.html#module-hls4ml.backends">Module contents</a></li>
 </ul>
@@ -1055,44 +1057,6 @@ This would allow heterogeenous quantizarion for io stream in some cases.</p>
 </dd></dl>
 
 </section>
-<section id="module-hls4ml.backends.vivado.passes.feature_check">
-<span id="hls4ml-backends-vivado-passes-feature-check-module"></span><h2>hls4ml.backends.vivado.passes.feature_check module<a class="headerlink" href="#module-hls4ml.backends.vivado.passes.feature_check" title="Link to this heading"></a></h2>
-<dl class="py class">
-<dt class="sig sig-object py" id="hls4ml.backends.vivado.passes.feature_check.ValidateFusedStrategy">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hls4ml.backends.vivado.passes.feature_check.</span></span><span class="sig-name descname"><span class="pre">ValidateFusedStrategy</span></span><a class="headerlink" href="#hls4ml.backends.vivado.passes.feature_check.ValidateFusedStrategy" title="Link to this definition"></a></dt>
-<dd><p>Bases: <a class="reference internal" href="hls4ml.model.optimizer.html#hls4ml.model.optimizer.optimizer.OptimizerPass" title="hls4ml.model.optimizer.optimizer.OptimizerPass"><code class="xref py py-class docutils literal notranslate"><span class="pre">OptimizerPass</span></code></a></p>
-<p>Stop a build that asks for the fused strategy on a backend that does not provide it.</p>
-<p>It reads the strategy from the configuration, not the layer attribute, so a layer type whose
-initializer ignores the setting is still caught.</p>
-<dl class="py method">
-<dt class="sig sig-object py" id="hls4ml.backends.vivado.passes.feature_check.ValidateFusedStrategy.match">
-<span class="sig-name descname"><span class="pre">match</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">node</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.backends.vivado.passes.feature_check.ValidateFusedStrategy.match" title="Link to this definition"></a></dt>
-<dd><p>Predicate to match on a given node.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>node</strong> (<a class="reference internal" href="hls4ml.model.html#hls4ml.model.layers.Layer" title="hls4ml.model.layers.Layer"><em>Layer</em></a>) – Node in the model graph to try matching the optimizer on.</p>
-</dd>
-</dl>
-</dd></dl>
-
-<dl class="py method">
-<dt class="sig sig-object py" id="hls4ml.backends.vivado.passes.feature_check.ValidateFusedStrategy.transform">
-<span class="sig-name descname"><span class="pre">transform</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">node</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.backends.vivado.passes.feature_check.ValidateFusedStrategy.transform" title="Link to this definition"></a></dt>
-<dd><p>Transformation to apply if matching was successful.</p>
-<p>Transform should return a boolean value indicating if the model graph was altered (by adding/removing nodes).</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><ul class="simple">
-<li><p><strong>model</strong> (<a class="reference internal" href="hls4ml.model.html#hls4ml.model.graph.ModelGraph" title="hls4ml.model.graph.ModelGraph"><em>ModelGraph</em></a>) – Model to optimize</p></li>
-<li><p><strong>node</strong> (<a class="reference internal" href="hls4ml.model.html#hls4ml.model.layers.Layer" title="hls4ml.model.layers.Layer"><em>Layer</em></a>) – The matched node in the model graph.</p></li>
-</ul>
-</dd>
-</dl>
-</dd></dl>
-
-</dd></dl>
-
-</section>
 <section id="module-hls4ml.backends.vivado.passes.fifo_depth_optimization">
 <span id="hls4ml-backends-vivado-passes-fifo-depth-optimization-module"></span><h2>hls4ml.backends.vivado.passes.fifo_depth_optimization module<a class="headerlink" href="#module-hls4ml.backends.vivado.passes.fifo_depth_optimization" title="Link to this heading"></a></h2>
 <dl class="py class">
@@ -1674,11 +1638,6 @@ for the cell of the Resource strategy.</p>
 <dd></dd></dl>
 
 </dd></dl>
-
-<dl class="py function">
-<dt class="sig sig-object py" id="hls4ml.backends.vivado.passes.snn_templates.register_snn_templates">
-<span class="sig-prename descclassname"><span class="pre">hls4ml.backends.vivado.passes.snn_templates.</span></span><span class="sig-name descname"><span class="pre">register_snn_templates</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">backend</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.backends.vivado.passes.snn_templates.register_snn_templates" title="Link to this definition"></a></dt>
-<dd></dd></dl>
 
 </section>
 <section id="module-hls4ml.backends.vivado.passes.sparsepixels">
