@@ -561,19 +561,19 @@ def _convert_parse_only(model, test_case_id, io_type='io_parallel'):
 
 
 @pytest.mark.parametrize('dim', ['1d', '2d'])
-def test_conv_dilation_parsed(test_case_id, dim):
+def test_conv_dilation_parsed(dim):
     # Dilation is ingested into the IR ('dilation' attribute, already a field of the conv
     # config structs) and the output shape follows the dilated kernel extent. No kernel
-    # computes dilation yet; the backends are responsible for rejecting it.
+    # computes dilation yet and the backends refuse it, so only the parser is run here
     if dim == '1d':
         model = keras.Sequential([keras.layers.Input((16, 3)), Conv1D(4, 3, dilation_rate=2)])
     else:
         model = keras.Sequential([keras.layers.Input((16, 16, 3)), Conv2D(4, 3, dilation_rate=2)])
-    # io_stream: the io_parallel im2col codegen does not handle the dilated output shape
-    hls_model = _convert_parse_only(model, test_case_id, io_type='io_stream')
-    conv_layer = [layer for layer in hls_model.get_layers() if 'Conv' in layer.class_name][0]
-    assert conv_layer.get_attr('dilation') == 2
-    assert list(hls_model.get_output_variables()[0].shape) == list(model.output_shape[1:])
+    layer_list, *_ = hls4ml.converters.parse_keras_v3_model(model)
+    conv_layer = [layer for layer in layer_list if 'Conv' in layer['class_name']][0]
+    assert conv_layer['dilation'] == 2
+    out_shape = [conv_layer[key] for key in ('out_height', 'out_width', 'n_filt') if key in conv_layer]
+    assert out_shape == list(model.output_shape[1:])
 
 
 def test_conv_rejects_asymmetric_dilation(test_case_id):

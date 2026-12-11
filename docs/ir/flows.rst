@@ -46,7 +46,9 @@ flow starts. The function :py:func:`~hls4ml.model.flow.flow.register_flow` is us
 
 There are common model-level flows that can run regardless of the backend, and there are backend-specific flows.
 The `convert and optimize <https://github.com/fastmachinelearning/hls4ml/blob/7c0a065935904f50bd7e4c547f85354b36276092/hls4ml/model/optimizer/__init__.py#L14-L20>`_
-flows do not depend on a backend.
+flows do not depend on a backend. The ``check_support`` flow runs after them and checks the model against the
+:doc:`supported features <../backend/supported_features>` of the backend. The first flow of each backend, which sets up
+the layers, requires it, so no pass of the backend runs on a model the backend does not support.
 
 Each backend provides a default flow that defines the default target for that backend. For example, the Vivado backend defaults to an
 `IP flow <https://github.com/fastmachinelearning/hls4ml/blob/7c0a065935904f50bd7e4c547f85354b36276092/hls4ml/backends/vivado/vivado_backend.py#L148-L160>`_

@@ -85,9 +85,6 @@ class EinsumDenseConfigTemplate(LayerConfigTemplate):
         default_params = self._default_config_params(node)
 
         strategy = node.attributes['strategy']
-        io_type = node.model.config.get_config_value('IOType')
-
-        assert io_type == 'io_parallel', 'EinsumDense layer only supports io_parallel and distributed_arithmetic'
 
         # EinsumDense config
         params = default_params.copy()
@@ -99,7 +96,6 @@ class EinsumDenseConfigTemplate(LayerConfigTemplate):
         if strategy.lower() == 'latency':
             params['kernel_config'] = f'typedef config{node.index}_dense dense_conf'
         else:
-            assert strategy.lower() == 'distributed_arithmetic', 'EinsumDense layer only supports Latency strategy for now'
             inp_t = node.get_input_variable().type.name
             index = node.index
             conf = f'constexpr static auto da_kernel = nnet::einsum_dense{index}_da_kernel<{inp_t}, accum_t>'

@@ -6,6 +6,8 @@ from hls4ml.report import parse_vivado_report
 
 
 class VivadoAcceleratorBackend(VivadoBackend):
+    supported_features_from = VivadoBackend
+
     def __init__(self):
         super(VivadoBackend, self).__init__(name='VivadoAccelerator')
         self._register_layer_attributes()

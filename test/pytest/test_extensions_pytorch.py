@@ -139,9 +139,8 @@ def test_extensions_pytorch(test_case_id, tmp_path, backend_id):
     optmizer_name = f'{backend_id.lower()}:remove_duplicate_reverse_torch'
     backend.register_pass(optmizer_name, RemoveDuplicateReverse, flow=optimize_flow)
 
-    # Register template passes for the given backend
-    backend.register_template(HReverseConfigTemplate)
-    backend.register_template(HReverseFunctionTemplate)
+    # Declare the layer as supported by the backend and register its template passes
+    backend.register_feature(HReverseTorch, templates=[HReverseConfigTemplate, HReverseFunctionTemplate])
 
     # Register HLS implementation
     p = tmp_path / 'nnet_reverse.h'
