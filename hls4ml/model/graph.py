@@ -891,16 +891,13 @@ class ModelGraph(Serializable):
         free_func.argtypes = None
         free_func.restype = None
 
-        curr_dir = os.getcwd()
-        os.chdir(self.config.get_output_dir() + '/firmware')
-
         output = []
         if n_samples == 1 and n_inputs == 1:
             x = [x]
 
-        try:
-            alloc_func(ctypes.sizeof(ctype))
+        alloc_func(ctypes.sizeof(ctype))
 
+        try:
             for i in range(n_samples):
                 predictions = [np.zeros(yj.size(), dtype=ctype) for yj in self.get_output_variables()]
                 if n_inputs == 1:
@@ -918,18 +915,14 @@ class ModelGraph(Serializable):
                     layer_data = ctypes.cast(trace.data, ctypes.POINTER(ctype))
                     np_array = np.ctypeslib.as_array(layer_data, shape=layer_sizes[layer_name])
                     trace_output[layer_name].append(np.copy(np_array))
-
-            for key in trace_output.keys():
-                trace_output[key] = np.asarray(trace_output[key])
-
-            # Convert to list of numpy arrays (one for each output)
-            output = [
-                np.asarray([output[i_sample][i_output] for i_sample in range(n_samples)]) for i_output in range(n_outputs)
-            ]
-
-            free_func()
         finally:
-            os.chdir(curr_dir)
+            free_func()
+
+        for key in trace_output.keys():
+            trace_output[key] = np.asarray(trace_output[key])
+
+        # Convert to list of numpy arrays (one for each output)
+        output = [np.asarray([output[i_sample][i_output] for i_sample in range(n_samples)]) for i_output in range(n_outputs)]
 
         if n_samples == 1 and n_outputs == 1:
             return output[0][0], trace_output

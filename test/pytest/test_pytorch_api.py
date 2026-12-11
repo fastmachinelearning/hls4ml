@@ -1396,10 +1396,8 @@ def test_functional_threshold_replacement_value_rejected(test_case_id):
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 @pytest.mark.parametrize('layout', ['inference', 'full', 'off'])
 @pytest.mark.parametrize('dim', [1, -1])
-def test_softmax_multidim(test_case_id, dim, layout, io_type, backend):
-    """Multidimensional softmax normalizes along dim, with layout inference and with the old channels_last pass."""
-    if backend == 'Altera' and io_type == 'io_parallel':
-        pytest.skip('Altera io_parallel does not support multidimensional softmax')
+def test_softmax_multidim(test_case_id, dim, channels_last_conversion, io_type, backend):
+    """Multidimensional softmax normalizes along dim, also after conversion to channels_last."""
     model = nn.Sequential(nn.Softmax(dim=dim)).eval()
     X_input = np.random.default_rng(0).uniform(-4, 4, (200, 4, 6)).astype(np.float32)
     pytorch_prediction = model(torch.Tensor(X_input)).detach().numpy()

@@ -72,7 +72,7 @@ class AlteraBackend(FPGABackend):
 
     def _register_flows(self):
         initializers = self._get_layer_initializers()
-        init_flow = register_flow('init_layers', initializers, requires=['optimize'], backend=self.name)
+        init_flow = register_flow('init_layers', initializers, requires=['check_support'], backend=self.name)
 
         streaming_passes = ['altera:clone_output']
         streaming_flow = register_flow('streaming', streaming_passes, requires=[init_flow], backend=self.name)
@@ -275,10 +275,6 @@ class AlteraBackend(FPGABackend):
 
     @layer_optimizer(Softmax)
     def init_softmax(self, layer):
-        if layer.model.config.get_config_value('IOType') == 'io_parallel':
-            assert len(layer.get_input_variable().shape) == 1, (
-                'Softmax with io_parallel strategy cannot be used on multidimensional tensors.'
-            )
         self.validate_softmax_axis(layer)
 
     @layer_optimizer(Embedding)
@@ -433,15 +429,13 @@ class AlteraBackend(FPGABackend):
         inp_tpose_idxs, ker_tpose_idxs = recipe['in_transpose_idxs']
         out_tpose_idxs = recipe['out_transpose_idxs']
 
-        # Pre-transpose kernel (and bias) to save a transpose in cpp. Shouldn't matter for latency strategy though.
-        # hls4ml dense acts like i,ij->j
-        # parser assumes ij,j->i, so we need to transpose the kernel to match
+        # Pre-transpose kernel (and bias) to save a transpose in cpp.
+        # The kernel is stored as (I, L1, C), the row-major layout dense_resource expects for each slice
         kernel = kernel.transpose(ker_tpose_idxs)
-        kernel = kernel.reshape(recipe['I'], recipe['L1'], recipe['C']).transpose(0, 2, 1)
+        kernel = kernel.reshape(recipe['I'], recipe['L1'], recipe['C'])
 
         def to_original_kernel(tkernel: np.ndarray) -> np.ndarray:
-            _kernel = tkernel.transpose(0, 2, 1)
-            _kernel = _kernel.reshape(tuple(kernel_shape[i] for i in ker_tpose_idxs))
+            _kernel = tkernel.reshape(tuple(kernel_shape[i] for i in ker_tpose_idxs))
             return _kernel.transpose(np.argsort(ker_tpose_idxs))
 
         # TODO: for weight in bram mode (resource), broadcasting bias here shall be avoided.

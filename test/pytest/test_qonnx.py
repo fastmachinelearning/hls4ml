@@ -405,7 +405,7 @@ def test_max_pool1d_channels_last(test_case_id, backend, io_type, pad):
 def test_max_pool1d_stream_padding(test_case_id, backend):
     model = make_max_pool1d_model(pad=1)
     config = hls4ml.utils.config_from_onnx_model(model, backend=backend)
-    with pytest.raises(NotImplementedError, match='nonzero padding.*io_stream'):
+    with pytest.raises(NotImplementedError, match=f'{backend}.Pooling1D.pad_left'):
         hls4ml.converters.convert_from_onnx_model(
             model,
             hls_config=config,
@@ -669,8 +669,6 @@ def test_bnn(test_case_id, request, model_name, io_type, backend, strategy):
 @pytest.mark.parametrize('axis', [1, -1])
 def test_softmax_multidim(test_case_id, axis, io_type, backend):
     """Multidimensional softmax normalizes along axis."""
-    if backend == 'Altera' and io_type == 'io_parallel':
-        pytest.skip('Altera io_parallel does not support multidimensional softmax')
     graph = onnx.helper.make_graph(
         [onnx.helper.make_node('Softmax', ['x'], ['y'], axis=axis, name='softmax')],
         'softmax',
