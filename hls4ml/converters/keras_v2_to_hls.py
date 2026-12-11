@@ -122,6 +122,9 @@ def get_weights_data(data_reader, layer_name, var_name):
 
 layer_handlers = {}
 
+# Layers that apply their activation themselves
+recurrent_layers = ['SimpleRNN', 'LSTM', 'GRU', 'QSimpleRNN', 'QLSTM', 'QGRU', 'Bidirectional']
+
 
 def get_layer_handlers():
     return layer_handlers
@@ -241,8 +244,6 @@ def parse_keras_model(model_arch, reader):
         'UnaryLUT',
         'HGQ>UnaryLUT',
     ]
-    # Recurrent layers
-    recurrent_layers = ['SimpleRNN', 'LSTM', 'GRU', 'QSimpleRNN', 'QLSTM', 'QGRU', 'Bidirectional']
     # All supported layers
     supported_layers = get_supported_keras_layers() + skip_layers
 

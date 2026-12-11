@@ -376,9 +376,9 @@ class AlteraBackend(FPGABackend):
             layer.set_attr('strategy', 'resource')
 
         # Split weights for easier storage in on-chip memory and implementation in HLS
-        weights_data = layer.weights['weight'].data
-        rec_weights_data = layer.weights['recurrent_weight'].data
-        bias_data = layer.weights['bias'].data
+        weights_data = layer.weights['weight'].data_unquantized
+        rec_weights_data = layer.weights['recurrent_weight'].data_unquantized
+        bias_data = layer.weights['bias'].data_unquantized
 
         weight_types = ['i', 'f', 'c', 'o']
         for i in range(0, 4):
@@ -398,14 +398,14 @@ class AlteraBackend(FPGABackend):
                 data=rec_weights_data[
                     0 : layer.get_attr('n_out'), i * layer.get_attr('n_out') : (i + 1) * layer.get_attr('n_out')
                 ],
-                quantizer=layer.get_attr('weight_quantizer'),
+                quantizer=layer.get_attr('recurrent_weight_quantizer'),
             )
             layer.add_weights_variable(
                 name=f'bias_{weight_types[i]}',
                 var_name=f'bias_{weight_types[i]}_{{index}}',
                 precision=copy.deepcopy(layer.types['bias_t'].precision),
                 data=bias_data[i * layer.get_attr('n_out') : (i + 1) * (layer.get_attr('n_out'))],
-                quantizer=layer.get_attr('weight_quantizer'),
+                quantizer=layer.get_attr('bias_quantizer'),
             )
 
     @layer_optimizer(SimpleRNN)
