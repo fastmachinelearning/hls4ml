@@ -131,9 +131,8 @@ def main():
     # Register the optimization passes (if any)
     backend = hls4ml.backends.get_backend('Vivado')
 
-    # Register template passes for the given backend
-    backend.register_template(HKLLossConfigTemplate)
-    backend.register_template(HKLLossFunctionTemplate)
+    # Declare the layer as supported by the backend and register its template passes
+    backend.register_feature(HKLLoss, templates=[HKLLossConfigTemplate, HKLLossFunctionTemplate])
 
     # Register HLS implementation
     p = Path(__file__).parent / 'kl_layer.h'

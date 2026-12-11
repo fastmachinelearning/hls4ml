@@ -62,16 +62,22 @@ when the model arrives through another.
 `Layer.__init__` each key of the layer's config is converted from pascal case to snake case
 (`ReuseFactor` -> `reuse_factor`), and any key ending in `_t` whose value is a string is converted into a
 `NamedType` through the backend's `convert_precision_string`. So a user knob and a layer attribute are the
-same thing under two spellings.
+same thing under two spellings. The `LayerName` entry wins over the `LayerType` entry, which is looked up by
+the hls4ml class name (`layer.class_name`, e.g. `Pooling2D`, not the Keras name). A `Model` value fills only a
+configurable attribute the layer declares and does not have yet, so a value the parser set wins over it. A
+`ChoiceAttribute` value is matched without regard to case and stored in its declared spelling, so passes can
+compare it exactly. Read such settings with `layer.get_attr()`, not from the config.
 
 ## Flows and passes
 
 - A `Flow` (`model/flow/flow.py`) is a named list of pass names plus a `requires` list of other flows.
   `apply_flow` walks requirements depth first and skips flows already applied.
-- Three flows are registered by the core, without a backend prefix, in `model/optimizer/__init__.py`:
-  `parse_qonnx`, `convert` (frontend cleanups, ending with `infer_precision_types`), and `optimize`. Every
-  backend's `init_layers` requires the core `optimize`. Note the name collision: an unprefixed `optimize` in a
-  `requires` list is the core flow, while `vivado:optimize` is a different, backend-owned flow.
+- Four flows are registered by the core, without a backend prefix, in `model/optimizer/__init__.py`:
+  `parse_qonnx`, `convert` (frontend cleanups, ending with `infer_precision_types`), `optimize`, and
+  `check_support`, which checks the model against the backend's `supported_features.yaml` (see
+  [**optimizer passes**](optimizer-passes.md)). Every backend's `init_layers` requires `check_support`, which
+  requires the core `optimize`. Note the name collision: an unprefixed `optimize` in a `requires` list is the
+  core flow, while `vivado:optimize` is a different, backend-owned flow.
 - Passes are registered globally in `optimizer_map`, prefixed with the backend name:
   `vivado:distributed_arithmetic_codegen`. Backends discover them automatically — `Backend._init_file_optimizers`
   (`backends/backend.py`) scans the `passes/` directory of **`[*self.__class__.__bases__, self.__class__]`**,

@@ -35,7 +35,7 @@ def model():
 @pytest.fixture(scope='module')
 def custom_epsilon_model():
     model = Sequential()
-    layer = LayerNormalization(input_shape=in_shape, epsilon=1e-2)
+    layer = LayerNormalization(input_shape=in_shape, epsilon=1e-2, name='layer_normalization')
     model.add(layer)
     model.compile()
     return model

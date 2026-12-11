@@ -19,10 +19,7 @@ class ApplyWinogradKernelTransformation(OptimizerPass):
         weights_transformed = node.get_attr('_weights_transposed', False) is True
 
         # User opted for Winograd
-        implementation_is_winograd = (
-            node.get_attr('implementation', 'combination') == 'combination'
-            or node.get_attr('implementation', 'combination') == 'winograd'
-        )
+        implementation_is_winograd = node.get_attr('conv_implementation') in ('combination', 'winograd')
 
         parallel_io_type = node.model.config.get_config_value('IOType') == 'io_parallel'
 
@@ -65,10 +62,10 @@ class ApplyWinogradKernelTransformation(OptimizerPass):
         # Check any previous transformations
         already_transformed = node.get_attr('_winograd_transformation_applied', False) is True
 
-        if not winograd_conditions and node.get_attr('implementation', 'combination') == 'winograd':
+        if not winograd_conditions and node.get_attr('conv_implementation') == 'winograd':
             raise RuntimeError(
                 'Not possible to use Winograd algorithm with current architecture. '
-                'Please set implementation to im2col or combination'
+                'Please set ConvImplementation to im2col or combination'
             )
 
         return (

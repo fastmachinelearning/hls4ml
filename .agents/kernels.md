@@ -111,6 +111,10 @@ Two consequences worth carrying into any kernel work: a change to the matrix-vec
 conv family too, because they share it; and a family whose io_stream form is a separate implementation
 (conv, pooling) must be validated in both io types separately, since fixing one does not fix the other.
 
+The backend's `supported_features.yaml` must refuse every case a kernel does not compute — an io type, a
+strategy, a data format. A kernel change that adds such a case should narrow or remove the limitation in the
+same change, and one that drops a case should add it.
+
 ## Pragmas that matter
 
 | Pragma | Effect | Cost when misused |

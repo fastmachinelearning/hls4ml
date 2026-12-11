@@ -679,6 +679,10 @@ Configurable attributes
 
 * bias_t: NamedType
 
+* external_parameters: list (Default: [])
+
+  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.
+
 Backend-specific attributes
 ---------------------------
 * accum_t: NamedType
@@ -789,6 +793,10 @@ Configurable attributes
 
 * bias_t: NamedType
 
+* external_parameters: list (Default: [])
+
+  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.
+
 Backend-specific attributes
 ---------------------------
 * accum_t: NamedType
@@ -814,6 +822,12 @@ Backend-specific attributes
   * "LineBuffer" implementation is preferred over "Encoded" for most use cases. This attribute only applies to io_stream.
 
   * Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, Coyote
+
+* conv_implementation: list [im2col,winograd,combination] (Default: im2col)
+
+  * "im2col" turns the convolution into a matrix multiplication. "winograd" uses the Winograd algorithm, which needs fewer multiplications but is available only for some filter sizes and is less exact. "combination" uses Winograd where it is available and im2col elsewhere.
+
+  * Available in: Altera
 
 Conv2D
 ======
@@ -881,6 +895,10 @@ Configurable attributes
 
 * bias_t: NamedType
 
+* external_parameters: list (Default: [])
+
+  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.
+
 Backend-specific attributes
 ---------------------------
 * accum_t: NamedType
@@ -906,6 +924,12 @@ Backend-specific attributes
   * "LineBuffer" implementation is preferred over "Encoded" for most use cases. This attribute only applies to io_stream.
 
   * Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, Coyote
+
+* conv_implementation: list [im2col,winograd,combination] (Default: im2col)
+
+  * "im2col" turns the convolution into a matrix multiplication. "winograd" uses the Winograd algorithm, which needs fewer multiplications but is available only for some filter sizes and is less exact. "combination" uses Winograd where it is available and im2col elsewhere.
+
+  * Available in: Altera
 
 Conv2DBatchnorm
 ===============
@@ -973,6 +997,10 @@ Configurable attributes
 
 * bias_t: NamedType
 
+* external_parameters: list (Default: [])
+
+  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.
+
 Backend-specific attributes
 ---------------------------
 * accum_t: NamedType
@@ -998,6 +1026,12 @@ Backend-specific attributes
   * "LineBuffer" implementation is preferred over "Encoded" for most use cases. This attribute only applies to io_stream.
 
   * Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, Coyote
+
+* conv_implementation: list [im2col,winograd,combination] (Default: im2col)
+
+  * "im2col" turns the convolution into a matrix multiplication. "winograd" uses the Winograd algorithm, which needs fewer multiplications but is available only for some filter sizes and is less exact. "combination" uses Winograd where it is available and im2col elsewhere.
+
+  * Available in: Altera
 
 SeparableConv1D
 ===============
@@ -1173,6 +1207,10 @@ Configurable attributes
 
 * bias_t: NamedType
 
+* external_parameters: list (Default: [])
+
+  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.
+
 * weight_t: NamedType
 
 * bias_t: NamedType
@@ -1202,6 +1240,12 @@ Backend-specific attributes
   * "LineBuffer" implementation is preferred over "Encoded" for most use cases. This attribute only applies to io_stream.
 
   * Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, Coyote
+
+* conv_implementation: list [im2col,winograd,combination] (Default: im2col)
+
+  * "im2col" turns the convolution into a matrix multiplication. "winograd" uses the Winograd algorithm, which needs fewer multiplications but is available only for some filter sizes and is less exact. "combination" uses Winograd where it is available and im2col elsewhere.
+
+  * Available in: Altera
 
 SeparableConv2D
 ===============
@@ -1413,6 +1457,10 @@ Configurable attributes
 
 * bias_t: NamedType
 
+* external_parameters: list (Default: [])
+
+  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.
+
 * weight_t: NamedType
 
 * bias_t: NamedType
@@ -1442,6 +1490,12 @@ Backend-specific attributes
   * "LineBuffer" implementation is preferred over "Encoded" for most use cases. This attribute only applies to io_stream.
 
   * Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, Coyote
+
+* conv_implementation: list [im2col,winograd,combination] (Default: im2col)
+
+  * "im2col" turns the convolution into a matrix multiplication. "winograd" uses the Winograd algorithm, which needs fewer multiplications but is available only for some filter sizes and is less exact. "combination" uses Winograd where it is available and im2col elsewhere.
+
+  * Available in: Altera
 
 Conv1DTranspose
 ===============
@@ -3797,6 +3851,10 @@ Configurable attributes
 
 * bias_t: NamedType
 
+* external_parameters: list (Default: [])
+
+  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.
+
 Backend-specific attributes
 ---------------------------
 * accum_t: NamedType
@@ -3822,6 +3880,12 @@ Backend-specific attributes
   * "LineBuffer" implementation is preferred over "Encoded" for most use cases. This attribute only applies to io_stream.
 
   * Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, Coyote
+
+* conv_implementation: list [im2col,winograd,combination] (Default: im2col)
+
+  * "im2col" turns the convolution into a matrix multiplication. "winograd" uses the Winograd algorithm, which needs fewer multiplications but is available only for some filter sizes and is less exact. "combination" uses Winograd where it is available and im2col elsewhere.
+
+  * Available in: Altera
 
 PointwiseConv2D
 ===============
@@ -3889,6 +3953,10 @@ Configurable attributes
 
 * bias_t: NamedType
 
+* external_parameters: list (Default: [])
+
+  * Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.
+
 Backend-specific attributes
 ---------------------------
 * accum_t: NamedType
@@ -3914,3 +3982,9 @@ Backend-specific attributes
   * "LineBuffer" implementation is preferred over "Encoded" for most use cases. This attribute only applies to io_stream.
 
   * Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, Coyote
+
+* conv_implementation: list [im2col,winograd,combination] (Default: im2col)
+
+  * "im2col" turns the convolution into a matrix multiplication. "winograd" uses the Winograd algorithm, which needs fewer multiplications but is available only for some filter sizes and is less exact. "combination" uses Winograd where it is available and im2col elsewhere.
+
+  * Available in: Altera

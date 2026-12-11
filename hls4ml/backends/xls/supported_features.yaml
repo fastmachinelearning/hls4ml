@@ -1,0 +1,69 @@
+# Layers and settings supported by the XLS backend. A layer without an entry is not supported, a layer with an empty
+# entry is fully supported, and the limitations under a layer are the cases it does not support. The format is
+# described at https://fastmachinelearning.org/hls4ml/backend/supported_features.html
+
+model:
+  io_type:
+    description: io types other than io_parallel
+    when:
+      io_type: {not_in: [io_parallel]}
+
+layers:
+  Activation:
+    activation:
+      description: an activation function the backend does not implement
+      when:
+        activation: {not_in: [linear, relu, sigmoid, tanh, softplus, softsign, selu, elu, binary_tanh, ternary_tanh]}
+  ApplyAlpha:
+  BatchNormalization:
+    channels_first:
+      description: data in the channels_first format with more than one dimension
+      when:
+        data_format: {in: [channels_first]}
+        n_filt: {not_in: [-1]}
+  Concatenate:
+  Conv1D:
+    channels_first: &channels_first
+      description: data in the channels_first format
+      when:
+        data_format: {in: [channels_first]}
+    dilation: &dilation
+      description: dilation other than 1
+      when:
+        dilation: {not_in: [1]}
+  Conv2D:
+    channels_first: *channels_first
+    dilation: *dilation
+  Dense:
+  DepthwiseConv1D:
+    channels_first: *channels_first
+    dilation: *dilation
+  DepthwiseConv2D:
+    channels_first: *channels_first
+    dilation: *dilation
+  Dot:
+  GlobalPooling1D:
+  GlobalPooling2D:
+  HardActivation:
+    hard_tanh:
+      description: hard tanh
+      when:
+        activation: {in: [hard_tanh]}
+  Input:
+  Merge:
+  PReLU:
+  ParametrizedActivation:
+    clipped_relu:
+      description: ReLU with a maximum value
+      when:
+        activation: {in: [clippedrelu]}
+  Pooling1D:
+  Pooling2D:
+  Reshape:
+  Softmax:
+    legacy:
+      description: the legacy implementation
+      when:
+        implementation: {in: [legacy]}
+  TernaryTanh:
+  Transpose:

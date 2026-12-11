@@ -106,14 +106,7 @@ class CoyoteWriter(VitisWriter):
 
                     for layer in model.get_layers():
                         for w in layer.get_weights():
-                            if w.weight_class == 'CompressedWeightVariable':
-                                newline += (
-                                    indent
-                                    + '    nnet::load_compressed_weights_from_txt<{}, {}>({}, "{}.txt");\n'.format(
-                                        w.type.name, w.nonzeros, w.name, w.name
-                                    )
-                                )
-                            elif w.weight_class == 'ExponentWeightVariable':
+                            if w.weight_class == 'ExponentWeightVariable':
                                 newline += (
                                     indent
                                     + '    nnet::load_exponent_weights_from_txt<{}, {}>({}, "{}.txt");\n'.format(
@@ -268,8 +261,6 @@ class CoyoteWriter(VitisWriter):
 
         model_inputs = model.get_input_variables()
         model_outputs = model.get_output_variables()
-        if len(model_inputs) > 1 or len(model_outputs) > 1:
-            raise RuntimeError('Coyote backend currently only supports one input and one output')
 
         fout_lines = []
         for line in lines:
@@ -348,8 +339,6 @@ class CoyoteWriter(VitisWriter):
 
         model_inputs = model.get_input_variables()
         model_outputs = model.get_output_variables()
-        if len(model_inputs) > 1 or len(model_outputs) > 1:
-            raise RuntimeError('Coyote backend currently only supports one input and one output')
 
         fout_lines = []
         for line in lines:
@@ -447,8 +436,6 @@ class CoyoteWriter(VitisWriter):
 
         model_inputs = model.get_input_variables()
         model_outputs = model.get_output_variables()
-        if len(model_inputs) > 1 or len(model_outputs) > 1:
-            raise RuntimeError('Coyote backend currently only supports one input and one output')
 
         fout_lines = []
         for line in lines:
