@@ -589,25 +589,26 @@ pub fn resize<
 
     let SHIFT: s32 = BE_IN - BE_OUT;
 
-    // When dropping LSBs, keep one extra MSB, so that rounding up cannot overflow here.
-    // As in ap_fixed, overflow is checked only against NB_OUT.
+    // When dropping LSBs, sign-extend first, so that at least one bit is left
+    // and rounding up cannot overflow here. As in ap_fixed, overflow is checked only against NB_OUT.
+    let NB_EXT = if (SHIFT >= s32:0) {
+        NB_IN + u32:1
+    } else {
+        std::max(NB_IN, std::to_unsigned(-SHIFT)) + u32:1
+    };
     let NB_ALIGNED = if (SHIFT >= s32:0) {
         NB_IN + std::to_unsigned(SHIFT)
-    } else if (std::to_unsigned(-SHIFT) >= NB_IN) {
-        u32:0
     } else {
-        NB_IN + u32:1 - std::to_unsigned(-SHIFT)
+        NB_EXT - std::to_unsigned(-SHIFT)
     };
 
     // Align exponent
     let aligned : sN[NB_ALIGNED] =
         if (SHIFT >= s32:0) {
             (x.significand as sN[NB_ALIGNED]) << std::to_unsigned(SHIFT)
-        } else if (NB_ALIGNED == 0) {
-            // TODO: move this case inside truncate_lsbs?
-            zero!<sN[NB_ALIGNED]>()
         } else {
-            truncate_lsbs<NB_ALIGNED, ROUNDING, OVERFLOW>(x.significand as sN[NB_IN + u32:1])
+            // Nothing can overflow here. With OVERFLOW, SAT_SYM would change MIN of sN[NB_ALIGNED].
+            truncate_lsbs<NB_ALIGNED, ROUNDING, OverflowMode::WRAP>(x.significand as sN[NB_EXT])
         };
 
     // Resize width
@@ -736,7 +737,7 @@ fn test_resize_more() {
         fixed_point::make_fixed_point<0>(s2:-2)
     );
 
-    // full LSB truncation (NB_ALIGNED = 0)
+    // all input bits are dropped: TRN rounds toward minus infinity
     resize_test_case<R,O>(
         fixed_point::make_fixed_point<-1>(s3:3),
         fixed_point::make_fixed_point<3>(s4:0)
@@ -744,7 +745,7 @@ fn test_resize_more() {
 
     resize_test_case<R,O>(
         fixed_point::make_fixed_point<-1>(s3:-3),
-        fixed_point::make_fixed_point<3>(s4:0)
+        fixed_point::make_fixed_point<3>(s4:-1)
     );
 
     // MSB truncation (wrap)
@@ -810,6 +811,39 @@ fn test_resize_rounding_carry() {
         fixed_point::make_fixed_point<-5>(s8:127),
         fixed_point::make_fixed_point<-4>(s7:-64)
     );
+}
+
+fn resize_drop_all_bits_overflow_case<ROUNDING: RoundingMode, OVERFLOW: OverflowMode>(
+    minus_half: s4, minus_eighth: s4) {
+    resize_test_case<ROUNDING, OVERFLOW>(
+        fixed_point::make_fixed_point<-3>(s3:-4),
+        fixed_point::make_fixed_point<0>(minus_half)
+    );
+    resize_test_case<ROUNDING, OVERFLOW>(
+        fixed_point::make_fixed_point<-3>(s3:-1),
+        fixed_point::make_fixed_point<0>(minus_eighth)
+    );
+}
+
+fn resize_drop_all_bits_test_case<ROUNDING: RoundingMode>(minus_half: s4, minus_eighth: s4) {
+    resize_drop_all_bits_overflow_case<ROUNDING, OverflowMode::WRAP>(minus_half, minus_eighth);
+    resize_drop_all_bits_overflow_case<ROUNDING, OverflowMode::SAT>(minus_half, minus_eighth);
+    resize_drop_all_bits_overflow_case<ROUNDING, OverflowMode::SAT_ZERO>(minus_half, minus_eighth);
+    resize_drop_all_bits_overflow_case<ROUNDING, OverflowMode::SAT_SYM>(minus_half, minus_eighth);
+}
+
+// Dropping all input bits leaves -1 or 0, which fits in the output, so the overflow mode
+// does not change it. The expected values are the ap_fixed results.
+#[test]
+fn test_resize_drop_all_bits() {
+    // -0.5 and -0.125 from <3, -3> to <4, 0>
+    resize_drop_all_bits_test_case<RoundingMode::TRN>(s4:-1, s4:-1);
+    resize_drop_all_bits_test_case<RoundingMode::TRN_ZERO>(s4:0, s4:0);
+    resize_drop_all_bits_test_case<RoundingMode::RND>(s4:0, s4:0);
+    resize_drop_all_bits_test_case<RoundingMode::RND_ZERO>(s4:0, s4:0);
+    resize_drop_all_bits_test_case<RoundingMode::RND_INF>(s4:-1, s4:0);
+    resize_drop_all_bits_test_case<RoundingMode::RND_MIN_INF>(s4:-1, s4:0);
+    resize_drop_all_bits_test_case<RoundingMode::RND_CONV>(s4:0, s4:0);
 }
 
 
