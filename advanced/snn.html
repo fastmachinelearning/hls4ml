@@ -95,7 +95,7 @@
 <li class="toctree-l2"><a class="reference internal" href="#execution-model">Execution model</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#reuse-factor-support">Reuse factor support</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#supported-pytorch-modules-and-readout-wrappers">Supported PyTorch modules and readout wrappers</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#snntorch-tracing"><cite>snntorch</cite> tracing</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#snntorch-tracing"><code class="docutils literal notranslate"><span class="pre">snntorch</span></code> tracing</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#readout-and-decision-rules">Readout and Decision Rules</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#window-boundary-semantics">Window Boundary Semantics</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#running-hls-model-predict">Running <code class="docutils literal notranslate"><span class="pre">hls_model.predict()</span></code></a></li>
@@ -195,7 +195,7 @@ marker module:</p>
 <code class="docutils literal notranslate"><span class="pre">SNNReadout</span></code> layer by the PyTorch frontend.</p>
 </section>
 <section id="snntorch-tracing">
-<h2><cite>snntorch</cite> tracing<a class="headerlink" href="#snntorch-tracing" title="Link to this heading"></a></h2>
+<h2><code class="docutils literal notranslate"><span class="pre">snntorch</span></code> tracing<a class="headerlink" href="#snntorch-tracing" title="Link to this heading"></a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">snntorch</span></code> modules are treated as leaf modules by the hls4ml PyTorch FX tracer.
 This allows conversion models to use <code class="docutils literal notranslate"><span class="pre">snntorch.Leaky</span></code> directly without defining
 conversion-only wrapper classes.</p>
