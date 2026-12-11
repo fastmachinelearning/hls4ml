@@ -792,7 +792,9 @@ def compare(keras_model, hls_model, X, plot_type='dist_diff'):
     # Take in output from both models
     # Note that each y is a dictionary with structure {"layer_name": flattened output array}
     X_hls = X
-    is_torch = __torch_profiling_enabled__ and isinstance(keras_model, torch.nn.Module)
+    # With KERAS_BACKEND=torch, a Keras model is also a torch.nn.Module
+    is_keras = __keras_profiling_enabled__ and isinstance(keras_model, keras.Model)
+    is_torch = not is_keras and __torch_profiling_enabled__ and isinstance(keras_model, torch.nn.Module)
     if is_torch:
         ymodel = get_ymodel_torch(keras_model, X)
         # With 'internal', the converted model expects channels-last inputs.
