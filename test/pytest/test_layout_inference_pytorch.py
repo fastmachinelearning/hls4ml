@@ -545,18 +545,19 @@ def test_output_copy_with_auto_precision(test_case_id):
 
 
 class TwoConvs(nn.Module):
-    def __init__(self):
+    def __init__(self, padding=0):
         super().__init__()
         self.c1 = nn.Conv2d(2, 3, 3)
-        self.c2 = nn.Conv2d(3, 2, 3)
+        self.c2 = nn.Conv2d(3, 2, 3, padding=padding)
 
     def forward(self, x):
         return self.c2(torch.relu(self.c1(x)))
 
 
+@pytest.mark.parametrize('padding', [0, 1])
 @pytest.mark.parametrize('layout', ['source', 'native'])
-def test_multi_model_graph_layouts(test_case_id, layout):
-    model = TwoConvs().eval()
+def test_multi_model_graph_layouts(test_case_id, layout, padding):
+    model = TwoConvs(padding).eval()
     hls_model = _convert(
         model,
         [(2, 7, 7)],
@@ -573,7 +574,7 @@ def test_multi_model_graph_layouts(test_case_id, layout):
     assert multi.graphs[0].get_io_layouts()['inputs'] == layouts['inputs']
     assert multi.graphs[-1].get_io_layouts()['outputs'] == layouts['outputs']
     boundary = multi.graphs[0].get_io_layouts()['outputs'][0]
-    assert boundary['source_shape'] == [3, 5, 5]
+    assert boundary['source_shape'] == [3, 5 + 2 * padding, 5 + 2 * padding]
     assert boundary['perm'] == [1, 2, 0]
     assert multi.graphs[1].get_io_layouts()['inputs'][0]['perm'] == boundary['perm']
 

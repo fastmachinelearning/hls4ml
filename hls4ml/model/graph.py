@@ -1006,6 +1006,8 @@ class MultiModelGraph:
         bounds = [0] + split_indices + [len(all_nodes)]
         node_slices: list[list] = [all_nodes[bounds[i] : bounds[i + 1]] for i in range(len(bounds) - 1)]
 
+        producer_inputs = {out: list(node.inputs) for node in all_nodes for out in node.outputs}
+
         base_input_layer = base_model.graph[base_model.inputs[0]]
         input_layer_kind = base_input_layer.attributes['class_name']
         next_index = max(n.index for n in all_nodes)
@@ -1045,12 +1047,12 @@ class MultiModelGraph:
                     'inputs': (
                         copy.deepcopy(base_model.io_layouts['inputs'])
                         if idx == 0
-                        else [cls._boundary_layout(base_model, boundary_tensor, input_layer.name)]
+                        else [cls._boundary_layout(base_model, producer_inputs, boundary_tensor, input_layer.name)]
                     ),
                     'outputs': (
                         copy.deepcopy(base_model.io_layouts['outputs'])
                         if idx == len(node_slices) - 1
-                        else [cls._boundary_layout(base_model, name, name) for name in subgraph.outputs]
+                        else [cls._boundary_layout(base_model, producer_inputs, name, name) for name in subgraph.outputs]
                     ),
                 }
 
@@ -1083,11 +1085,19 @@ class MultiModelGraph:
                 raise ValueError(f"Cannot split at '{name}': Reshape layer found in this or previous layer.")
 
     @staticmethod
-    def _boundary_layout(base_model, tensor, name):
+    def _boundary_layout(base_model, producer_inputs, tensor, name):
         """Layout entry for a tensor that the split turns into a subgraph input or output, which keeps the order
-        layout inference chose for it."""
+        layout inference chose for it. Layers added after layout inference, such as zero padding in io_stream, have
+        no entry of their own and keep the order of their input."""
         stored_shape = list(base_model.output_vars[tensor].shape)
-        perm = (base_model.tensor_layouts or {}).get(tensor)
+        tensor_layouts = base_model.tensor_layouts or {}
+        perm = tensor_layouts.get(tensor)
+        source = tensor
+        while perm is None and len(producer_inputs.get(source, [])) == 1:
+            source = producer_inputs[source][0]
+            if source not in base_model.output_vars or len(base_model.output_vars[source].shape) != len(stored_shape):
+                break
+            perm = tensor_layouts.get(source)
         if perm is None or len(perm) != len(stored_shape):
             perm = list(range(len(stored_shape)))
         source_shape = [0] * len(perm)
