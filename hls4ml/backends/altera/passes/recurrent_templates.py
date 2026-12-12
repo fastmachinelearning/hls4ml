@@ -1,4 +1,5 @@
-from hls4ml.backends.altera.altera_template import StreamFunctionCallTemplate, TaskSequenceTemplate
+from hls4ml.backends.altera.altera_template import ParameterConfigTemplate, StreamFunctionCallTemplate, TaskSequenceTemplate
+from hls4ml.backends.altera.passes.external_parameters import get_parameter_types, has_external_parameters
 from hls4ml.backends.backend import get_backend
 from hls4ml.backends.template import FunctionCallTemplate, LayerConfigTemplate
 from hls4ml.model.layers import GRU, LSTM, SimpleRNN
@@ -103,8 +104,14 @@ gru_function_initial_state_template = (
 gru_task_sequence_template = 'task_sequence<nnet::gru_stream<{input_pipe}, {output_pipe}, {config}>> {name};'
 gru_stream_function_template = '{name}.async({w}, {wr}, {b}, {br});'
 
+gru_external_task_sequence_template = (
+    'task_sequence<nnet::external_parameter_task<nnet::gru_stream<{input_pipe}, {output_pipe}, {config}>, '
+    '{param_types}>> {name};'
+)
+gru_external_stream_function_template = '{name}.async(mode, {w}, {wr}, {b}, {br});'
 
-class GRUConfigTemplate(LayerConfigTemplate):
+
+class GRUConfigTemplate(ParameterConfigTemplate):
     def __init__(self):
         super().__init__(GRU)
         self.gru_template = gru_config_template
@@ -194,6 +201,9 @@ class GRUTaskSequenceTemplate(TaskSequenceTemplate):
 
     def format(self, node):
         params = self._default_function_params(node)
+        if has_external_parameters(node):
+            params['param_types'] = get_parameter_types(node)
+            return gru_external_task_sequence_template.format(**params)
 
         return self.template.format(**params)
 
@@ -209,6 +219,8 @@ class GRUStreamFunctionTemplate(StreamFunctionCallTemplate):
         params['b'] = node.get_weights('bias').name
         params['wr'] = node.get_weights('recurrent_weight').name
         params['br'] = node.get_weights('recurrent_bias').name
+        if has_external_parameters(node):
+            return gru_external_stream_function_template.format(**params)
 
         return self.template.format(**params)
 

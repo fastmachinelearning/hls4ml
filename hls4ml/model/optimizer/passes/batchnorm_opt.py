@@ -87,6 +87,7 @@ class ConstantBatchNormFusion(OptimizerPass):
     def match(self, node):
         is_match = (
             isinstance(node, BatchNormalization)
+            and not node.get_attr('external_parameters')
             and not any(node.inputs[1:])
             and isinstance(node.get_input_node(node.inputs[0]), Constant)
             and isinstance(
@@ -170,6 +171,8 @@ class FuseConsecutiveBatchNormalization(OptimizerPass):
         basic_match = (
             isinstance(node, BatchNormalization)
             and isinstance(prev_node, BatchNormalization)
+            and not node.get_attr('external_parameters')
+            and not prev_node.get_attr('external_parameters')
             and isinstance(prev_node.get_output_variable().type.precision, UnspecifiedPrecisionType)
         )
 
@@ -256,13 +259,12 @@ class FuseConsecutiveBatchNormalization(OptimizerPass):
 
 class RemoveNopBatchNormalization(OptimizerPass):
     """
-    OptimizerPass to remove batch normalizations that do nothing (scale 1, bias 0)
-
-    Note:  This optimizer may not be safe if weights are updateable.
+    OptimizerPass to remove batch normalizations that do nothing (scale 1, bias 0). Those with external parameters are
+    kept, since their parameters can be loaded at run time.
     """
 
     def match(self, node):
-        if isinstance(node, BatchNormalization):
+        if isinstance(node, BatchNormalization) and not node.get_attr('external_parameters'):
             s0 = node.weights['scale'].data_unquantized
             b0 = node.weights['bias'].data_unquantized
             return (s0 == np.ones_like(s0)).all() and (b0 == np.zeros_like(b0)).all()

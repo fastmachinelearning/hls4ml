@@ -29,6 +29,9 @@ class ReplaceMultidimensionalDenseWithConv(OptimizerPass):
         if (pf := node.get_attr('parallelization_factor', None)) is not None:
             conv_attrs['parallelization_factor'] = pf
 
+        if external_parameters := node.get_attr('external_parameters'):
+            conv_attrs['external_parameters'] = external_parameters
+
         if dim == 1:
             conv_attrs.update(
                 {

@@ -105,7 +105,7 @@ def test_unbankable_parameters_warn_at_conversion(tmp_path, strategy, reuse_fact
     'cfg, error',
     [
         ({'layer_config': {'d': {'ExternalParameters': ['weight', 'gamma']}}}, "'gamma'"),
-        ({'layer_config': {'d': {'ExternalParameters': 'weight'}}}, 'external_parameters'),
+        ({'layer_config': {'d': {'ExternalParameters': 'weight'}}}, 'must be a list or tuple'),
         ({'backend': 'Vivado', 'layer_config': {'d': {'ExternalParameters': ['weight']}}}, 'only by the Vitis backend'),
     ],
 )

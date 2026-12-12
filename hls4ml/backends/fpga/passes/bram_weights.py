@@ -35,12 +35,13 @@ class RegisterBramWeights(OptimizerPass):
     def _external_roles(model, node):
         """The roles selected with ``ExternalParameters`` on this layer."""
         roles = node.get_attr('external_parameters')
-        if not roles:
+        # The Altera backend has its own pass for them
+        if not roles or model.config.backend.name == 'Altera':
             return set()
         if model.config.backend.name != 'Vitis':
             raise ValueError(f'{node.name}: ExternalParameters is supported only by the Vitis backend')
-        if not isinstance(roles, list) or not all(isinstance(r, str) for r in roles):
-            raise ValueError(f'{node.name}: ExternalParameters must be a list of parameter names, got {roles!r}')
+        if not isinstance(roles, (list, tuple)) or not all(isinstance(r, str) for r in roles):
+            raise ValueError(f'{node.name}: ExternalParameters must be a list or tuple of parameter names, got {roles!r}')
         unknown = sorted(set(roles) - set(node.weights))
         if unknown:
             raise ValueError(
