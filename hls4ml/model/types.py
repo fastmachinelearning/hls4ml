@@ -313,6 +313,12 @@ class ExponentPrecisionType(PrecisionType):
         integer = max(int(exponents.max()), 0) + 2
         return FixedPrecisionType(integer + max(-int(exponents.min()), 0), integer, signed=True)
 
+    def range_precision(self):
+        """The fixed-point type that holds +-2^e exactly for every exponent e of this type."""
+
+        max_shift = 2 ** (self.width - 1)
+        return FixedPrecisionType(2 * max_shift + 1, max_shift + 1, signed=True)
+
 
 class FloatPrecisionType(PrecisionType):
     """
