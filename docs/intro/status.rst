@@ -83,6 +83,8 @@ A summary of the ongoing status of the ``hls4ml`` tool is in the table below.
 +-----------------------+-----+-----+-----------+--------+--------+--------+-----+
 | Altera                | ✅  | ✅  | ✅        | ❌     | ❌     | ✅     | ❌  |
 +-----------------------+-----+-----+-----------+--------+--------+--------+-----+
+| XLS (experimental)    | ✅  | ✅  | ❌        | ❌     | ❌     | ❌     | ❌  |
++-----------------------+-----+-----+-----------+--------+--------+--------+-----+
 
 The layers each backend supports, and the cases of each layer it does not, are listed in
 :doc:`Supported Features <../backend/supported_features>`.
