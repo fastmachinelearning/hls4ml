@@ -2,9 +2,8 @@ import math
 
 import numpy as np
 
-from hls4ml.converters.keras_v3.einsum_dense import strip_batch_dim
 from hls4ml.converters.pytorch_to_hls import get_call_arg, pytorch_handler
-from hls4ml.utils.einsum_utils import _validate_einsum_expr
+from hls4ml.utils.einsum_utils import _validate_einsum_expr, strip_batch_dim
 
 
 @pytorch_handler('Constant')
