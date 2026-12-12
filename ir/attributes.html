@@ -1033,9 +1033,9 @@
 </li>
 <li><p>weight_t: NamedType</p></li>
 <li><p>bias_t: NamedType</p></li>
-<li><p>external_parameters: list (Default: [])</p>
+<li><p>external_parameters: Sequence (Default: ())</p>
 <ul>
-<li><p>Parameters, by role (for example [“weight”, “bias”]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.</p></li>
+<li><p>Parameters, by role (for example [“weight”, “bias”]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend. In the Altera backend, they are kept in on-chip memory with the number of banks set by the backend option parameter_banks, and each can have at most 65535 values, including any padding for the reuse factor.</p></li>
 </ul>
 </li>
 </ul>
@@ -1172,9 +1172,9 @@
 </li>
 <li><p>weight_t: NamedType</p></li>
 <li><p>bias_t: NamedType</p></li>
-<li><p>external_parameters: list (Default: [])</p>
+<li><p>external_parameters: Sequence (Default: ())</p>
 <ul>
-<li><p>Parameters, by role (for example [“weight”, “bias”]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.</p></li>
+<li><p>Parameters, by role (for example [“weight”, “bias”]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend. In the Altera backend, they are kept in on-chip memory with the number of banks set by the backend option parameter_banks, and each can have at most 65535 values, including any padding for the reuse factor.</p></li>
 </ul>
 </li>
 </ul>
@@ -1275,9 +1275,9 @@
 </li>
 <li><p>weight_t: NamedType</p></li>
 <li><p>bias_t: NamedType</p></li>
-<li><p>external_parameters: list (Default: [])</p>
+<li><p>external_parameters: Sequence (Default: ())</p>
 <ul>
-<li><p>Parameters, by role (for example [“weight”, “bias”]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.</p></li>
+<li><p>Parameters, by role (for example [“weight”, “bias”]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend. In the Altera backend, they are kept in on-chip memory with the number of banks set by the backend option parameter_banks, and each can have at most 65535 values, including any padding for the reuse factor.</p></li>
 </ul>
 </li>
 </ul>
@@ -1378,9 +1378,9 @@
 </li>
 <li><p>weight_t: NamedType</p></li>
 <li><p>bias_t: NamedType</p></li>
-<li><p>external_parameters: list (Default: [])</p>
+<li><p>external_parameters: Sequence (Default: ())</p>
 <ul>
-<li><p>Parameters, by role (for example [“weight”, “bias”]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.</p></li>
+<li><p>Parameters, by role (for example [“weight”, “bias”]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend. In the Altera backend, they are kept in on-chip memory with the number of banks set by the backend option parameter_banks, and each can have at most 65535 values, including any padding for the reuse factor.</p></li>
 </ul>
 </li>
 </ul>
@@ -1590,9 +1590,9 @@
 </li>
 <li><p>weight_t: NamedType</p></li>
 <li><p>bias_t: NamedType</p></li>
-<li><p>external_parameters: list (Default: [])</p>
+<li><p>external_parameters: Sequence (Default: ())</p>
 <ul>
-<li><p>Parameters, by role (for example [“weight”, “bias”]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.</p></li>
+<li><p>Parameters, by role (for example [“weight”, “bias”]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend. In the Altera backend, they are kept in on-chip memory with the number of banks set by the backend option parameter_banks, and each can have at most 65535 values, including any padding for the reuse factor.</p></li>
 </ul>
 </li>
 <li><p>weight_t: NamedType</p></li>
@@ -1822,9 +1822,9 @@
 </li>
 <li><p>weight_t: NamedType</p></li>
 <li><p>bias_t: NamedType</p></li>
-<li><p>external_parameters: list (Default: [])</p>
+<li><p>external_parameters: Sequence (Default: ())</p>
 <ul>
-<li><p>Parameters, by role (for example [“weight”, “bias”]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.</p></li>
+<li><p>Parameters, by role (for example [“weight”, “bias”]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend. In the Altera backend, they are kept in on-chip memory with the number of banks set by the backend option parameter_banks, and each can have at most 65535 values, including any padding for the reuse factor.</p></li>
 </ul>
 </li>
 <li><p>weight_t: NamedType</p></li>
@@ -2164,6 +2164,12 @@
 <ul>
 <li><p>The number of times each multiplier is used by controlling the amount of pipelining/unrolling. A lower number results in more parallelism and lower latency at the expense of the resources used. Reuse factor = 1 corresponds to all multiplications executed in parallel, and hence, the lowest possible latency.</p></li>
 <li><p>Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, SymbolicExpression, Altera, Coyote, Libero, XLS</p></li>
+</ul>
+</li>
+<li><p>external_parameters: Sequence (Default: ())</p>
+<ul>
+<li><p>Parameters, by role (for example [“weight”, “bias”]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend. In the Altera backend, they are kept in on-chip memory with the number of banks set by the backend option parameter_banks, and each can have at most 65535 values, including any padding for the reuse factor.</p></li>
+<li><p>Available in: Altera</p></li>
 </ul>
 </li>
 </ul>
@@ -3310,6 +3316,12 @@
 <li><p>Available in: Catapult</p></li>
 </ul>
 </li>
+<li><p>external_parameters: Sequence (Default: ())</p>
+<ul>
+<li><p>Parameters, by role (for example [“weight”, “bias”]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend. In the Altera backend, they are kept in on-chip memory with the number of banks set by the backend option parameter_banks, and each can have at most 65535 values, including any padding for the reuse factor.</p></li>
+<li><p>Available in: Altera</p></li>
+</ul>
+</li>
 </ul>
 </section>
 </section>
@@ -3743,6 +3755,12 @@
 <ul>
 <li><p>The number of times each multiplier is used by controlling the amount of pipelining/unrolling. A lower number results in more parallelism and lower latency at the expense of the resources used. Reuse factor = 1 corresponds to all multiplications executed in parallel, and hence, the lowest possible latency.</p></li>
 <li><p>Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, SymbolicExpression, Altera, Coyote, Libero, XLS</p></li>
+</ul>
+</li>
+<li><p>external_parameters: Sequence (Default: ())</p>
+<ul>
+<li><p>Parameters, by role (for example [“weight”, “bias”]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend. In the Altera backend, they are kept in on-chip memory with the number of banks set by the backend option parameter_banks, and each can have at most 65535 values, including any padding for the reuse factor.</p></li>
+<li><p>Available in: Altera</p></li>
 </ul>
 </li>
 </ul>
@@ -4705,9 +4723,9 @@
 </li>
 <li><p>weight_t: NamedType</p></li>
 <li><p>bias_t: NamedType</p></li>
-<li><p>external_parameters: list (Default: [])</p>
+<li><p>external_parameters: Sequence (Default: ())</p>
 <ul>
-<li><p>Parameters, by role (for example [“weight”, “bias”]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.</p></li>
+<li><p>Parameters, by role (for example [“weight”, “bias”]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend. In the Altera backend, they are kept in on-chip memory with the number of banks set by the backend option parameter_banks, and each can have at most 65535 values, including any padding for the reuse factor.</p></li>
 </ul>
 </li>
 </ul>
@@ -4808,9 +4826,9 @@
 </li>
 <li><p>weight_t: NamedType</p></li>
 <li><p>bias_t: NamedType</p></li>
-<li><p>external_parameters: list (Default: [])</p>
+<li><p>external_parameters: Sequence (Default: ())</p>
 <ul>
-<li><p>Parameters, by role (for example [“weight”, “bias”]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend.</p></li>
+<li><p>Parameters, by role (for example [“weight”, “bias”]), whose values are not compiled into the design but supplied at run time. How they are stored and loaded depends on the backend. In the Altera backend, they are kept in on-chip memory with the number of banks set by the backend option parameter_banks, and each can have at most 65535 values, including any padding for the reuse factor.</p></li>
 </ul>
 </li>
 </ul>

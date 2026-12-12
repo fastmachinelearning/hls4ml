@@ -68,6 +68,14 @@ hls4ml.backends.altera.passes.embedding\_templates module
    :show-inheritance:
    :undoc-members:
 
+hls4ml.backends.altera.passes.external\_parameters module
+---------------------------------------------------------
+
+.. automodule:: hls4ml.backends.altera.passes.external_parameters
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 hls4ml.backends.altera.passes.feature\_check module
 ---------------------------------------------------
 

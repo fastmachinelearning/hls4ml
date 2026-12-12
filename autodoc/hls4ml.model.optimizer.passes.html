@@ -252,8 +252,8 @@ values or if a bias can go from zeros to other values.</p>
 <dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.batchnorm_opt.RemoveNopBatchNormalization">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hls4ml.model.optimizer.passes.batchnorm_opt.</span></span><span class="sig-name descname"><span class="pre">RemoveNopBatchNormalization</span></span><a class="headerlink" href="#hls4ml.model.optimizer.passes.batchnorm_opt.RemoveNopBatchNormalization" title="Link to this definition"></a></dt>
 <dd><p>Bases: <a class="reference internal" href="hls4ml.model.optimizer.html#hls4ml.model.optimizer.optimizer.OptimizerPass" title="hls4ml.model.optimizer.optimizer.OptimizerPass"><code class="xref py py-class docutils literal notranslate"><span class="pre">OptimizerPass</span></code></a></p>
-<p>OptimizerPass to remove batch normalizations that do nothing (scale 1, bias 0)</p>
-<p>Note:  This optimizer may not be safe if weights are updateable.</p>
+<p>OptimizerPass to remove batch normalizations that do nothing (scale 1, bias 0). Those with external parameters are
+kept, since their parameters can be loaded at run time.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.batchnorm_opt.RemoveNopBatchNormalization.match">
 <span class="sig-name descname"><span class="pre">match</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">node</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.optimizer.passes.batchnorm_opt.RemoveNopBatchNormalization.match" title="Link to this definition"></a></dt>
@@ -756,7 +756,8 @@ have the output type specified. There is a further check on the compatibility to
 weight/scale of 1 or a bias of 0, this optimizer does not merge nodes when both the weight and scale or both biases
 are quantized.</p>
 <p>Note:  Consider restricting this to ApplyAlpha.</p>
-<p>Note:  This optimizer may not be safe if weights are updateable. May need to turn off.</p>
+<p>Note:  This optimizer may not be safe if weights are updateable. May need to turn off. A BatchNormalization with
+external parameters is not merged, so that its parameters can be loaded at run time.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.bn_fuse.FuseBatchNormalization.match">
 <span class="sig-name descname"><span class="pre">match</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">node</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.optimizer.passes.bn_fuse.FuseBatchNormalization.match" title="Link to this definition"></a></dt>
@@ -1611,7 +1612,8 @@ layer configured with the correct threshold.</p>
 <dd><p>Bases: <a class="reference internal" href="hls4ml.model.optimizer.html#hls4ml.model.optimizer.optimizer.OptimizerPass" title="hls4ml.model.optimizer.optimizer.OptimizerPass"><code class="xref py py-class docutils literal notranslate"><span class="pre">OptimizerPass</span></code></a></p>
 <p>Power-of-two weights are stored as exponents, in a field as wide as the quantizer allows. The product of such a
 weight and the data is held in a type that holds 2^e for every exponent e of the field, so its width grows as 2 to
-the power of the field width. This pass narrows the field to the exponents the weights use.</p>
+the power of the field width. This pass narrows the field to the exponents the weights use, except for external
+parameters, whose values can change.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.qkeras.NarrowPo2Exponents.exponent_weights">
 <span class="sig-name descname"><span class="pre">exponent_weights</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">node</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.optimizer.passes.qkeras.NarrowPo2Exponents.exponent_weights" title="Link to this definition"></a></dt>
@@ -1734,6 +1736,13 @@ and an ‘ApplyAlpha’ layer is inserted to reapply the scale.</p>
 <span class="sig-name descname"><span class="pre">weight_quantizer</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">node</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.optimizer.passes.qkeras.QKerasFactorizeAlpha.weight_quantizer" title="Link to this definition"></a></dt>
 <dd></dd></dl>
 
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.qkeras.exponent_width">
+<span class="sig-prename descclassname"><span class="pre">hls4ml.model.optimizer.passes.qkeras.</span></span><span class="sig-name descname"><span class="pre">exponent_width</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.optimizer.passes.qkeras.exponent_width" title="Link to this definition"></a></dt>
+<dd><p>The width of a signed field that holds the exponents of the nonzero values, at least 2 bits, as Altera’s ac_int
+has no signed 1-bit type. None if there are no nonzero values.</p>
 </dd></dl>
 
 <dl class="py function">

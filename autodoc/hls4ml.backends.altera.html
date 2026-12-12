@@ -359,6 +359,18 @@
 </li>
 </ul>
 </li>
+<li class="toctree-l2"><a class="reference internal" href="hls4ml.backends.altera.passes.html#module-hls4ml.backends.altera.passes.external_parameters">hls4ml.backends.altera.passes.external_parameters module</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.backends.altera.passes.html#hls4ml.backends.altera.passes.external_parameters.RegisterExternalParameters"><code class="docutils literal notranslate"><span class="pre">RegisterExternalParameters</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.backends.altera.passes.html#hls4ml.backends.altera.passes.external_parameters.RegisterExternalParameters.match"><code class="docutils literal notranslate"><span class="pre">RegisterExternalParameters.match()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.backends.altera.passes.html#hls4ml.backends.altera.passes.external_parameters.RegisterExternalParameters.transform"><code class="docutils literal notranslate"><span class="pre">RegisterExternalParameters.transform()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.backends.altera.passes.html#hls4ml.backends.altera.passes.external_parameters.get_external_parameters"><code class="docutils literal notranslate"><span class="pre">get_external_parameters()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.backends.altera.passes.html#hls4ml.backends.altera.passes.external_parameters.get_external_type"><code class="docutils literal notranslate"><span class="pre">get_external_type()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.backends.altera.passes.html#hls4ml.backends.altera.passes.external_parameters.get_parameter_types"><code class="docutils literal notranslate"><span class="pre">get_parameter_types()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.backends.altera.passes.html#hls4ml.backends.altera.passes.external_parameters.has_external_parameters"><code class="docutils literal notranslate"><span class="pre">has_external_parameters()</span></code></a></li>
+</ul>
+</li>
 <li class="toctree-l2"><a class="reference internal" href="hls4ml.backends.altera.passes.html#module-hls4ml.backends.altera.passes.feature_check">hls4ml.backends.altera.passes.feature_check module</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="hls4ml.backends.altera.passes.html#hls4ml.backends.altera.passes.feature_check.ValidateAcTypes"><code class="docutils literal notranslate"><span class="pre">ValidateAcTypes</span></code></a><ul>
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.backends.altera.passes.html#hls4ml.backends.altera.passes.feature_check.ValidateAcTypes.match"><code class="docutils literal notranslate"><span class="pre">ValidateAcTypes.match()</span></code></a></li>
@@ -631,7 +643,7 @@
 
 <dl class="py method">
 <dt class="sig sig-object py" id="hls4ml.backends.altera.altera_backend.AlteraBackend.create_initial_config">
-<span class="sig-name descname"><span class="pre">create_initial_config</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">part</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'Agilex7'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">clock_period</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">5</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hyperopt_handshake</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">io_type</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'io_parallel'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">namespace</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">write_tar</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">_</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.backends.altera.altera_backend.AlteraBackend.create_initial_config" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">create_initial_config</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">part</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'Agilex7'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">clock_period</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">5</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hyperopt_handshake</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">io_type</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'io_parallel'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">namespace</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">write_tar</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">parameter_banks</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">_</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.backends.altera.altera_backend.AlteraBackend.create_initial_config" title="Link to this definition"></a></dt>
 <dd><p>Create initial configuration of the Altera backend.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -644,6 +656,9 @@
 <li><p><strong>namespace</strong> (<em>str</em><em>, </em><em>optional</em>) – Namespace for the kernel and pipe declarations. If None, the project name is
 used, with the stamp appended if the project name is the default ‘myproject’. Defaults to None.</p></li>
 <li><p><strong>write_tar</strong> (<em>bool</em><em>, </em><em>optional</em>) – If True, compresses the output directory into a .tar.gz file. Defaults to False.</p></li>
+<li><p><strong>parameter_banks</strong> (<em>int</em><em>, </em><em>optional</em>) – Number of banks of on-chip memory for external parameters. Each bank
+holds a full set of them, so the model can switch between stored sets at once by selecting a bank.
+Loading a bank is a separate kernel call, handled in order with the inference calls. Defaults to 1.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -727,12 +742,56 @@ used, with the stamp appended if the project name is the default ‘myproject’
 <span class="sig-name descname"><span class="pre">init_softmax</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">layer</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.backends.altera.altera_backend.AlteraBackend.init_softmax" title="Link to this definition"></a></dt>
 <dd></dd></dl>
 
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.backends.altera.altera_backend.AlteraBackend.load_parameters">
+<span class="sig-name descname"><span class="pre">load_parameters</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">source</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bank</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.backends.altera.altera_backend.AlteraBackend.load_parameters" title="Link to this definition"></a></dt>
+<dd><p>Load new values of the external parameters of a compiled model into one of its banks.</p>
+<p>The values are taken from <code class="docutils literal notranslate"><span class="pre">source</span></code>, a model with the same architecture converted with the same
+configuration, so that they have gone through the same transformations as the original parameters.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>model</strong> (<a class="reference internal" href="hls4ml.model.html#hls4ml.model.graph.ModelGraph" title="hls4ml.model.graph.ModelGraph"><em>ModelGraph</em></a>) – The compiled model whose parameters are loaded.</p></li>
+<li><p><strong>source</strong> (<a class="reference internal" href="hls4ml.model.html#hls4ml.model.graph.ModelGraph" title="hls4ml.model.graph.ModelGraph"><em>ModelGraph</em></a>) – The model holding the new values.</p></li>
+<li><p><strong>bank</strong> (<em>int</em><em>, </em><em>optional</em>) – The bank to load. Defaults to 0.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.backends.altera.altera_backend.AlteraBackend.select_bank">
+<span class="sig-name descname"><span class="pre">select_bank</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bank</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.backends.altera.altera_backend.AlteraBackend.select_bank" title="Link to this definition"></a></dt>
+<dd><p>Select the bank of external parameters used by <code class="docutils literal notranslate"><span class="pre">model.predict</span></code> for a compiled model.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>model</strong> (<a class="reference internal" href="hls4ml.model.html#hls4ml.model.graph.ModelGraph" title="hls4ml.model.graph.ModelGraph"><em>ModelGraph</em></a>) – The compiled model.</p></li>
+<li><p><strong>bank</strong> (<em>int</em>) – The bank to use.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
 </dd></dl>
 
 </section>
 <section id="module-hls4ml.backends.altera.altera_template">
 <span id="hls4ml-backends-altera-altera-template-module"></span><h2>hls4ml.backends.altera.altera_template module<a class="headerlink" href="#module-hls4ml.backends.altera.altera_template" title="Link to this heading"></a></h2>
 <p>This package includes Altera-specific templates</p>
+<dl class="py class">
+<dt class="sig sig-object py" id="hls4ml.backends.altera.altera_template.ParameterConfigTemplate">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hls4ml.backends.altera.altera_template.</span></span><span class="sig-name descname"><span class="pre">ParameterConfigTemplate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">layer_class</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.backends.altera.altera_template.ParameterConfigTemplate" title="Link to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="hls4ml.backends.html#hls4ml.backends.template.LayerConfigTemplate" title="hls4ml.backends.template.LayerConfigTemplate"><code class="xref py py-class docutils literal notranslate"><span class="pre">LayerConfigTemplate</span></code></a></p>
+<p>Base class for the config templates of layers that support external parameters in Altera:  the parameter types of
+the config are those of the external parameters where there are any.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>layer_class</strong> (<a class="reference internal" href="hls4ml.model.html#hls4ml.model.layers.Layer" title="hls4ml.model.layers.Layer"><em>Layer</em></a><em> or </em><em>list</em><em>, </em><em>tuple</em><em>, or </em><em>set</em><em> of </em><em>Layers</em>) – The Layers that this template handles.</p>
+</dd>
+</dl>
+</dd></dl>
+
 <dl class="py class">
 <dt class="sig sig-object py" id="hls4ml.backends.altera.altera_template.StreamFunctionCallTemplate">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hls4ml.backends.altera.altera_template.</span></span><span class="sig-name descname"><span class="pre">StreamFunctionCallTemplate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">layer_class</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.backends.altera.altera_template.StreamFunctionCallTemplate" title="Link to this definition"></a></dt>

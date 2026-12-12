@@ -2083,6 +2083,12 @@ higher-dimensional tensors, which are defined as arrays or FIFO streams in the g
 <p>Convenience class to differentiate ‘regular’ integers from those which represent exponents,
 for QKeras po2 quantizers, for example.</p>
 <dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.model.types.ExponentPrecisionType.range_precision">
+<span class="sig-name descname"><span class="pre">range_precision</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.types.ExponentPrecisionType.range_precision" title="Link to this definition"></a></dt>
+<dd><p>The fixed-point type that holds +-2^e exactly for every exponent e of this type.</p>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="hls4ml.model.types.ExponentPrecisionType.value_precision">
 <span class="sig-name descname"><span class="pre">value_precision</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.types.ExponentPrecisionType.value_precision" title="Link to this definition"></a></dt>
 <dd><p>The fixed-point type that holds the given values, 0 or +-2^e, exactly.</p>
