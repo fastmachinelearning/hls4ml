@@ -2,6 +2,7 @@ import math
 
 import numpy as np
 
+from hls4ml.converters.keras_v3.einsum_dense import strip_batch_dim
 from hls4ml.converters.pytorch_to_hls import get_call_arg, pytorch_handler
 from hls4ml.utils.einsum_utils import _validate_einsum_expr
 
@@ -250,15 +251,12 @@ def parse_einsum_layer(operation, layer_name, input_names, input_shapes, node, c
     layer['name'] = layer_name
     layer['inputs'] = input_names
 
-    # Need to set batch size to a real value instead of 'None'. Using '1' as dummy value
-    import copy
+    # The batch dimension is not part of the layer, so drop it from the equation and the shapes
+    equation = strip_batch_dim(node.args[0].replace(' ', ''), einsum_dense=False)
+    layer['inp0_shape'] = tuple(input_shapes[0][1:])
+    layer['inp1_shape'] = tuple(input_shapes[1][1:])
 
-    input_shapes_tmp = copy.deepcopy(input_shapes)
-    input_shapes_tmp[0][0] = 1
-    input_shapes_tmp[1][0] = 1
-    layer['inp0_shape'] = tuple(input_shapes_tmp[0])
-    layer['inp1_shape'] = tuple(input_shapes_tmp[1])
+    layer['equation'], out_shape = _validate_einsum_expr(equation, layer['inp0_shape'], layer['inp1_shape'])
+    layer['out_shape'] = out_shape if out_shape else (1,)  # Scalar output
 
-    layer['equation'], layer['out_shape'] = _validate_einsum_expr(node.args[0], layer['inp0_shape'], layer['inp1_shape'])
-
-    return layer, [shape for shape in input_shapes[0]]
+    return layer, [input_shapes[0][0], *layer['out_shape']]
