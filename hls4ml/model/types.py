@@ -313,6 +313,12 @@ class ExponentPrecisionType(PrecisionType):
         integer = max(int(exponents.max()), 0) + 2
         return FixedPrecisionType(integer + max(-int(exponents.min()), 0), integer, signed=True)
 
+    def range_precision(self):
+        """The fixed-point type that holds +-2^e exactly for every exponent e of this type."""
+
+        max_shift = 2 ** (self.width - 1)
+        return FixedPrecisionType(2 * max_shift + 1, max_shift + 1, signed=True)
+
 
 class FloatPrecisionType(PrecisionType):
     """
@@ -505,31 +511,6 @@ class NamedType(Serializable):
             'name': self.name,
             'precision': self.precision.serialize(),
         }
-        return state
-
-
-class CompressedType(NamedType):
-    """Class representing a compressed type in COO format.
-
-    Args:
-        name (str): Name given to the type (used in generated C++/HLS).
-        precision (PrecisionType): Precision data type.
-        index_precision (PrecisionType): Precision of the index of COO format.
-    """
-
-    def __init__(self, name, precision, index_precision, **kwargs):
-        if not name.startswith('compressed_'):
-            name = 'compressed_' + name
-        super().__init__(name, precision, **kwargs)
-        self.index_precision = index_precision
-
-    def serialize_state(self):
-        state = super().serialize_state()
-        state.update(
-            {
-                'index_precision': self.index_precision.serialize(),
-            }
-        )
         return state
 
 
@@ -764,64 +745,6 @@ class WeightVariable(Variable):
         quantizer = state['quantizer']
 
         return cls(var_name, type_name, precision, data, quantizer)
-
-
-class CompressedWeightVariable(WeightVariable):
-    """Class representing a tensor containing the weights of a layer represented in the COO format.
-
-    Args:
-        var_name (str, optional): Name of the variable in the generated C++/HLS.
-        type_name (str, optional): Name of the data type used (in NamedType).
-        precision (PrecisionType, optional): Precision data type.
-        data (ndarray): The data array.
-        reuse_factor (_type_): The reuse factor used to pad the data array.
-        quantizer (_type_, optional): Quantizer to apply to the data array. Defaults to ``None``.
-    """
-
-    def __init__(self, var_name, type_name, precision, data, reuse_factor, quantizer=None, **kwargs):
-        super().__init__(var_name, type_name, precision, data, quantizer=quantizer, **kwargs)
-        self.extra_zeros = 0
-        self.data_length = np.prod(data.shape) - self.nzeros
-        while self.data_length % reuse_factor != 0:
-            self.extra_zeros += 1
-            self.data_length += 1
-        self.nonzeros = np.prod(data.shape) - self.nzeros + self.extra_zeros
-
-        # Compress the array
-        weights = []
-        extra_nzero_cnt = self.extra_zeros
-        it = np.nditer(data, order='C', flags=['multi_index'])
-        max_idx = 0
-        while not it.finished:
-            val = it[0]
-            if not (val == 0 and extra_nzero_cnt < 1):
-                if val == 0:
-                    extra_nzero_cnt -= 1
-                if it.multi_index[0] > max_idx:
-                    max_idx = it.multi_index[0]
-                if it.multi_index[1] > max_idx:
-                    max_idx = it.multi_index[1]
-                weights.append([it.multi_index[1], it.multi_index[0], val])
-            it.iternext()
-        weights.sort()
-
-        index_precision = 32
-        if max_idx > 0:
-            index_precision = int(np.log2(max_idx) + 1)
-        self.type = CompressedType(type_name, precision, IntegerPrecisionType(width=index_precision, signed=False), **kwargs)
-
-        self.data = weights
-
-    def __iter__(self):
-        self._iterator = iter(self.data)
-        return self
-
-    def __next__(self):
-        value = next(self._iterator)
-        value_fmt = self.precision_fmt.format(value[2])
-        return f'{{{value[1]}, {value[0]}, {value_fmt}}}'
-
-    next = __next__
 
 
 class ExponentWeightVariable(WeightVariable):

@@ -729,7 +729,7 @@ CONFIGURATION_ERRORS = [
     ('interval_flag_unreadable', dict(target=60, readings={'fc0': 'yes', 'fc1': 'yes'}), 'neither true nor false'),
     ('interval_targets_differ', dict(target={'fc0': 60, 'fc1': 80}), 'must request the same one'),
     ('interval_reading_differs', dict(target=60, readings={'fc0': True, 'fc1': False}), 'use the reuse factor'),
-    ('reuse_factor_one', dict(reuse_factor=1), 'set ReuseFactor to 8'),
+    ('reuse_factor_one', dict(reuse_factor=1), 'Vitis.Dense.fused_reuse_factor'),
     ('io_stream', dict(io_type='io_stream'), 'io_parallel'),
     ('io_stream_model_level', dict(io_type='io_stream', level='model'), 'io_parallel'),
     ('vivado_backend', dict(backend='Vivado'), 'fused'),

@@ -157,12 +157,7 @@ class VivadoBackend(FPGABackend):
 
     def _register_flows(self):
         initializers = self._get_layer_initializers()
-        init_flow = register_flow('init_layers', initializers, requires=['optimize'], backend=self.name)
-
-        validation_passes = [
-            'vivado:validate_fused_strategy',
-        ]
-        validation_flow = register_flow('validation', validation_passes, requires=[init_flow], backend=self.name)
+        init_flow = register_flow('init_layers', initializers, requires=['check_support'], backend=self.name)
 
         streaming_passes = [
             'vivado:inplace_stream_flatten',  # Inform downstream changed packsize in case of skipping flatten
@@ -238,7 +233,6 @@ class VivadoBackend(FPGABackend):
             for opt_pass in all_passes
             if opt_pass
             not in initializers
-            + validation_passes
             + streaming_passes
             + quantization_passes
             + optimization_passes
@@ -255,7 +249,6 @@ class VivadoBackend(FPGABackend):
         ip_flow_requirements = [
             'optimize',
             init_flow,
-            validation_flow,
             streaming_flow,
             quantization_flow,
             optimization_flow,
@@ -404,16 +397,11 @@ class VivadoBackend(FPGABackend):
     @layer_optimizer(Dense)
     def init_dense(self, layer):
         index_t = IntegerPrecisionType(width=1, signed=False)
-        compression = layer.model.config.get_compression(layer)
         if layer.model.config.is_resource_strategy(layer):
             n_in, n_out = self.get_layer_mult_size(layer)
             self.set_target_reuse_factor(layer)
             self.set_closest_reuse_factor(layer, n_in, n_out)
-            if compression:
-                layer.set_attr('strategy', 'compressed')
-                index_t = layer.get_weights('weight').type.index_precision
-            else:
-                layer.set_attr('strategy', 'resource')
+            layer.set_attr('strategy', 'resource')
         elif layer.model.config.get_strategy(layer).lower() == 'resource_unrolled':
             use_resource_instead = False
             if layer.get_attr('reuse_factor', 1) == 1:
@@ -431,9 +419,6 @@ class VivadoBackend(FPGABackend):
                 self.set_closest_reuse_factor(layer, n_in, n_out, include_max_rf=False)
                 layer.set_attr('strategy', 'resource_unrolled')
         elif layer.model.config.get_strategy(layer).lower() in ('distributed_arithmetic', 'da'):
-            rf = layer.get_attr('reuse_factor')
-            if rf != 1:
-                raise Exception(f'Layer {layer.name} has rf = {rf} != 1, but has strategy = "distributed_arithmetic".')
             layer.set_attr('strategy', 'distributed_arithmetic')
         elif layer.model.config.get_strategy(layer).lower() == 'fused':
             layer.set_attr('strategy', 'fused')
@@ -475,19 +460,13 @@ class VivadoBackend(FPGABackend):
                 self.set_closest_reuse_factor(layer, n_in, n_out, include_max_rf=False)
                 layer.set_attr('strategy', 'resource_unrolled')
         elif layer.model.config.get_strategy(layer).lower() in ('distributed_arithmetic', 'da'):
-            rf = layer.get_attr('reuse_factor')
-            if rf != 1:
-                raise Exception(f'Layer {layer.name} has rf = {rf} != 1, but has strategy = "distributed_arithmetic".')
             layer.set_attr('strategy', 'distributed_arithmetic')
         else:
             layer.set_attr('strategy', 'latency')
 
         out_width = layer.get_output_variable().shape[0]
 
-        # Not overriding user parallelization factor, if already set and user has not specified a value
-        user_pf = layer.model.config.get_layer_config_value(layer, 'ParallelizationFactor', None)
-        layer_pf = layer.get_attr('parallelization_factor', None)
-        chosen_pf = user_pf or layer_pf or 1
+        chosen_pf = layer.get_attr('parallelization_factor')
         valid_pf = self.get_valid_conv_partition_splits(1, out_width)
         if chosen_pf not in valid_pf:
             closest_pf = self.get_closest_reuse_factor(valid_pf, chosen_pf)
@@ -501,8 +480,6 @@ class VivadoBackend(FPGABackend):
         layer.set_attr('n_partitions', out_width // closest_pf)
         layer.set_attr('parallelization_factor', closest_pf)
 
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
-
     @layer_optimizer(Conv1DTranspose)
     def init_conv1d_transpose(self, layer):
         self._init_conv_transpose(layer)
@@ -512,9 +489,6 @@ class VivadoBackend(FPGABackend):
         self._init_conv_transpose(layer)
 
     def _init_conv_transpose(self, layer):
-        if layer.get_attr('data_format') != 'channels_last':
-            raise NotImplementedError(f'Layer {layer.name} ({layer.class_name}) is only supported with channels_last data.')
-
         self._split_conv_transpose_kernel(layer)
 
         strategy = layer.model.config.get_strategy(layer).lower()
@@ -531,17 +505,12 @@ class VivadoBackend(FPGABackend):
                     f'Using ReuseFactor={closest_rf} instead. Valid ReuseFactor(s): {",".join(map(str, valid_rf))}.'
                 )
                 layer.set_attr('reuse_factor', closest_rf)
-        elif strategy == 'latency':
-            layer.set_attr('strategy', 'latency')
         else:
-            raise NotImplementedError(
-                f'Layer {layer.name} ({layer.class_name}) supports only the Latency and Resource strategies, not {strategy}.'
-            )
+            layer.set_attr('strategy', 'latency')
 
         n_blocks_h = layer.get_attr('n_blocks_height', 1)
         n_blocks_w = layer.get_attr('n_blocks_width')
-        user_pf = layer.model.config.get_layer_config_value(layer, 'ParallelizationFactor', None)
-        chosen_pf = user_pf or layer.get_attr('parallelization_factor', None) or 1
+        chosen_pf = layer.get_attr('parallelization_factor')
         valid_pf = self.get_valid_conv_partition_splits(n_blocks_h, n_blocks_w)
         if chosen_pf not in valid_pf:
             closest_pf = self.get_closest_reuse_factor(valid_pf, chosen_pf)
@@ -599,7 +568,7 @@ class VivadoBackend(FPGABackend):
             layer.set_attr('strategy', 'latency')
 
         out_width = layer.get_output_variable().shape[0]
-        chosen_pf = layer.model.config.get_layer_config_value(layer, 'ParallelizationFactor', 1)
+        chosen_pf = layer.get_attr('parallelization_factor', 1)
         valid_pf = self.get_valid_conv_partition_splits(1, out_width)
         if chosen_pf not in valid_pf:
             closest_pf = self.get_closest_reuse_factor(valid_pf, chosen_pf)
@@ -611,8 +580,6 @@ class VivadoBackend(FPGABackend):
         else:
             closest_pf = chosen_pf
         layer.set_attr('n_partitions', out_width // closest_pf)
-
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
 
         # Set the output type of the depthwise phase
         dw_out_precision, _ = layer.model.config.get_precision(layer, 'dw_output')
@@ -633,7 +600,7 @@ class VivadoBackend(FPGABackend):
             layer.set_attr('strategy', 'latency')
 
         out_width = layer.get_output_variable().shape[0]
-        chosen_pf = layer.model.config.get_layer_config_value(layer, 'ParallelizationFactor', 1)
+        chosen_pf = layer.get_attr('parallelization_factor')
         valid_pf = self.get_valid_conv_partition_splits(1, out_width)
         if chosen_pf not in valid_pf:
             closest_pf = self.get_closest_reuse_factor(valid_pf, chosen_pf)
@@ -645,8 +612,6 @@ class VivadoBackend(FPGABackend):
         else:
             closest_pf = chosen_pf
         layer.set_attr('n_partitions', out_width // closest_pf)
-
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
 
     @layer_optimizer(Conv2D)
     def init_conv2d(self, layer):
@@ -681,9 +646,6 @@ class VivadoBackend(FPGABackend):
                 self.set_closest_reuse_factor(layer, n_in, n_out, include_max_rf=False)
                 layer.set_attr('strategy', 'resource_unrolled')
         elif layer.model.config.get_strategy(layer).lower() in ('distributed_arithmetic', 'da'):
-            rf = layer.get_attr('reuse_factor')
-            if rf != 1:
-                raise Exception(f'Layer {layer.name} has rf = {rf} != 1, but has strategy = "distributed_arithmetic".')
             layer.set_attr('strategy', 'distributed_arithmetic')
         else:
             layer.set_attr('strategy', 'latency')
@@ -691,15 +653,7 @@ class VivadoBackend(FPGABackend):
         out_height = layer.get_output_variable().shape[0]
         out_width = layer.get_output_variable().shape[1]
 
-        # Not overriding user parallelization factor, if already set and user has not specified a value
-        user_pf = layer.model.config.get_layer_config_value(layer, 'ParallelizationFactor', None)
-        layer_pf = layer.get_attr('parallelization_factor', None)
-        chosen_pf = user_pf or layer_pf or 1
-        if user_pf is not None and layer_pf is not None:
-            if user_pf != layer_pf:
-                warn(
-                    f'For layer {layer.name}, parallelization factor of {layer_pf} is defined in the proxy-model, but is overridden by the user to {user_pf}.'  # noqa: E501
-                )
+        chosen_pf = layer.get_attr('parallelization_factor')
 
         valid_pf = self.get_valid_conv_partition_splits(out_height, out_width)
         if chosen_pf not in valid_pf:
@@ -714,8 +668,6 @@ class VivadoBackend(FPGABackend):
         layer.set_attr('n_partitions', out_height * out_width // closest_pf)
         layer.set_attr('parallelization_factor', closest_pf)
 
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
-
     @layer_optimizer(SeparableConv2D)
     def init_sepconv2d(self, layer):
         if layer.model.config.is_resource_strategy(layer):
@@ -727,7 +679,7 @@ class VivadoBackend(FPGABackend):
 
         out_height = layer.get_output_variable().shape[0]
         out_width = layer.get_output_variable().shape[1]
-        chosen_pf = layer.model.config.get_layer_config_value(layer, 'ParallelizationFactor', 1)
+        chosen_pf = layer.get_attr('parallelization_factor', 1)
         valid_pf = self.get_valid_conv_partition_splits(out_height, out_width)
         if chosen_pf not in valid_pf:
             closest_pf = self.get_closest_reuse_factor(valid_pf, chosen_pf)
@@ -740,7 +692,6 @@ class VivadoBackend(FPGABackend):
             closest_pf = chosen_pf
 
         layer.set_attr('n_partitions', out_height * out_width // closest_pf)
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
 
         # Set the output type of the depthwise phase
         dw_out_precision, _ = layer.model.config.get_precision(layer, 'dw_output')
@@ -762,7 +713,7 @@ class VivadoBackend(FPGABackend):
 
         out_height = layer.get_output_variable().shape[0]
         out_width = layer.get_output_variable().shape[1]
-        chosen_pf = layer.model.config.get_layer_config_value(layer, 'ParallelizationFactor', 1)
+        chosen_pf = layer.get_attr('parallelization_factor')
         valid_pf = self.get_valid_conv_partition_splits(out_height, out_width)
         if chosen_pf not in valid_pf:
             closest_pf = self.get_closest_reuse_factor(valid_pf, chosen_pf)
@@ -775,16 +726,6 @@ class VivadoBackend(FPGABackend):
             closest_pf = chosen_pf
         layer.set_attr('n_partitions', out_height * out_width // closest_pf)
 
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
-
-    @layer_optimizer(Pooling1D)
-    def init_pooling1d(self, layer):
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
-
-    @layer_optimizer(Pooling2D)
-    def init_pooling2d(self, layer):
-        layer.set_attr('implementation', layer.model.config.get_conv_implementation(layer).lower())
-
     @layer_optimizer(Embedding)
     def init_embed(self, layer):
         if layer.attributes['n_in'] is None:
@@ -793,17 +734,6 @@ class VivadoBackend(FPGABackend):
     @layer_optimizer(Softmax)
     def init_softmax(self, layer):
         self.validate_softmax_axis(layer)
-
-    def _validate_recurrent_activations(self, layer, attributes):
-        """Raise for an activation that recurrent layers do not implement."""
-
-        for attribute in attributes:
-            activation = layer.get_attr(attribute)
-            if activation is not None and activation not in ('linear', 'relu', 'sigmoid', 'tanh'):
-                raise NotImplementedError(
-                    f'{attribute.replace("_", " ").capitalize()} "{activation}" of layer "{layer.name}" '
-                    f'({layer.class_name}) is not supported. Use "linear", "relu", "sigmoid" or "tanh".'
-                )
 
     def _set_recurrent_cell_schedule(self, layer, n_in, n_state, prefix=''):
         """Set the schedule of the cell of the Resource strategy (see nnet_recurrent.h) from the reuse factor, after
@@ -836,7 +766,6 @@ class VivadoBackend(FPGABackend):
     def _init_recurrent(self, layer):
         """Setup shared by SimpleRNN, LSTM and GRU layers."""
 
-        self._validate_recurrent_activations(layer, ['activation', 'recurrent_activation'])
         self._warn_removed_reuse_factors(layer, ['recurrent_reuse_factor'])
 
         reuse_factor = layer.model.config.get_reuse_factor(layer)
@@ -905,19 +834,6 @@ class VivadoBackend(FPGABackend):
 
     @layer_optimizer(Bidirectional)
     def init_bidirectional(self, layer):
-        if layer.model.config.get_config_value('IOType') == 'io_stream':
-            raise NotImplementedError(
-                f'Layer "{layer.name}" (Bidirectional) is not supported with "io_stream". Use "io_parallel".'
-            )
-        merge_mode = layer.get_attr('merge_mode', 'concat')
-        if merge_mode != 'concat':
-            raise NotImplementedError(
-                f'Merge mode "{merge_mode}" of layer "{layer.name}" (Bidirectional) is not supported. Use "concat".'
-            )
-        self._validate_recurrent_activations(
-            layer, [f'{d}_{a}' for d in ('forward', 'backward') for a in ('activation', 'recurrent_activation')]
-        )
-
         if layer.model.config.get_strategy(layer).lower() == 'resource_unrolled':
             warn(
                 f'Unrolled resource strategy is not supported in layer "{layer.name}" (Bidirectional). '
@@ -1029,7 +945,7 @@ class VivadoBackend(FPGABackend):
         pf = layer.attributes.get('parallelization_factor', recipe['L0'])
         layer.attributes['parallelization_factor'] = pf
 
-        layer.add_weights(compression=layer.model.config.get_compression(layer))
+        layer.add_weights()
         layer.add_bias()
 
         strategy: str | None = layer.model.config.get_strategy(layer)

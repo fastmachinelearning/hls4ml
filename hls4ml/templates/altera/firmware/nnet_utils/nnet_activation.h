@@ -241,6 +241,47 @@ template <class data_T, class res_T, typename CONFIG_T> inline void softmax(cons
     }
 }
 
+template <class CONFIG_T> struct softmax_multidim_slice_config : CONFIG_T {
+    static constexpr unsigned n_in = CONFIG_T::n_slice;
+};
+
+template <class data_T, class res_T, typename CONFIG_T> inline void softmax_multidim(const data_T &data, res_T &res) {
+    using buffer_data_t = nnet::array<typename data_T::value_type, CONFIG_T::n_slice>;
+    using buffer_res_t = nnet::array<typename res_T::value_type, CONFIG_T::n_slice>;
+    using slice_config = softmax_multidim_slice_config<CONFIG_T>;
+
+    // The parallelization factor is the number of slices computed in parallel; a non-positive one means all of them
+    static constexpr unsigned n_slices = CONFIG_T::n_outer * CONFIG_T::n_inner;
+    static constexpr unsigned pf =
+        (CONFIG_T::parallelization_factor > 0 && unsigned(CONFIG_T::parallelization_factor) < n_slices)
+            ? CONFIG_T::parallelization_factor
+            : n_slices;
+
+    #pragma unroll pf
+    for (unsigned s = 0; s < n_slices; s++) {
+        const unsigned i = s / CONFIG_T::n_inner;
+        const unsigned k = s % CONFIG_T::n_inner;
+
+        [[intel::fpga_register]] buffer_data_t buffer_in;
+        [[intel::fpga_register]] buffer_res_t buffer_out;
+
+        // Gather Phase
+        #pragma unroll
+        for (unsigned j = 0; j < CONFIG_T::n_slice; j++) {
+            unsigned idx = (i * CONFIG_T::n_slice * CONFIG_T::n_inner) + (j * CONFIG_T::n_inner) + k;
+            buffer_in[j] = data[idx];
+        }
+
+        nnet::softmax<buffer_data_t, buffer_res_t, slice_config>(buffer_in, buffer_out);
+
+        #pragma unroll
+        for (unsigned j = 0; j < CONFIG_T::n_slice; j++) {
+            unsigned idx = (i * CONFIG_T::n_slice * CONFIG_T::n_inner) + (j * CONFIG_T::n_inner) + k;
+            res[idx] = buffer_out[j];
+        }
+    }
+}
+
 // *************************************************
 //       TanH Activation
 // *************************************************

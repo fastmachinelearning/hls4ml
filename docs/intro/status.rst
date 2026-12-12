@@ -86,6 +86,9 @@ A summary of the ongoing status of the ``hls4ml`` tool is in the table below.
 | XLS (experimental)    | ✅  | ✅  | ❌        | ❌     | ❌     | ❌     | ❌  |
 +-----------------------+-----+-----+-----------+--------+--------+--------+-----+
 
+The layers each backend supports, and the cases of each layer it does not, are listed in
+:doc:`Supported Features <../backend/supported_features>`.
+
 Other feature notes:
 
 * ``hls4ml`` is tested on the following platforms. Newer versions might work just fine, but try at your own risk.

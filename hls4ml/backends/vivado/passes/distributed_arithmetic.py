@@ -15,6 +15,9 @@ from hls4ml.utils.dependency import requires
 if typing.TYPE_CHECKING:
     from hls4ml.model import ModelGraph
 
+# Backends that use the Vivado or Vitis HLS code of the kernels
+_vitis_flavor_backends = ('vivado', 'vitis', 'vivadoaccelerator', 'coyote', 'vitisunified')
+
 
 def add_kernel_wrapper(index: int, n_in: int, n_out: int):
     wrapper = f"""template <typename inp_t, typename out_t, typename DUMMY> struct dense_da_wrapper_{index} {{
@@ -64,7 +67,6 @@ def _(node: Dense):
 @get_kernel_inp_kif.register(Conv1D)
 @get_kernel_inp_kif.register(Conv2D)
 def _(layer: Conv1D | Conv2D):
-    assert layer.attributes['data_format'] == 'channels_last', 'Only channels_last format is supported'
     kernel = layer.attributes['weight'].data
     k_in, i_in, f_in = _get_input_kif(layer)
     k_in, i_in, f_in = pad_arrs(layer, 0, k_in, i_in, f_in)
@@ -99,19 +101,8 @@ class DistributedArithmeticCodegen(OptimizerPass):
             return False
         if 'da_codegen' in node.attributes:
             return False
-        supported = (Dense, Conv1D, Conv2D)
         # EinsumDense support is standalone as it requires additional configuration
-        # RNN and depthwise conv families are not supported for now
-        if not isinstance(node, supported):
-            if isinstance(node, EinsumDense):
-                return False
-            raise Exception(f'Layer {node.name} of type {node.__class__.__name__} is not supported by DA optimizer.')
-
-        rf = node.get_attr('reuse_factor', 1)
-        if rf != 1:
-            raise Exception(f'Layer {node.name} has rf = {rf} != 1, but has strategy = DA.')
-
-        return True
+        return isinstance(node, (Dense, Conv1D, Conv2D))
 
     @requires('da')
     def transform(self, model: 'ModelGraph', node: Layer):
@@ -133,8 +124,11 @@ class DistributedArithmeticCodegen(OptimizerPass):
             bias = node.attributes['bias'].data.ravel()
             assert len(bias) == n_out
             out += bias
-        backend = model.config.get_config_value('Backend').lower()
-        assert backend in ('vitis', 'vivado')
+        backend = model.config.get_config_value('Backend')
+        if backend.lower() not in _vitis_flavor_backends:
+            raise NotImplementedError(
+                f'The {backend} backend does not support the distributed arithmetic strategy (layer {node.name})'
+            )
         comb = trace(inp, out)
         node.attributes['da_kernel_cost'] = comb.cost
         flavor = 'vitis'
@@ -281,16 +275,12 @@ class DALatencyConvTemplate(OptimizerPass):
             'PointwiseConv2D',
         ):
             return False
-        if node.get_attr('implementation') != 'linebuffer':
+        if node.get_attr('conv_implementation') != 'LineBuffer':
             return False
         io_type = node.model.config.get_config_value('IOType')
         return io_type == 'io_parallel'
 
     def transform(self, model: 'ModelGraph', node: Layer):
-        fmt = node.get_attr('data_format')
-        assert fmt == 'channels_last', (
-            f'At layer {node.name}, data_format must be "channels_last" for DA optimization. Got {fmt}.'
-        )
         inp_t: str = node.get_input_variable().type.name
         out_t: str = node.get_output_variable().type.name
         inp_name: str = node.get_input_variable().name
@@ -373,8 +363,11 @@ class DistributedArithmeticEinsumCodegen(OptimizerPass):
         fn_strs = []
         fn_calls = []
 
-        backend = model.config.get_config_value('Backend').lower()
-        assert backend in ('vitis', 'vivado')
+        backend = model.config.get_config_value('Backend')
+        if backend.lower() not in _vitis_flavor_backends:
+            raise NotImplementedError(
+                f'The {backend} backend does not support the distributed arithmetic strategy (layer {node.name})'
+            )
         flavor = 'vitis'
 
         node.attributes['da_kernel_cost'] = 0.0
@@ -420,11 +413,6 @@ class DACombinationalTemplate(OptimizerPass):
         from alkaid.codegen.hls.hls_codegen import get_io_types
         from alkaid.trace import FVArrayInput, trace
 
-        io_type = model.config.get_config_value('IOType')
-        if io_type != 'io_parallel':
-            original_type = node.attributes['original_type']
-            raise ValueError(f'DACombinational layer (from {original_type}) only supports io_parallel.')
-
         if not node.attributes.get('bit_exact_transformed', False):
             inp_p: FixedPrecisionType = node.get_input_variable().type.precision
             B, I, s = inp_p.width, inp_p.integer, inp_p.signed
@@ -436,15 +424,15 @@ class DACombinationalTemplate(OptimizerPass):
             node.attributes['da_comb_logic'] = comb
 
         comb = node.attributes['da_comb_logic']
-        backend = model.config.get_config_value('Backend').lower()
+        backend = model.config.get_config_value('Backend')
         node.attributes['da_comb_logic'] = comb
 
-        if backend in ('vitis', 'vivado'):
+        if backend.lower() in _vitis_flavor_backends:
             flavor = 'vitis'
-        elif backend == 'altera':
+        elif backend.lower() == 'altera':
             flavor = 'altera'
         else:
-            raise ValueError(f'Unsupported backend {backend} for DACombinational layer.')
+            raise NotImplementedError(f'The {backend} backend does not support DACombinational layers (layer {node.name})')
 
         fn_name = f'da_comblogic_{node.index}'
 

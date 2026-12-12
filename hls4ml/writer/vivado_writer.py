@@ -113,6 +113,9 @@ class VivadoWriter(Writer):
         elif mode == 'stream':
             return f'#pragma HLS STREAM variable={variable.name} depth={depth}'
 
+    def _bram_pragmas(self, brams):
+        return [f'#pragma HLS INTERFACE bram port={",".join(brams)} ']
+
     def write_project_cpp(self, model):
         """Write the main architecture source file (myproject.cpp)
 
@@ -171,14 +174,7 @@ class VivadoWriter(Writer):
 
                     for layer in model.get_layers():
                         for w in layer.get_weights():
-                            if w.weight_class == 'CompressedWeightVariable':
-                                newline += (
-                                    indent
-                                    + '    nnet::load_compressed_weights_from_txt<{}, {}>({}, "{}.txt");\n'.format(
-                                        w.type.name, w.nonzeros, w.name, w.name
-                                    )
-                                )
-                            elif w.weight_class == 'ExponentWeightVariable':
+                            if w.weight_class == 'ExponentWeightVariable':
                                 newline += (
                                     indent
                                     + '    nnet::load_exponent_weights_from_txt<{}, {}>({}, "{}.txt");\n'.format(
@@ -225,7 +221,7 @@ class VivadoWriter(Writer):
                         ','.join(all_inputs), ','.join(all_outputs)
                     )
                     if all_brams:
-                        newline += indent + '#pragma HLS INTERFACE bram port={} \n'.format(','.join(all_brams))
+                        newline += ''.join(indent + pragma + '\n' for pragma in self._bram_pragmas(all_brams))
                     newline += pipeline_pragma
 
                 if io_type == 'io_stream':
@@ -233,7 +229,7 @@ class VivadoWriter(Writer):
                         ','.join(all_inputs), ','.join(all_outputs)
                     )
                     if all_brams:
-                        newline += indent + '#pragma HLS INTERFACE bram port={} \n'.format(','.join(all_brams))
+                        newline += ''.join(indent + pragma + '\n' for pragma in self._bram_pragmas(all_brams))
                     newline += pipeline_pragma
 
             elif '// hls-fpga-machine-learning insert layers' in line:

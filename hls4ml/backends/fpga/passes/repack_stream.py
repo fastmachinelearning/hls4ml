@@ -39,8 +39,8 @@ def register_repack_stream(backend):
     # Register the optimization passes
     backend.register_pass('reshape_stream', ReshapeStream)
 
-    # Register template passes
-    backend.register_template(RepackFunctionTemplate)
+    # Declare the layer as supported and register its templates
+    backend.register_feature(Repack, templates=[RepackFunctionTemplate])
 
 
 class ReshapeStream(OptimizerPass):

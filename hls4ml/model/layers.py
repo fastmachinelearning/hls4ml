@@ -17,7 +17,6 @@ from hls4ml.model.attributes import (
     WeightMapping,
 )
 from hls4ml.model.types import (
-    CompressedWeightVariable,
     ExponentPrecisionType,
     ExponentWeightVariable,
     FixedPrecisionType,
@@ -109,7 +108,16 @@ class Layer(Serializable):
 
             self._set_accum_t()
 
-            layer_config = self.model.config.get_layer_config(self)
+            # A setting given for the whole model applies to every layer that has it and does not have a value yet. A setting
+            # given for the layer type or the layer name overrides it.
+            model_config = self.model.config.get_config_value('HLSConfig').get('Model') or {}
+            model_values = {convert_to_snake_case(key): value for key, value in model_config.items()}
+            layer_config = {
+                attr.name: model_values[attr.name]
+                for attr in self.expected_attributes
+                if attr.configurable and attr.name not in self.attributes and attr.name in model_values
+            }
+            layer_config.update(self.model.config.get_layer_config(self))
             for key, value in layer_config.items():
                 config_key = convert_to_snake_case(key)
                 config_value = value
@@ -167,9 +175,11 @@ class Layer(Serializable):
                 if not exp_attr.validate_value(attr_value):
                     raise Exception(
                         'Unexpected value of attribute "{}" of layer "{}" ({}). Expected {}, got {} ({})'.format(
-                            attr_name, self.name, self.class_name, exp_attr.value_type, type(attr_value), attr_value
+                            attr_name, self.name, self.class_name, exp_attr.describe_expected(), type(attr_value), attr_value
                         )
                     )
+                if isinstance(exp_attr, ChoiceAttribute):
+                    self.set_attr(attr_name, exp_attr.match(attr_value))
             else:
                 pass  # TODO layer contains attribute that is not expected. we can log this for debugging
 
@@ -282,10 +292,8 @@ class Layer(Serializable):
 
         self.set_attr(out_name, out)
 
-    def add_weights(self, quantizer=None, compression=False):
-        self.add_weights_variable(
-            name='weight', var_name='w{index}', data='weight', quantizer=quantizer, compression=compression
-        )
+    def add_weights(self, quantizer=None):
+        self.add_weights_variable(name='weight', var_name='w{index}', data='weight', quantizer=quantizer)
 
     def add_bias(self, quantizer=None):
         data = self.get_attr('bias_data', None)
@@ -307,9 +315,13 @@ class Layer(Serializable):
             name='bias', var_name='b{index}', type_name=type_name, precision=precision, data=data, quantizer=quantizer
         )
 
-    def add_weights_variable(
-        self, name, var_name=None, type_name=None, precision=None, data=None, quantizer=None, compression=False
-    ):
+    def _get_po2_bias_precision(self, po2_precision, data):
+        if 'bias' in (self.get_attr('external_parameters') or ()):
+            # Other values can be loaded later
+            return po2_precision.range_precision()
+        return po2_precision.value_precision(data)
+
+    def add_weights_variable(self, name, var_name=None, type_name=None, precision=None, data=None, quantizer=None):
         if var_name is None:
             var_name = name + '{index}'
 
@@ -335,22 +347,11 @@ class Layer(Serializable):
             type_name = name + '{index}_t'
             data = quantizer(data)
             if isinstance(quantizer.hls_type, ExponentPrecisionType) and name == 'bias':
-                precision = quantizer.hls_type.value_precision(data)
+                precision = self._get_po2_bias_precision(quantizer.hls_type, data)
             elif isinstance(quantizer.hls_type, ExponentPrecisionType):
                 exponent_type = True
 
-        if compression:
-            # TODO reuse factor may not be available here
-            var = CompressedWeightVariable(
-                var_name,
-                type_name=type_name,
-                precision=precision,
-                quantizer=quantizer,
-                data=data,
-                reuse_factor=self.get_attr('reuse_factor', 1),
-                index=self.index,
-            )
-        elif exponent_type:
+        if exponent_type:
             var = ExponentWeightVariable(
                 var_name, type_name=type_name, precision=precision, quantizer=quantizer, data=data, index=self.index
             )
@@ -501,13 +502,16 @@ class Dense(Layer):
         WeightAttribute('bias'),
         TypeAttribute('weight'),
         TypeAttribute('bias'),
+        ConfigurableAttribute(
+            'external_parameters', value_type=typing.Sequence, default=(), description=descriptions.external_parameters
+        ),
     ]
 
     def initialize(self):
         shape = list(self.get_input_variable().shape)
         shape[-1] = self.attributes['n_out']
         self.add_output_variable(shape)
-        self.add_weights(quantizer=self.get_attr('weight_quantizer'), compression=self.model.config.get_compression(self))
+        self.add_weights(quantizer=self.get_attr('weight_quantizer'))
         self.add_bias(quantizer=self.get_attr('bias_quantizer'))
 
 
@@ -543,6 +547,9 @@ class Conv1D(Layer):
         WeightAttribute('bias'),
         TypeAttribute('weight'),
         TypeAttribute('bias'),
+        ConfigurableAttribute(
+            'external_parameters', value_type=typing.Sequence, default=(), description=descriptions.external_parameters
+        ),
     ]
 
     def initialize(self):
@@ -648,6 +655,9 @@ class Conv2D(Layer):
         WeightAttribute('bias'),
         TypeAttribute('weight'),
         TypeAttribute('bias'),
+        ConfigurableAttribute(
+            'external_parameters', value_type=typing.Sequence, default=(), description=descriptions.external_parameters
+        ),
     ]
 
     def initialize(self):
@@ -713,7 +723,9 @@ class Conv2DBatchnorm(Conv2D):
         if bias_q is not None:
             self.weights['bias'].data = bias_q(folded_bias)
             if isinstance(bias_q.hls_type, ExponentPrecisionType):
-                self.weights['bias'].update_precision(bias_q.hls_type.value_precision(self.weights['bias'].data))
+                self.weights['bias'].update_precision(
+                    self._get_po2_bias_precision(bias_q.hls_type, self.weights['bias'].data)
+                )
         else:
             self.weights['bias'].data = folded_bias
 
@@ -1986,7 +1998,7 @@ class EinsumDense(Layer):
     def initialize(self):
         out_shape = self.attributes['out_shape']
         self.add_output_variable(list(out_shape))
-        self.add_weights(compression=self.model.config.get_compression(self))
+        self.add_weights()
         self.add_bias()
 
 

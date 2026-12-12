@@ -41,6 +41,11 @@ conv_pf = (
 conv_implementation = (
     '"LineBuffer" implementation is preferred over "Encoded" for most use cases. This attribute only applies to io_stream.'
 )
+conv_implementation_winograd = (
+    '"im2col" turns the convolution into a matrix multiplication. "winograd" uses the Winograd algorithm, which needs '
+    'fewer multiplications but is available only for some filter sizes and is less exact. "combination" uses Winograd '
+    'where it is available and im2col elsewhere.'
+)
 conv_transpose_slot_groups = (
     'Set by the backend. The output is computed in blocks of stride positions, one block for each input position. For '
     'each kernel element, in the order of the rows of the weight matrix, the position in the block that it adds to.'
@@ -80,4 +85,13 @@ time_distributed_loop = (
     'Controls the amount and type of parallelism in the loop over time steps. If set to "off", no parallelism will be used. '
     'If set to "unroll", the loop will be unrolled. This may result in excessive resource use and cannot be used in '
     '"io_stream" mode. If set to "pipeline", the loop will be pipelined.'
+)
+
+# Weight-related attributes
+
+external_parameters = (
+    'Parameters, by role (for example ["weight", "bias"]), whose values are not compiled into the design but '
+    'supplied at run time. How they are stored and loaded depends on the backend. In the Altera backend, they are kept '
+    'in on-chip memory with the number of banks set by the backend option parameter_banks, and each can have at most '
+    '65535 values, including any padding for the reuse factor.'
 )

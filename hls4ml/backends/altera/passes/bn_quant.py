@@ -111,11 +111,16 @@ def register_bn_quant(backend):
     backend.register_pass('merge_batch_norm_quantized_tanh', MergeBatchNormAndQuantizedTanh)
     backend.register_pass('quantize_dense_output', QuantizeDenseOutput)
 
-    # Register template passes
-    backend.register_template(BatchNormalizationQuantizedTanhConfigTemplate)
-    backend.register_template(BatchNormalizationQuantizedTanhFunctionTemplate)
-    backend.register_template(BatchNormalizationQuantizedTanhTaskSequenceTemplate)
-    backend.register_template(BatchNormalizationQuantizedTanhStreamFunctionTemplate)
+    # Declare the layer as supported and register its templates
+    backend.register_feature(
+        BatchNormalizationQuantizedTanh,
+        templates=[
+            BatchNormalizationQuantizedTanhConfigTemplate,
+            BatchNormalizationQuantizedTanhFunctionTemplate,
+            BatchNormalizationQuantizedTanhTaskSequenceTemplate,
+            BatchNormalizationQuantizedTanhStreamFunctionTemplate,
+        ],
+    )
 
 
 class MergeBatchNormAndQuantizedTanh(OptimizerPass):
@@ -125,7 +130,9 @@ class MergeBatchNormAndQuantizedTanh(OptimizerPass):
             and node.get_attr('activation') in ['binary', 'binary_tanh', 'ternary', 'ternary_tanh']
             or node.class_name == 'TernaryTanh'
         )
-        is_match = is_match and isinstance(node.get_input_node(), BatchNormalization)
+        bn_layer = node.get_input_node()
+        # The thresholds are computed from the parameters, so they cannot be loaded at run time
+        is_match = is_match and isinstance(bn_layer, BatchNormalization) and not bn_layer.get_attr('external_parameters')
         return is_match
 
     def transform(self, model, node):
@@ -169,6 +176,10 @@ class QuantizeDenseOutput(OptimizerPass):
             quantizer.__class__.__name__ == 'BinaryQuantizer' or quantizer.__class__.__name__ == 'TernaryQuantizer'
         )
         if not (is_dense and is_input_bnqt and is_binary_ternary):
+            return False
+        # The bias is set to zero and moved into the thresholds of the layers that follow, so an external one would not
+        # take effect
+        if 'bias' in (node.get_attr('external_parameters') or ()):
             return False
         # The bias of the layer moves to the batch normalizations that follow it, so a layer with a bias may only feed those,
         # and its output may not be an output of the model
