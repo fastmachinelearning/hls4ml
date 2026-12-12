@@ -62,6 +62,7 @@ from hls4ml.model.layers import (
 )
 from hls4ml.model.optimizer import ModelOptimizerPass
 from hls4ml.model.optimizer.passes.hgq_proxy_model import FixedPointQuantizer
+from hls4ml.model.optimizer.passes.linear import joins_model_boundaries
 
 _channel_axis_layers = (
     Conv1D,
@@ -189,8 +190,8 @@ class LayoutInference(ModelOptimizerPass):
             io_layouts['outputs'].append(self._set_output_layout(i, out_name))
 
         for node in self.nop_transposes:
-            if node.inputs[0] in model.outputs and node.outputs[0] in model.outputs:
-                # Removing it would make one tensor two model outputs, so it becomes a copy
+            if joins_model_boundaries(node):
+                # Removing it would join two model input or output tensors, so it becomes a copy
                 copy = model.make_node(Activation, node.name, {'activation': 'linear'}, node.inputs, node.outputs)
                 copy.get_output_variable().type.precision = node.get_input_variable().type.precision
                 model.replace_node(node, copy)

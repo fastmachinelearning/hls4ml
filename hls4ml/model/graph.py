@@ -1021,6 +1021,7 @@ class MultiModelGraph:
             graph_dict: OrderedDict[str, Layer] = OrderedDict()
 
             if idx > 0:
+                boundary_tensor = slice_[0].inputs[0]
                 next_index += 1
                 input_layer = cls._create_input_node(subgraph, slice_[0], input_layer_kind, next_index)
                 graph_dict[input_layer.name] = input_layer
@@ -1038,6 +1039,20 @@ class MultiModelGraph:
             subgraph.inputs = input_layer.outputs if idx > 0 else base_model.inputs
             subgraph.outputs = slice_[-1].outputs if idx < len(node_slices) - 1 else base_model.outputs
             subgraph._applied_flows = base_model._applied_flows
+            if base_model.io_layouts is not None:
+                subgraph.tensor_layouts = base_model.tensor_layouts
+                subgraph.io_layouts = {
+                    'inputs': (
+                        copy.deepcopy(base_model.io_layouts['inputs'])
+                        if idx == 0
+                        else [cls._boundary_layout(base_model, boundary_tensor, input_layer.name)]
+                    ),
+                    'outputs': (
+                        copy.deepcopy(base_model.io_layouts['outputs'])
+                        if idx == len(node_slices) - 1
+                        else [cls._boundary_layout(base_model, name, name) for name in subgraph.outputs]
+                    ),
+                }
 
             # NOTE might need to examine other subgraph-related flows (i.e., fifo_optimizer)
             subgraph.apply_flow('vivado:specific_types')
@@ -1066,6 +1081,19 @@ class MultiModelGraph:
                 raise ValueError(f"Cannot split at layer '{name}' (multiple inputs detected).")
             if model.graph[node.inputs[0]].class_name == 'Reshape' or node.class_name == 'Reshape':
                 raise ValueError(f"Cannot split at '{name}': Reshape layer found in this or previous layer.")
+
+    @staticmethod
+    def _boundary_layout(base_model, tensor, name):
+        """Layout entry for a tensor that the split turns into a subgraph input or output, which keeps the order
+        layout inference chose for it."""
+        stored_shape = list(base_model.output_vars[tensor].shape)
+        perm = (base_model.tensor_layouts or {}).get(tensor)
+        if perm is None or len(perm) != len(stored_shape):
+            perm = list(range(len(stored_shape)))
+        source_shape = [0] * len(perm)
+        for axis, source_axis in enumerate(perm):
+            source_shape[source_axis] = stored_shape[axis]
+        return {'name': name, 'layout': 'native', 'source_shape': source_shape, 'perm': list(perm)}
 
     @staticmethod
     def _create_input_node(model, next_node, kind, index):
@@ -1116,6 +1144,11 @@ class MultiModelGraph:
 
     def __getitem__(self, index):
         return self.graphs[index]
+
+    def get_io_layouts(self):
+        """Layouts of the inputs of the first subgraph and the outputs of the last; see
+        ``ModelGraph.get_io_layouts``."""
+        return {'inputs': self.graphs[0].get_io_layouts()['inputs'], 'outputs': self.graphs[-1].get_io_layouts()['outputs']}
 
     def parse_nn_config(self):
         nn_config = {'inputs': [], 'outputs': []}

@@ -297,7 +297,7 @@ def config_from_keras_model(
 _input_layout_from_channels_last_conversion = {'full': 'source', 'internal': 'native', 'off': 'source'}
 
 
-def resolve_pytorch_layout_config(model_config, fill_defaults=True):
+def resolve_pytorch_layout_config(model_config):
     """Translate the deprecated ``ChannelsLastConversion`` and ``TransposeOutputs`` keys of a PyTorch model
     configuration into ``InputLayout`` and ``OutputLayout``, and fill in the defaults.
 
@@ -305,7 +305,6 @@ def resolve_pytorch_layout_config(model_config, fill_defaults=True):
 
     Args:
         model_config (dict): The 'Model' section of the HLS config. It is modified in place.
-        fill_defaults (bool, optional): Whether to set ``LayoutInference`` and the layouts the config leaves out.
 
     Returns:
         dict: The updated 'Model' section.
@@ -341,8 +340,6 @@ def resolve_pytorch_layout_config(model_config, fill_defaults=True):
         elif transpose_outputs is not None:
             model_config['OutputLayout'] = 'source' if transpose_outputs else 'native'
 
-    if not fill_defaults:
-        return model_config
     model_config['LayoutInference'] = True
     model_config.setdefault('InputLayout', 'source')
     model_config.setdefault('OutputLayout', 'source')
@@ -426,6 +423,13 @@ def config_from_pytorch_model(
             'channels_last_conversion/transpose_outputs cannot be combined with input_layout/output_layout; '
             'remove the first two.'
         )
+    if channels_last_conversion is not None or transpose_outputs is not None:
+        warnings.warn(
+            'channels_last_conversion and transpose_outputs are deprecated; use input_layout and output_layout '
+            "('source' or 'native') instead.",
+            FutureWarning,
+            stacklevel=2,
+        )
     if channels_last_conversion is not None:
         model_config['ChannelsLastConversion'] = channels_last_conversion
     if transpose_outputs is not None:
@@ -434,7 +438,6 @@ def config_from_pytorch_model(
         model_config['InputLayout'] = input_layout
     if output_layout is not None:
         model_config['OutputLayout'] = output_layout
-    resolve_pytorch_layout_config(model_config, fill_defaults=False)
     model_config['Strategy'] = 'Latency'
 
     config['Model'] = model_config

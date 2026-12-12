@@ -245,6 +245,15 @@ class OutputAndPermuted(nn.Module):
         return y, y.permute(0, 2, 1)
 
 
+class InputAndPermuted(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.fc = nn.Linear(4, 2)
+
+    def forward(self, x):
+        return self.fc(x), x.permute(0, 2, 1)
+
+
 class WidthLinearAndPaddedConv(nn.Module):
     def __init__(self):
         super().__init__()
@@ -286,6 +295,7 @@ models = {
     'conv_flatten_and_width_linear': (ConvFlattenAndWidthLinear, [(2, 8)], 'ap_fixed<24,10>'),
     'conv_output_and_flatten': (ConvOutputAndFlatten, [(2, 8)], 'ap_fixed<24,10>'),
     'output_and_permuted': (OutputAndPermuted, [(2, 8)], 'ap_fixed<24,10>'),
+    'input_and_permuted': (InputAndPermuted, [(3, 4)], 'ap_fixed<24,10>'),
     'width_linear_and_padded_conv': (WidthLinearAndPaddedConv, [(2, 8)], 'ap_fixed<24,10>'),
 }
 
@@ -332,6 +342,7 @@ boundary_transposes.update(
         'conv_flatten_and_width_linear': 1,
         'conv_output_and_flatten': 2,
         'output_and_permuted': 2,
+        'input_and_permuted': 1,
         'width_linear_and_padded_conv': 2,
     }
 )
@@ -447,14 +458,31 @@ def test_transpose_perm(state, target, perm):
         ({'channels_last_conversion': 'internal', 'transpose_outputs': False}, 'native', 'native'),
     ],
 )
-def test_deprecated_layout_arguments(old_args, input_layout, output_layout):
+def test_deprecated_layout_arguments(test_case_id, old_args, input_layout, output_layout):
     model = Conv2dOnly().eval()
     with pytest.warns(FutureWarning):
         config = hls4ml.utils.config_from_pytorch_model(model, (2, 5, 5), **old_args)
-    assert config['Model'].get('InputLayout') == input_layout
-    assert config['Model'].get('OutputLayout') == output_layout
-    assert 'ChannelsLastConversion' not in config['Model']
-    assert 'TransposeOutputs' not in config['Model']
+    assert not {'InputLayout', 'OutputLayout'} & set(config['Model'])
+    with pytest.warns(FutureWarning):
+        hls_model = hls4ml.converters.convert_from_pytorch_model(
+            model, hls_config=config, output_dir=str(test_root_path / test_case_id)
+        )
+    layouts = hls_model.get_io_layouts()
+    assert layouts['inputs'][0]['layout'] == (input_layout or 'source')
+    assert layouts['outputs'][0]['layout'] == (output_layout or 'source')
+
+
+def test_old_argument_and_old_key(test_case_id):
+    model = Conv2dOnly().eval()
+    with pytest.warns(FutureWarning):
+        config = hls4ml.utils.config_from_pytorch_model(model, (2, 5, 5), channels_last_conversion='internal')
+    config['Model']['TransposeOutputs'] = False
+    with pytest.warns(FutureWarning):
+        hls_model = hls4ml.converters.convert_from_pytorch_model(
+            model, hls_config=config, output_dir=str(test_root_path / test_case_id)
+        )
+    layouts = hls_model.get_io_layouts()
+    assert [layouts['inputs'][0]['layout'], layouts['outputs'][0]['layout']] == ['native', 'native']
 
 
 def test_default_layout_arguments(test_case_id):
@@ -489,6 +517,65 @@ def test_hls_config_with_old_keys(test_case_id):
     assert layouts['inputs'][0]['perm'] == [1, 2, 0]
     assert layouts['outputs'][0]['layout'] == 'native'
     assert count_transposes(hls_model) == 0
+
+
+def test_output_copy_with_auto_precision(test_case_id):
+    torch.manual_seed(0)
+    model = OutputAndPermuted().eval()
+    X = np.round(np.random.default_rng(0).uniform(-1, 1, (8, 2, 8)) * 2**8) * 2**-8
+    y_ref = [y.detach().numpy() for y in model(torch.tensor(X, dtype=torch.float32))]
+    config = hls4ml.utils.config_from_pytorch_model(
+        model,
+        (2, 8),
+        granularity='name',
+        default_precision='ap_fixed<24,10>',
+        input_layout='native',
+        output_layout='native',
+    )
+    config['LayerName']['relu']['Precision']['result'] = 'auto'
+    hls_model = hls4ml.converters.convert_from_pytorch_model(
+        model, hls_config=config, output_dir=str(test_root_path / test_case_id)
+    )
+    hls_model.compile()
+    layouts = hls_model.get_io_layouts()
+    y_hls = hls_model.predict(to_native_layout(X, layouts['inputs'][0]['perm']))
+    for y, ref, entry in zip(y_hls, y_ref, layouts['outputs']):
+        y_source = to_source_layout(np.asarray(y).reshape(len(ref), *entry['stored_shape']), entry['perm'])
+        np.testing.assert_allclose(y_source, ref, rtol=0, atol=atol)
+
+
+class TwoConvs(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.c1 = nn.Conv2d(2, 3, 3)
+        self.c2 = nn.Conv2d(3, 2, 3)
+
+    def forward(self, x):
+        return self.c2(torch.relu(self.c1(x)))
+
+
+@pytest.mark.parametrize('layout', ['source', 'native'])
+def test_multi_model_graph_layouts(test_case_id, layout):
+    model = TwoConvs().eval()
+    hls_model = _convert(
+        model,
+        [(2, 7, 7)],
+        'ap_fixed<24,10>',
+        str(test_root_path / test_case_id),
+        backend='Vitis',
+        io_type='io_stream',
+        input_layout=layout,
+        output_layout=layout,
+    )
+    layouts = hls_model.get_io_layouts()
+    multi = hls4ml.model.to_multi_model_graph(hls_model, ['c2'])
+    assert multi.get_io_layouts() == layouts
+    assert multi.graphs[0].get_io_layouts()['inputs'] == layouts['inputs']
+    assert multi.graphs[-1].get_io_layouts()['outputs'] == layouts['outputs']
+    boundary = multi.graphs[0].get_io_layouts()['outputs'][0]
+    assert boundary['source_shape'] == [3, 5, 5]
+    assert boundary['perm'] == [1, 2, 0]
+    assert multi.graphs[1].get_io_layouts()['inputs'][0]['perm'] == boundary['perm']
 
 
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
