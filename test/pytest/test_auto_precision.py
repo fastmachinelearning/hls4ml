@@ -1,4 +1,5 @@
 import math
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -320,6 +321,30 @@ def test_auto_precision_weight_rounding(test_case_id):
     hls_model.compile()
     y_hls = hls_model.predict(np.ones((1, 1))).flatten()
     np.testing.assert_array_equal(y_hls, [lsb, 32 - lsb])
+
+
+@pytest.mark.parametrize('width_warn, expect_warning', [(32, True), (64, False)])
+def test_auto_precision_width_warning(test_case_id, width_warn, expect_warning):
+    """A warning is issued when an inferred precision is wider than precision_width_warning."""
+    model = Sequential()
+    model.add(Dense(8, input_shape=(16,), name='first_layer'))
+    model.compile()
+
+    config = hls4ml.utils.config_from_keras_model(
+        model, default_precision='ap_fixed<16,6>', granularity='name', backend='Vivado', precision_width_warning=width_warn
+    )
+    config['LayerName']['first_layer']['Precision']['weight'] = 'ap_fixed<16,6>'
+    config['LayerName']['first_layer']['Precision']['bias'] = 'ap_fixed<16,6>'
+    odir = str(test_root_path / test_case_id)
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter('always')
+        hls_model = hls4ml.converters.convert_from_keras_model(model, hls_config=config, output_dir=odir, backend='Vivado')
+    width_warnings = [w for w in record if f'wider than {width_warn} bits' in str(w.message)]
+
+    assert hls_model.graph['first_layer'].types['accum_t'].precision.width > 32
+    assert bool(width_warnings) == expect_warning
+    if expect_warning:
+        assert any('accum_t of first_layer' in str(w.message) for w in width_warnings)
 
 
 @pytest.mark.parametrize(

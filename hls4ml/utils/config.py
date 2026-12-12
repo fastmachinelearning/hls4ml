@@ -127,7 +127,13 @@ def _get_layer_class(layer):
 
 
 def config_from_keras_model(
-    model, granularity='model', backend=None, default_precision='fixed<16,6>', default_reuse_factor=1, max_precision=None
+    model,
+    granularity='model',
+    backend=None,
+    default_precision='fixed<16,6>',
+    default_reuse_factor=1,
+    max_precision=None,
+    precision_width_warning=32,
 ):
     """Create an HLS conversion config given the Keras model.
 
@@ -152,6 +158,8 @@ def config_from_keras_model(
         default_reuse_factor (int, optional): Default reuse factor. Defaults to 1.
         max_precision (str or None, optional): Maximum width precision to use. Defaults to None, meaning no maximum.
             Note:  Only integer and fixed precisions are supported
+        precision_width_warning (int, optional): Warn when automatic precision inference produces a type wider than this
+            many bits. Defaults to 32.
 
     Raises:
         Exception: If Keras model has layers not supported by hls4ml.
@@ -266,6 +274,7 @@ def config_from_keras_model(
     model_config['Precision']['default'] = default_precision
     if max_precision is not None:
         model_config['Precision']['maximum'] = max_precision
+    model_config['Precision']['width_warning'] = precision_width_warning
     model_config['ReuseFactor'] = default_reuse_factor
     model_config['Strategy'] = 'Latency'
 
@@ -303,6 +312,7 @@ def config_from_pytorch_model(
     channels_last_conversion='full',
     transpose_outputs=False,
     max_precision=None,
+    precision_width_warning=32,
 ):
     """Create an HLS conversion config given the PyTorch model.
 
@@ -345,6 +355,8 @@ def config_from_pytorch_model(
             to be transposed manually.
         max_precision (str or None, optional): Maximum width precision to use. Defaults to None, meaning no maximum.
             Note:  Only integer and fixed precisions are supported
+        precision_width_warning (int, optional): Warn when automatic precision inference produces a type wider than this
+            many bits. Defaults to 32.
 
     Raises:
         Exception: If PyTorch model has layers not supported by hls4ml.
@@ -360,6 +372,7 @@ def config_from_pytorch_model(
     model_config['Precision']['default'] = default_precision
     if max_precision is not None:
         model_config['Precision']['maximum'] = max_precision
+    model_config['Precision']['width_warning'] = precision_width_warning
     model_config['ReuseFactor'] = default_reuse_factor
     model_config['ChannelsLastConversion'] = channels_last_conversion
     model_config['TransposeOutputs'] = transpose_outputs
@@ -446,7 +459,13 @@ def config_from_pytorch_model(
 
 
 def config_from_onnx_model(
-    model, granularity='name', backend=None, default_precision='fixed<16,6>', default_reuse_factor=1, max_precision=None
+    model,
+    granularity='name',
+    backend=None,
+    default_precision='fixed<16,6>',
+    default_reuse_factor=1,
+    max_precision=None,
+    precision_width_warning=32,
 ):
     """Create an HLS conversion config given the ONNX model.
 
@@ -470,6 +489,8 @@ def config_from_onnx_model(
         default_reuse_factor (int, optional): Default reuse factor. Defaults to 1.
         max_precision (str or None, optional): Maximum width precision to use. Defaults to None, meaning no maximum.
             Note:  Only integer and fixed precisions are supported
+        precision_width_warning (int, optional): Warn when automatic precision inference produces a type wider than this
+            many bits. Defaults to 32.
 
     Raises:
         Exception: If ONNX model has layers not supported by hls4ml.
@@ -495,6 +516,7 @@ def config_from_onnx_model(
     model_config['Precision']['default'] = default_precision
     if max_precision is not None:
         model_config['Precision']['maximum'] = max_precision
+    model_config['Precision']['width_warning'] = precision_width_warning
     model_config['ReuseFactor'] = default_reuse_factor
     model_config['Strategy'] = 'Latency'
 

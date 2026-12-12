@@ -1,4 +1,5 @@
 import math
+import warnings
 from collections.abc import Iterable
 from copy import copy
 
@@ -43,9 +44,20 @@ class InferPrecisionTypes(ConfigurableOptimizerPass):
                 types_to_infer.append(type_name)
 
         inferred_types = self._infer_precision(node, types_to_infer)
+        width_warning = node.model.config.model_precision.get('width_warning', 32)
         for type_name in types_to_infer:
             if type_name not in inferred_types:
                 self._infer_default_type(node, type_name)
+            else:
+                precision = node.types[type_name].precision
+                width = getattr(precision, 'width', None)
+                if width is not None and width > width_warning:
+                    warnings.warn(
+                        f'Inferred {type_name} of {node.name} ({node.class_name}) is {precision}, '
+                        f'wider than {width_warning} bits. You may want to set this precision manually '
+                        'instead of using "auto".',
+                        stacklevel=1,
+                    )
 
         # if the return type was set, this may allow InferPrecisionTypes to be run
         # on layers it was not previously able to
