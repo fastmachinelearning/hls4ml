@@ -323,6 +323,8 @@ class ModelGraph(Serializable):
         self._applied_flows = []  # keep track of the applied flows
         self.index = initial_index
         self.output_vars = {}
+        self.io_layouts = None
+        self.tensor_layouts = None
         self._top_function_lib = None
 
     @classmethod
@@ -371,6 +373,8 @@ class ModelGraph(Serializable):
         model = cls(config, graph_state_dict['inputs'], graph_state_dict['outputs'])
         model._applied_flows = graph_state_dict['applied_flows']
         model.index = graph_state_dict['index']
+        model.io_layouts = graph_state_dict.get('io_layouts')
+        model.tensor_layouts = graph_state_dict.get('tensor_layouts')
 
         return model
 
@@ -683,6 +687,34 @@ class ModelGraph(Serializable):
     def get_layer_output_variable(self, output_name):
         return self.output_vars.get(output_name, None)
 
+    def get_io_layouts(self):
+        """Layouts of the model inputs and outputs.
+
+        Each entry gives the tensor ``name``, its ``layout`` contract ('source' or 'native'), its ``source_shape`` in
+        the source framework's axis order, its ``stored_shape`` as hls4ml expects it, and ``perm``, the permutation
+        from source to stored order (``stored_shape[i] == source_shape[perm[i]]``). ``predict()`` takes inputs and
+        returns outputs in stored order; see ``hls4ml.utils.transpose_utils.to_native_layout``. Models whose
+        layouts were not inferred are reported as stored in source order.
+
+        Returns:
+            dict: Lists of entries under 'inputs' and 'outputs'.
+        """
+        if self.io_layouts is not None:
+            layouts = copy.deepcopy(self.io_layouts)
+        else:
+            layouts = {}
+            for key, names, variables in (
+                ('inputs', self.inputs, self.get_input_variables()),
+                ('outputs', self.outputs, self.get_output_variables()),
+            ):
+                layouts[key] = [
+                    {'name': n, 'layout': 'source', 'source_shape': list(v.shape), 'perm': list(range(len(v.shape)))}
+                    for n, v in zip(names, variables)
+                ]
+        for entry in layouts['inputs'] + layouts['outputs']:
+            entry['stored_shape'] = [entry['source_shape'][i] for i in entry['perm']]
+        return layouts
+
     def get_weight_variables(self):
         variables = []
         for layer in self.get_layers():
@@ -926,6 +958,8 @@ class ModelGraph(Serializable):
             'outputs': self.outputs.copy(),
             'index': self.index,
             'applied_flows': applied_flows,
+            'io_layouts': self.io_layouts,
+            'tensor_layouts': self.tensor_layouts,
         }
 
         return state
@@ -987,6 +1021,7 @@ class MultiModelGraph:
             graph_dict: OrderedDict[str, Layer] = OrderedDict()
 
             if idx > 0:
+                boundary_tensor = slice_[0].inputs[0]
                 next_index += 1
                 input_layer = cls._create_input_node(subgraph, slice_[0], input_layer_kind, next_index)
                 graph_dict[input_layer.name] = input_layer
@@ -1004,6 +1039,20 @@ class MultiModelGraph:
             subgraph.inputs = input_layer.outputs if idx > 0 else base_model.inputs
             subgraph.outputs = slice_[-1].outputs if idx < len(node_slices) - 1 else base_model.outputs
             subgraph._applied_flows = base_model._applied_flows
+            if base_model.io_layouts is not None:
+                subgraph.tensor_layouts = base_model.tensor_layouts
+                subgraph.io_layouts = {
+                    'inputs': (
+                        copy.deepcopy(base_model.io_layouts['inputs'])
+                        if idx == 0
+                        else [cls._boundary_layout(base_model, boundary_tensor, input_layer.name)]
+                    ),
+                    'outputs': (
+                        copy.deepcopy(base_model.io_layouts['outputs'])
+                        if idx == len(node_slices) - 1
+                        else [cls._boundary_layout(base_model, name, name) for name in subgraph.outputs]
+                    ),
+                }
 
             # NOTE might need to examine other subgraph-related flows (i.e., fifo_optimizer)
             subgraph.apply_flow('vivado:specific_types')
@@ -1032,6 +1081,19 @@ class MultiModelGraph:
                 raise ValueError(f"Cannot split at layer '{name}' (multiple inputs detected).")
             if model.graph[node.inputs[0]].class_name == 'Reshape' or node.class_name == 'Reshape':
                 raise ValueError(f"Cannot split at '{name}': Reshape layer found in this or previous layer.")
+
+    @staticmethod
+    def _boundary_layout(base_model, tensor, name):
+        """Layout entry for a tensor that the split turns into a subgraph input or output, which keeps the order
+        layout inference chose for it."""
+        stored_shape = list(base_model.output_vars[tensor].shape)
+        perm = (base_model.tensor_layouts or {}).get(tensor)
+        if perm is None or len(perm) != len(stored_shape):
+            perm = list(range(len(stored_shape)))
+        source_shape = [0] * len(perm)
+        for axis, source_axis in enumerate(perm):
+            source_shape[source_axis] = stored_shape[axis]
+        return {'name': name, 'layout': 'native', 'source_shape': source_shape, 'perm': list(perm)}
 
     @staticmethod
     def _create_input_node(model, next_node, kind, index):
@@ -1082,6 +1144,11 @@ class MultiModelGraph:
 
     def __getitem__(self, index):
         return self.graphs[index]
+
+    def get_io_layouts(self):
+        """Layouts of the inputs of the first subgraph and the outputs of the last; see
+        ``ModelGraph.get_io_layouts``."""
+        return {'inputs': self.graphs[0].get_io_layouts()['inputs'], 'outputs': self.graphs[-1].get_io_layouts()['outputs']}
 
     def parse_nn_config(self):
         nn_config = {'inputs': [], 'outputs': []}
