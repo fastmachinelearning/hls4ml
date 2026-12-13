@@ -79,7 +79,8 @@ optional-dependencies.testing-keras2 = [
 optional-dependencies.testing-keras3 = [
   "alkaid>=0.8.1,<1",
   "hgq2>=0.2",
-  "keras>=3.10",
+  # hgq2 0.2.0 imports keras.src.backend.standardize_dtype, which keras 3.16 removed
+  "keras>=3.10,<3.16",
   "pquant-ml",
   "sparsepixels>=0.3",
   "tensorflow>=2.15",
