@@ -47,11 +47,10 @@ struct neighbor_gather_config {
 // Slots with index == -1 correspond to camera border pixels and are
 // zero-masked in the output.
 //
-// The outer loop over pixels is pipelined (II=1) instead of fully unrolled.
-// A fully combinational gather creates on the order of
-// n_pixels * n_neighbors * n_features operations, which is too large for
-// Vitis HLS scheduling and binding on large cameras (e.g. 163 pixels).
-// The pipelined loop costs n_pixels cycles of latency.
+// The loop over pixels carries a PIPELINE II=1 pragma. When the top function is
+// pipelined, as in hls4ml models, Vitis HLS unrolls this loop completely and drops
+// the pragma, so the gather has n_pixels * n_neighbors * n_features operations.
+// This is why io_parallel does not scale to large cameras (e.g. 163 pixels).
 
 template <class input_T, class output_T, typename CONFIG_T>
 void neighbor_gather_2d(input_T input[CONFIG_T::n_pixels * CONFIG_T::n_features],

@@ -6,7 +6,7 @@ into hls4ml so that ``convert_from_keras_model()`` can translate it to HLS
 firmware automatically.
 
 The HLS kernels live in ``nnet_utils/nnet_neighbor_gather.h``. The
-``io_parallel`` kernel pipelines the loop over pixels (II=1) and unrolls the loops over
+``io_parallel`` kernel unrolls the loops over pixels,
 neighbors and features; the ``io_stream`` kernel buffers the input and emits the gathered
 neighbors as stream packets. Border pixels (``index == -1``) are zero-masked in hardware.
 

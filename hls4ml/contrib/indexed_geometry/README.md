@@ -130,7 +130,9 @@ conversion fails with a clear shape-mismatch `AssertionError`.
 `ReuseFactor` and `Strategy` have no effect on `IndexedConvolutionLayer`
 in `io_stream` with `PackNeighbors=True`. In `io_stream` without
 `PackNeighbors`, an invalid `ReuseFactor` for `IndexedConvolutionLayer`
-is replaced by the closest valid value, with a warning. In `io_parallel` the layer is fully
+is replaced by the closest valid value, with a warning. A `ReuseFactor` larger than 1
+there reduces the DSP usage, but the loop over neighbors is no longer pipelined and the
+initiation interval grows considerably. In `io_parallel` the layer is fully
 unrolled and pipelined with an initiation interval of 1, so `ReuseFactor` does not change its
 resource usage or latency.
 
@@ -152,8 +154,8 @@ details and expected results.
 - **2D models only.** `use_3d_conv=True` (Conv3D) is not available in
   hls4ml and raises `NotImplementedError`.
 - **`io_parallel` does not scale to realistic model sizes.** The
-  `io_parallel` kernels unroll the loops over neighbors and features
-  (and over pixels in the pooling kernel). They work correctly for each
+  `io_parallel` kernels unroll the loops over pixels, neighbors and
+  features. They work correctly for each
   layer in isolation or for small models. For a full-size model on a
   real camera geometry (163 pixels), C synthesis of the complete
   pipeline does not complete; `io_stream` is required at that scale (see
@@ -168,10 +170,8 @@ details and expected results.
   when upstream activations are non-negative (e.g. after a ReLU). If
   activations can be negative, use `pooling_type='average'` or ensure
   border pixels are excluded at the model level.
-- **Softmax.** hls4ml Softmax support can be unreliable for custom
-  layer pipelines. The recommended approach, used in both examples, is
-  to exclude the Softmax from the hls4ml model and apply it in Python
-  after inference.
+- **Softmax.** The examples exclude the Softmax from the hls4ml model
+  and apply it in Python after inference.
 
 ## Testing
 

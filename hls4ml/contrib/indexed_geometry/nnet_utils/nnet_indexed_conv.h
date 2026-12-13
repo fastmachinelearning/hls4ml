@@ -56,7 +56,9 @@ struct indexed_conv_config {
 // The accumulator type is CONFIG_T::dense_config::accum_t, in both the
 // io_parallel and the io_stream implementations.
 //
-// The outer loop over pixels is pipelined (II=1), which fully unrolls the inner MAC loop.
+// The loop over pixels carries a PIPELINE II=1 pragma. When the top function is pipelined,
+// as in hls4ml models, Vitis HLS unrolls the loop over pixels as well, so the multipliers
+// of all pixels are instantiated.
 
 template <class input_T, class output_T, class weight_T, class bias_T, typename CONFIG_T>
 void indexed_conv_2d(input_T input[CONFIG_T::n_pixels * CONFIG_T::n_neighbors * CONFIG_T::n_features_in],
