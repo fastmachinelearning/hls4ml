@@ -54,7 +54,7 @@ einsum_streamed_function_template = (
     'task_sequence<nnet::causal_einsum<{input0_pipe}, {input1_pipe}, {output_pipe}, {config}>> {name};'
 )
 
-einsum_include_list = ['nnet_utils/nnet_einsum.h', 'nnet_utils/nnet_einsum_stream.h', 'nnet_utils/nnet_causal_einsum.h']
+einsum_include_list = ['nnet_utils/nnet_einsum.h', 'nnet_utils/nnet_causal_einsum.h']
 
 
 class EinsumConfigTemplate(LayerConfigTemplate):
@@ -77,7 +77,8 @@ class EinsumConfigTemplate(LayerConfigTemplate):
 
         io_type = node.model.config.get_config_value('IOType')
         streamed = io_type == 'io_stream'
-        config_ctx = node.model.config.get_config_value('HLSConfig').setdefault('ContextLength', None)
+        # Read without writing the key back, so the saved configuration is not changed
+        config_ctx = (node.model.config.get_config_value('HLSConfig') or {}).get('ContextLength')
 
         # This means we are about to do an attention calculation - additional configs required for causal einsum
         if streamed:
@@ -91,14 +92,18 @@ class EinsumConfigTemplate(LayerConfigTemplate):
                     params['n_contract'] = max(1, params['n_contract'] // context_len)
 
             elif config_ctx is not None:
-                context_len = node.model.config.get_config_value('HLSConfig')['ContextLength']
+                # A causal einsum outside of MultiHeadAttention, with the context length from HLSConfig
+                context_len = config_ctx
                 params['n_ctx'] = context_len
 
                 params['n_free0'] = max(1, params['n_free0'] // context_len)
-                if 'contract_dim' in node.attributes and node.attributes['contract_dim'] == 'context':
-                    params['n_contract'] = max(1, params['n_contract'] // context_len)
-                else:
-                    params['n_free1'] = max(1, params['n_free1'] // context_len)
+                params['n_free1'] = max(1, params['n_free1'] // context_len)
+
+            else:
+                raise NotImplementedError(
+                    f'Einsum layer {node.name}: with io_stream, the Altera backend only supports the causal einsums '
+                    'of a MultiHeadAttention layer, or a causal einsum with HLSConfig["ContextLength"] set.'
+                )
 
         inp0_t = node.get_input_variable(node.inputs[0]).type.precision
         inp1_t = node.get_input_variable(node.inputs[1]).type.precision
@@ -119,8 +124,8 @@ class EinsumConfigTemplate(LayerConfigTemplate):
             1 if ('contract_dim' in node.attributes and node.attributes['contract_dim'] == 'context' and streamed) else 0
         )
 
-        # by-pass transpose for causal einsum
-        if 'contract_dim' not in node.attributes:
+        # io_parallel always goes through nnet::einsum and its transposes; the causal einsum does not use them
+        if not streamed:
             self.template = einsum_transpose_config_header + einsum_config_template
             # inp/out transpose config
             inp0_shape = node.attributes['inp0_shape']

@@ -80,7 +80,8 @@ einsum_dense_config_template = """
 }};
 """
 
-einsum_dense_function_template = 'nnet::einsum_dense<{input_t}, {output_t}, {config}>({input}, {output}, {b});'
+einsum_dense_function_template = 'nnet::einsum_dense<{input_t}, {output_t}, {config}>({input}, {output}, {w}, {b});'
+einsum_dense_da_function_template = 'nnet::einsum_dense<{input_t}, {output_t}, {config}>({input}, {output}, {b});'
 
 einsum_dense_stream_function_template = (
     'task_sequence<nnet::einsum_dense_stream<{input_pipe}, {output_pipe}, {config}>> {name};'
@@ -92,7 +93,11 @@ einsum_dense_stream_function_template_max_invoc = (
 
 einsum_dense_stream_function_template_async = '{name}.async();'
 
-einsum_dense_include_list = ['nnet_utils/nnet_einsum_dense_stream.h', 'nnet_utils/nnet_dense.h']
+einsum_dense_include_list = [
+    'nnet_utils/nnet_einsum_dense.h',
+    'nnet_utils/nnet_einsum_dense_stream.h',
+    'nnet_utils/nnet_dense.h',
+]
 
 
 class EinsumDenseConfigTemplate(LayerConfigTemplate):
@@ -211,10 +216,9 @@ class EinsumDenseFunctionTemplate(FunctionCallTemplate):
 
         strategy = node.attributes['strategy']
         if strategy == 'distributed_arithmetic':
-            return einsum_dense_function_template.format(**params)
+            return einsum_dense_da_function_template.format(**params)
 
         params['w'] = node.get_weights('weight').name
-
         return einsum_dense_function_template.format(**params)
 
 

@@ -1,5 +1,5 @@
-#ifndef NNET_EINSUM_DENSE_H_
-#define NNET_EINSUM_DENSE_H_
+#ifndef NNET_EINSUM_DENSE_STREAM_H_
+#define NNET_EINSUM_DENSE_STREAM_H_
 
 #include "nnet_common.h"
 #include "nnet_dense.h"
@@ -10,7 +10,7 @@
 
 namespace nnet {
 
-struct einsum_dense_config {
+struct einsum_dense_stream_config {
     // Internal data type definitions
     typedef void tpose_inp_conf;
     typedef void tpose_out_conf;

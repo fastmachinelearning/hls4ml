@@ -983,11 +983,9 @@ class AlteraWriter(Writer):
                 continue
 
             implementation = layer.get_attr('implementation')
-            # max_table_size = layer.get_attr('table_size')
 
             for table_kind in ('exp', 'inv'):
                 table_name = f'{layer.name}_{table_kind}_table'
-                # table_size = min(max_table_size, int(layer.get_attr(f'{table_kind}_table_size')))
                 table_size = int(layer.get_attr(f'{table_kind}_table_size'))
 
                 with open(f'{path}/{table_name}.h', 'w') as h_file:

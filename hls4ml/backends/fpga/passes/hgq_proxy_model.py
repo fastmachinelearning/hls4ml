@@ -21,12 +21,7 @@ def to_acfixed(k, b, i, RND, SAT):
 
 def acfixed_1bit_mask(idx, k, i, RND, SAT):
     """ac_fixed needs at least two bits, so quantize to a 2-bit type with the same step and select the 1-bit value"""
-    # Signed = True for both cases because otherwise softmax table value truncation does not respect the tensor
-    # library outputs expanding the unsigned 1-bit is lossless regardless if it becomes a signed or unsigned number
-    # so to preserve the positive range it is forced to be a signed number. One can possibly add an if statement for
-    # softmax only case.
-
-    t = f'{to_acfixed(1, 2, i + 1, RND, SAT)}(inp[{idx}])'
+    t = f'{to_acfixed(k, 2, i + 1, RND, SAT)}(inp[{idx}])'
     value = float(-(2.0 ** (i - 1)) if k else 2.0 ** (i - 1))
     if SAT == 'WRAP':
         cond = f'{t}[0]'
@@ -76,23 +71,31 @@ class ProcessFixedPointQuantizerLayer(OptimizerPass):
 
     def transform(self, model, node: FixedPointQuantizer):
 
-        # instead of error assertion just force homogeneous quantisation
         if model.config.config['IOType'] != 'io_parallel':
-            # raise NotImplementedError(
-            #     'Heterogenous quantization for activations is only supported with IOType=io_parallel'
-            # )
-            k, b, i = node.mask_kbi
-            k_val = int(np.max(k))
+            if model.config.config['Backend'].lower() != 'altera':
+                raise NotImplementedError(
+                    'Heterogenous quantization for activations is only supported with IOType=io_parallel'
+                )
+
+            # io_stream carries one type per tensor, so retype the input to one type that holds every element.
+            k, b, i = (np.asarray(x) for x in node.mask_kbi)
+            signed = bool(np.any(k))
+            # unsigned elements need one more bit when turned to signed since i includes sign bit
+            i_val = int(np.max(i + signed - k))
             f_val = int(np.max(b - i))
-            i_val = int(np.max(i))
-            b_val = k_val + i_val + f_val
+            b_val = max(i_val + f_val, 2)
+            i_val += b_val - (i_val + f_val)  # widen with integer bits to keep the step
+
             inp_var = node.get_input_variable()
-            inp_var.type.precision = FixedPrecisionType(b_val, i_val, bool(k_val))
-            model.remove_node(node)  # We might not need to remove the node itself - check this
-            warnings.warn(
-                f'The quantisation of {node.name} is no longer bit-exact, due to the streamed backend the precision '
-                'is selected homogeneously.'
-            )
+            inp_var.type.precision = FixedPrecisionType(b_val, i_val, signed, node.RND, node.SAT)
+            if any(np.unique(x).size > 1 for x in node.mask_kbi):
+                warnings.warn(
+                    f'{node.name}: heterogeneous quantization is not supported with io_stream, so the input is quantized '
+                    f'to the single type {inp_var.type.precision} and the output is no longer bit-exact.',
+                    stacklevel=1,
+                )
+
+            model.remove_node(node)
             return True
         else:
             backend = model.config.config['Backend']

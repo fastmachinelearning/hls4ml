@@ -18,7 +18,7 @@ class QMultiHeadAttentionHandler(QLayerHandler):
 
     def handle(
         self,
-        layer: 'hgq.layers.QMultiHeadAttention',
+        layer: 'hgq.layers.attn.mha.QMultiHeadAttention',
         in_tensors: Sequence['KerasTensor'],
         out_tensors: Sequence['KerasTensor'],
     ):
@@ -87,7 +87,11 @@ class QMultiHeadAttentionHandler(QLayerHandler):
         n_head = layer.num_heads
         score_batch_shape = (None, n_head, *Q_batch_shape[1:-2], *K_batch_shape[1:-2])
 
-        einsum_QK = QEinsum(layer._dot_product_equation, name=f'{layer.name}_QK', enable_iq=False, enable_oq=False)
+        # Keras computes the scores as einsum(equation, key, query). Take the query first instead, which the
+        # streamed (causal) einsum needs, and swap the operand subscripts so the scores keep their layout.
+        eq_in, eq_out = layer._dot_product_equation.split('->')
+        eq_k, eq_q = eq_in.split(',')
+        einsum_QK = QEinsum(f'{eq_q},{eq_k}->{eq_out}', name=f'{layer.name}_QK', enable_iq=False, enable_oq=False)
         einsum_sV = QEinsum(layer._combine_equation, name=f'{layer.name}_aV', enable_iq=False, enable_oq=False)
 
         tensor_Q = KerasTensor(name=f'{unique_name}_Q', shape=Q_batch_shape)
@@ -107,8 +111,7 @@ class QMultiHeadAttentionHandler(QLayerHandler):
         config_to_Q = einsum_dense_handler(to_Q, [tensor_q], [tensor_Q])
         config_to_K = einsum_dense_handler(to_K, [tensor_k], [tensor_K])
         config_to_V = einsum_dense_handler(to_V, [tensor_v], [tensor_V])
-        qk_tensor_list = [tensor_Q, tensor_K] if self.backend == 'Altera' else [tensor_K, tensor_Q]
-        config_einsum_KQ = einsum_handler(einsum_QK, qk_tensor_list, [tensor_pre_score])
+        config_einsum_KQ = einsum_handler(einsum_QK, [tensor_Q, tensor_K], [tensor_pre_score])
         config_softmax = softmax_handler(softmax, [tensor_pre_score], [tensor_score])
         config_einsum_sV = einsum_handler(einsum_sV, [tensor_score, tensor_V], [tensor_pre_O])
         config_to_O = einsum_dense_handler(to_O, [tensor_pre_O], [tensor_O])
@@ -146,7 +149,7 @@ class QLinformerAttentionHandler(QMultiHeadAttentionHandler):
 
     def handle(
         self,
-        layer: 'hgq.layers.linformer_attention.QLinformerAttention',
+        layer: 'hgq.layers.attn.linformer.QLinformerAttention',
         in_tensors: Sequence['KerasTensor'],
         out_tensors: Sequence['KerasTensor'],
     ):
