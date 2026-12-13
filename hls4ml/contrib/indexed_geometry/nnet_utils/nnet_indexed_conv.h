@@ -97,7 +97,8 @@ Loop_Pixels:
             const unsigned f_in = i % C_in;
             const unsigned in_idx = p * (K * C_in) + k * C_in + f_in;
             const unsigned w_idx = f_out * (K * C_in) + k * C_in + f_in;
-            acc[f_out] += static_cast<accum_T>(input[in_idx]) * static_cast<accum_T>(weights[w_idx]);
+            acc[f_out] +=
+                CONFIG_T::dense_config::template product<input_T, weight_T>::product(input[in_idx], weights[w_idx]);
         }
 
     // ReLU activation
@@ -203,7 +204,8 @@ Loop_Pixels_Packed:
             // weights_local layout: (K, C_out, C_in), matching
             // weight_data_stream (see indexed_conv.py)
             const unsigned w_idx = k * (C_in * C_out) + f_out * C_in + f_in;
-            acc[f_out] += static_cast<accum_T>(in_pack_wide[k * C_in + f_in]) * static_cast<accum_T>(weights_local[w_idx]);
+            acc[f_out] += CONFIG_T::dense_config::template product<typename data_T::value_type, weight_T>::product(
+                in_pack_wide[k * C_in + f_in], weights_local[w_idx]);
         }
 
         res_T out_pack;

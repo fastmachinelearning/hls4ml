@@ -513,3 +513,35 @@ def test_gather_result_precision_io_stream(test_case_id, pack_neighbors):
         hls_config['LayerName']['conv_1']['PackNeighbors'] = True
 
     _convert_and_compare(kmodel, hls_config, str(test_root_path / test_case_id), 'io_stream')
+
+
+def test_conv_same_numerics_in_both_io_types(test_case_id):
+    """With weights finer than the accumulator, io_parallel and io_stream (packed or not) give identical outputs."""
+    neighbor_indices = _circular_neighbor_map()
+
+    inp = tf.keras.Input(shape=(N_PIXELS, N_FEATURES), name='input_1')
+    x = NeighborGatherLayer(neighbor_indices=neighbor_indices, use_3d_conv=False, name='gather_1')(inp)
+    x = IndexedConvolutionLayer(use_3d_conv=False, temporal_kernel_size=1, filters=N_FILT_1, name='conv_1')(x)
+    x = tf.keras.layers.GlobalAveragePooling1D(name='gap')(x)
+    x = tf.keras.layers.Dense(2, activation='linear', name='output_dense')(x)
+    kmodel = tf.keras.Model(inputs=inp, outputs=x)
+
+    outputs = []
+    for io_type, pack_neighbors in (('io_parallel', False), ('io_stream', False), ('io_stream', True)):
+        hls_config = hls4ml.utils.config_from_keras_model(
+            kmodel, granularity='name', backend='Vitis', default_precision='fixed<24,12>'
+        )
+        hls_config['LayerName']['conv_1']['Precision'] = {
+            'weight': 'fixed<12,1>',
+            'bias': 'fixed<8,3>',
+            'accum': 'fixed<14,6>',
+            'result': 'fixed<16,6>',
+        }
+        if pack_neighbors:
+            hls_config['LayerName']['gather_1']['PackNeighbors'] = True
+            hls_config['LayerName']['conv_1']['PackNeighbors'] = True
+        output_dir = str(test_root_path / f'{test_case_id}_{io_type}_{pack_neighbors}')
+        outputs.append(_convert_and_compare(kmodel, hls_config, output_dir, io_type))
+
+    np.testing.assert_array_equal(outputs[0], outputs[1])
+    np.testing.assert_array_equal(outputs[0], outputs[2])
