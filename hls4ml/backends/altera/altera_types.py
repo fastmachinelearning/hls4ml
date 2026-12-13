@@ -20,7 +20,6 @@ from hls4ml.backends.fpga.fpga_types import (
     VariableDefinition,
 )
 from hls4ml.model.types import (
-    CompressedType,
     ExponentPrecisionType,
     ExponentType,
     FixedPrecisionType,
@@ -54,19 +53,6 @@ class AlteraACTypeConverter(FPGAPrecisionConverter):
         )
 
 
-class AlteraCompressedTypeConverter(TypeDefinition, TypePrecisionConverter):
-    """Use a tuple for storing a compressed type for Altera since it's better supported. (Currently unused)"""
-
-    def definition_cpp(self):
-        """tuple format is row_index, col_index, weight"""
-        cpp_fmt = 'typedef std::tuple<{index}, {index}, {precision}> {name};\n'
-        return cpp_fmt.format(name=self.name, index=self.index_precision, precision=self.precision.definition_cpp())
-
-    def convert_precision(self, precision_converter):
-        super().convert_precision(precision_converter)
-        self.index_precision = precision_converter.convert(self.index_precision)
-
-
 class AlteraExponentTypeConverter(TypeDefinition, TypePrecisionConverter):
     """Use a pair for storing a exponent type for Altera since it's better supported"""
 
@@ -97,7 +83,6 @@ class AlteraHLSTypeConverter(HLSTypeConverter):
         self.precision_converter = precision_converter
         self.type_map = {
             NamedType: NamedTypeConverter,
-            CompressedType: AlteraCompressedTypeConverter,
             ExponentType: AlteraExponentTypeConverter,
             PackedType: AlteraPackedTypeConverter,
         }

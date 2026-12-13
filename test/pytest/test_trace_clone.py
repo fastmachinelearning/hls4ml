@@ -11,7 +11,7 @@ import hls4ml.model.profiling
 test_root_path = Path(__file__).parent
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Catapult'])
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Catapult', 'Altera'])
 def test_trace_clone(test_case_id, backend):
     """A Clone inserted in io_stream is not traced, even when tracing is requested for it."""
     inputs = Input(shape=(4,))

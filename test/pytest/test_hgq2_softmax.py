@@ -40,3 +40,35 @@ def test_hgq2_softmax_large_tables(test_case_id, backend):
     model_hls.compile()
     r_hls = model_hls.predict(data).reshape(r_keras.shape)
     np.testing.assert_array_equal(r_hls, r_keras)
+
+
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
+@pytest.mark.parametrize('parallelization_factor', [-1, 1, 3])
+@pytest.mark.parametrize('axis', [-1, 1])
+def test_hgq2_softmax_multidim_parallelization(test_case_id, backend, parallelization_factor, axis):
+    """Multidimensional softmax must stay bit-exact when fewer slices than all are computed in parallel."""
+    with QuantizerConfigScope(f0=6, i0=3):
+        inp = keras.layers.Input((6, 5))
+        out = QSoftmax(
+            axis=axis,
+            stable=True,
+            enable_iq=True,
+            enable_oq=True,
+            parallelization_factor=parallelization_factor,
+            name='smax',
+        )(inp)
+        model = keras.Model(inp, out)
+
+    data = (np.random.default_rng(0).standard_normal((1000, 6, 5)) * 3).astype(np.float32)
+    r_keras = trace_minmax(model, data, return_results=True)
+
+    model_hls = convert_from_keras_model(
+        model,
+        output_dir=str(test_path / test_case_id),
+        backend=backend,
+        io_type='io_parallel',
+        hls_config={'Model': {'Precision': 'fixed<1,0>', 'ReuseFactor': 1}},
+    )
+    model_hls.compile()
+    r_hls = model_hls.predict(data).reshape(r_keras.shape)
+    np.testing.assert_array_equal(r_hls, r_keras)

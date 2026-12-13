@@ -61,9 +61,8 @@ def register_broadcast_stream(backend):
     # Register the optimization passes
     backend.register_pass('broadcast_stream', BroadcastStream)
 
-    # Register template passes
-    backend.register_template(BroadcastConfigTemplate)
-    backend.register_template(BroadcastFunctionTemplate)
+    # Declare the layer as supported and register its templates
+    backend.register_feature(Broadcast, templates=[BroadcastConfigTemplate, BroadcastFunctionTemplate])
 
 
 class BroadcastStream(OptimizerPass):

@@ -25,8 +25,7 @@ struct config_einsum {
     template <class x_T, class y_T> using product = nnet::product::mult<x_T, y_T>;
 };
 
-template <class data0_pipe, class data1_pipe, class res_pipe, typename CONFIG_T>
-void einsum() {
+template <class data0_pipe, class data1_pipe, class res_pipe, typename CONFIG_T> void einsum() {
 
     using data0_arr_T = typename ExtractPipeType<data0_pipe>::value_type;
     using data1_arr_T = typename ExtractPipeType<data1_pipe>::value_type;

@@ -1,7 +1,7 @@
-import numpy as np
 import warnings
 
-from hls4ml.backends import Backend
+import numpy as np
+
 from hls4ml.backends.template import FunctionCallTemplate
 from hls4ml.model.layers import Layer
 from hls4ml.model.optimizer import OptimizerPass
@@ -21,9 +21,10 @@ def to_acfixed(k, b, i, RND, SAT):
 
 def acfixed_1bit_mask(idx, k, i, RND, SAT):
     """ac_fixed needs at least two bits, so quantize to a 2-bit type with the same step and select the 1-bit value"""
-    # Signed = True for both cases because otherwise softmax table value truncation does not respect the tensor library outputs
-    # expanding the unsigned 1-bit is lossless regardless if it becomes a signed or unsigned number so to preserve the positive 
-    # range it is forced to be a signed number. One can possibly add an if statement for softmax only case.
+    # Signed = True for both cases because otherwise softmax table value truncation does not respect the tensor
+    # library outputs expanding the unsigned 1-bit is lossless regardless if it becomes a signed or unsigned number
+    # so to preserve the positive range it is forced to be a signed number. One can possibly add an if statement for
+    # softmax only case.
 
     t = f'{to_acfixed(1, 2, i + 1, RND, SAT)}(inp[{idx}])'
     value = float(-(2.0 ** (i - 1)) if k else 2.0 ** (i - 1))
@@ -41,7 +42,8 @@ def generate_mask_fn(
 ) -> str:
     """Generate heterogeneous quantization mask function, ONLY works for IOType=io_parallel"""
     assert k.shape[0] == b.shape[0] == i.shape[0] == 1
-    assert backend.lower() in ('altera', 'vivado', 'vitis'), f'Backend {backend} not tested'
+    if backend.lower() not in ('altera', 'vivado', 'vitis', 'vivadoaccelerator', 'coyote'):
+        raise NotImplementedError(f'The {backend} backend does not support heterogeneous quantization (layer {name})')
     Ks, Bs, Is = k[0], b[0], i[0]
     Ks, Bs, Is = np.broadcast_to(Ks, shape), np.broadcast_to(Bs, shape), np.broadcast_to(Is, shape)
     Ks, Bs, Is = Ks.ravel(), Bs.ravel(), Is.ravel()
@@ -76,19 +78,21 @@ class ProcessFixedPointQuantizerLayer(OptimizerPass):
 
         # instead of error assertion just force homogeneous quantisation
         if model.config.config['IOType'] != 'io_parallel':
-            #raise NotImplementedError('Heterogenous quantization for activations is only supported with IOType=io_parallel')
+            # raise NotImplementedError(
+            #     'Heterogenous quantization for activations is only supported with IOType=io_parallel'
+            # )
             k, b, i = node.mask_kbi
             k_val = int(np.max(k))
-            f_val = int(np.max(b-i))
+            f_val = int(np.max(b - i))
             i_val = int(np.max(i))
             b_val = k_val + i_val + f_val
             inp_var = node.get_input_variable()
             inp_var.type.precision = FixedPrecisionType(b_val, i_val, bool(k_val))
-            model.remove_node(node) # We might not need to remove the node itself - check this
+            model.remove_node(node)  # We might not need to remove the node itself - check this
             warnings.warn(
                 f'The quantisation of {node.name} is no longer bit-exact, due to the streamed backend the precision '
                 'is selected homogeneously.'
-                )
+            )
             return True
         else:
             backend = model.config.config['Backend']
@@ -131,9 +135,3 @@ class ProcessUnaryLUTCall(FunctionCallTemplate):
         params['table'] = node.get_weights('table').name
 
         return self.template.format(**params)
-
-
-def register_hgq_proxy_model(backend: Backend):
-    backend.register_pass('process_fixed_point_quantizer_layer', ProcessFixedPointQuantizerLayer)
-    backend.register_template(ProcessFixedPointQuantizerCall)
-    backend.register_template(ProcessUnaryLUTCall)

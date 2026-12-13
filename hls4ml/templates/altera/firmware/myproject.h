@@ -20,11 +20,15 @@ namespace mynamespace {
 // hls-fpga-machine-learning insert inputs
 // hls-fpga-machine-learning insert outputs
 
+// Trace pipes only exist in the Python bridge library
+// hls-fpga-machine-learning insert trace pipes
+
 // hls-fpga-machine-learning namespace end
 
 class MyProjectID;
 
 struct MyProject {
+    // hls-fpga-machine-learning insert kernel arguments
 
     // kernel property method to config invocation interface
     auto get(sycl::ext::oneapi::experimental::properties_tag) {

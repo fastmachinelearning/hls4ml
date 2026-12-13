@@ -35,9 +35,9 @@ dense_config_template = """struct config{index}_dense : nnet::dense_config {{
     typedef {bias_t.name} bias_t;
     typedef {weight_t.name} weight_t;
 
-    // Transpose at compile-time since einsum_dense_stream should not lose time.
+    // The backend stores the kernel as (I, L1, C), the row-major (n_out, n_in) layout dense_resource expects
     [[intel::fpga_memory, intel::numbanks(num_banks),
-    intel::bankwidth(sizeof(weight_t::value_type))]] static constexpr weight_t weights = tpose<weight_t,{n_in},{n_out}>({w});
+    intel::bankwidth(sizeof(weight_t::value_type))]] static constexpr weight_t weights = {w};
     static constexpr bias_t biases = {b};
 
     template<class x_T, class y_T>
@@ -148,7 +148,6 @@ class EinsumDenseConfigTemplate(LayerConfigTemplate):
         if strategy.lower() == 'latency':
             params['kernel_config'] = f'typedef config{node.index}_dense dense_conf'
         else:
-            assert strategy.lower() == 'distributed_arithmetic', 'EinsumDense layer only supports Latency strategy for now'
             inp_t = node.get_input_variable().type.name
             index = node.index
             conf = f'constexpr static auto da_kernel = nnet::einsum_dense{index}_da_kernel<{inp_t}, accum_t>'

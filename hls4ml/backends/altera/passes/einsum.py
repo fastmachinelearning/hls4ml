@@ -66,7 +66,6 @@ class EinsumConfigTemplate(LayerConfigTemplate):
         default_params = self._default_config_params(node)
 
         strategy = node.attributes['strategy']
-        assert strategy.lower() == 'latency', 'EinsumDense layer only supports Latency strategy for now'
 
         # EinsumDense config
         params = default_params.copy()
