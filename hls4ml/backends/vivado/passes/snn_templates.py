@@ -117,12 +117,3 @@ class SNNReadoutFunctionTemplate(FunctionCallTemplate):
     def format(self, node):
         params = self._default_function_params(node)
         return self.template.format(**params)
-
-
-def register_snn_templates(backend):
-    backend.register_template(IFNeuronConfigTemplate)
-    backend.register_template(IFNeuronFunctionTemplate)
-    backend.register_template(LIFNeuronConfigTemplate)
-    backend.register_template(LIFNeuronFunctionTemplate)
-    backend.register_template(SNNReadoutConfigTemplate)
-    backend.register_template(SNNReadoutFunctionTemplate)

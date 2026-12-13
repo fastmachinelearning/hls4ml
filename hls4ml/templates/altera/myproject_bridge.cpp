@@ -13,10 +13,10 @@
 namespace nnet {
 bool trace_enabled = false;
 std::map<std::string, void *> *trace_outputs = NULL;
-size_t trace_type_size = sizeof(double);
 } // namespace nnet
 
 extern "C" {
+// hls-fpga-machine-learning insert external parameters
 
 struct trace_data {
     const char *name;
@@ -26,7 +26,6 @@ struct trace_data {
 void allocate_trace_storage(size_t element_size) {
     nnet::trace_enabled = true;
     nnet::trace_outputs = new std::map<std::string, void *>;
-    nnet::trace_type_size = element_size;
     // hls-fpga-machine-learning insert trace_outputs
 }
 

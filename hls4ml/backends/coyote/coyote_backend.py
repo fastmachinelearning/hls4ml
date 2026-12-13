@@ -26,6 +26,8 @@ class CoyoteBackend(VitisBackend):
     Generic examples of Coyote can be found at the above-mentioned repository, under examples/
     """
 
+    supported_features_from = VitisBackend
+
     def __init__(self):
         super(VivadoBackend, self).__init__(name='Coyote')
         self._register_layer_attributes()

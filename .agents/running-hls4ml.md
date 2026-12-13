@@ -100,6 +100,7 @@ accumulator. See [**kernels**](kernels.md) for the precision rules.
 | --- | --- |
 | `hls4ml.__file__` is `None`, `converters` missing | running from a directory containing the checkout |
 | `KeyError` on a layer class name during `config_from_keras_model` | the layer is parsed but not registered in `layer_map`; see [**frontends**](frontends.md) |
+| `NotImplementedError: The <backend> backend does not support this model` | a layer, or a case of it, is not in the backend's `supported_features.yaml`; each line names the layer, the rule and the values that made it apply (`docs/backend/supported_features.rst`) |
 | "installation not found" from `build()` | the toolchain command is not on `PATH`; see [**toolchain access**](toolchain-access.md) |
 | generated code does not match the change | stale `output_dir` |
 | prediction is far from the reference | precision or layout, not the toolchain — check before synthesizing anything |

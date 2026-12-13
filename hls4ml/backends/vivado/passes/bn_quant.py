@@ -72,9 +72,11 @@ def register_bn_quant(backend):
     backend.register_pass('merge_batch_norm_quantized_tanh', MergeBatchNormAndQuantizedTanh)
     backend.register_pass('quantize_dense_output', QuantizeDenseOutput)
 
-    # Register template passes
-    backend.register_template(BatchNormalizationQuantizedTanhConfigTemplate)
-    backend.register_template(BatchNormalizationQuantizedTanhFunctionTemplate)
+    # Declare the layer as supported and register its templates
+    backend.register_feature(
+        BatchNormalizationQuantizedTanh,
+        templates=[BatchNormalizationQuantizedTanhConfigTemplate, BatchNormalizationQuantizedTanhFunctionTemplate],
+    )
 
 
 class MergeBatchNormAndQuantizedTanh(OptimizerPass):

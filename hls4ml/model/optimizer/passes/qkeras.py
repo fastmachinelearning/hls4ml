@@ -9,7 +9,6 @@ from hls4ml.model.types import (
     FixedPrecisionType,
     IntegerPrecisionType,
     NamedType,
-    XnorPrecisionType,
 )
 
 
@@ -88,7 +87,7 @@ def register_qkeras():
     register_pass('output_rounding_saturation_mode', OutputRoundingSaturationMode)
     register_pass('qkeras_factorize_alpha', QKerasFactorizeAlpha)
     register_pass('extract_ternary_threshold', ExtractTernaryThreshold)
-    register_pass('narrow_binary_po2_exponents', NarrowBinaryPo2Exponents)
+    register_pass('narrow_po2_exponents', NarrowPo2Exponents)
 
 
 class QKerasFactorizeAlpha(OptimizerPass):
@@ -182,6 +181,9 @@ class QKerasFactorizeAlpha(OptimizerPass):
         # insert a Batch Normalization layer to apply the alpha scale
         if alpha == 'auto_po2':
             scale_bits = np.maximum(np.abs(np.log2(scale)).max().astype('int') + 1, 2)
+            if 'weight' in (node.get_attr('external_parameters') or ()):
+                # The exponents of an external scale are not narrowed later. QKeras counts the sign of the value as a bit
+                scale_bits = exponent_width(scale) + 1
             scale_quantizer = QKerasPO2Quantizer({'class_name': 'quantized_po2', 'config': {'bits': scale_bits}})
         else:
             scale_quantizer = None
@@ -214,6 +216,12 @@ class QKerasFactorizeAlpha(OptimizerPass):
             'bias_quantizer': bias_quantizer,
             'trace': node.get_attr('trace', False),
         }
+        # The scale depends on the weights and the bias moves, so external ones must be loaded into the new layer too
+        external = node.get_attr('external_parameters') or ()
+        if alpha_external := [
+            alpha_role for role, alpha_role in [('weight', 'scale'), ('bias', 'bias')] if role in external
+        ]:
+            attrs['external_parameters'] = alpha_external
         alpha_layer = model.make_node(ApplyAlpha, node.name + '_alpha', attrs, node.outputs)
         model.insert_node(alpha_layer)
         return True
@@ -296,11 +304,21 @@ class ExtractTernaryThreshold(OptimizerPass):
         return True
 
 
-class NarrowBinaryPo2Exponents(OptimizerPass):
+def exponent_width(data):
+    """The width of a signed field that holds the exponents of the nonzero values, at least 2 bits, as Altera's ac_int
+    has no signed 1-bit type. None if there are no nonzero values."""
+    data = np.asarray(data, dtype=float)
+    exponents = np.round(np.log2(np.abs(data[data != 0]))).astype(int)
+    if exponents.size == 0:
+        return None
+    return max(max(int(exponents.max()), 0).bit_length(), max(int(-exponents.min()) - 1, 0).bit_length(), 1) + 1
+
+
+class NarrowPo2Exponents(OptimizerPass):
     """Power-of-two weights are stored as exponents, in a field as wide as the quantizer allows. The product of such a
-    weight and binary data is +-2^e, in a type that holds 2^e for every exponent of the field, which costs logic when
-    the weights are read from memory. In layers with a binary input, this pass narrows the field to the exponents the
-    weights use.
+    weight and the data is held in a type that holds 2^e for every exponent e of the field, so its width grows as 2 to
+    the power of the field width. This pass narrows the field to the exponents the weights use, except for external
+    parameters, whose values can change.
     """
 
     def match(self, node):
@@ -312,16 +330,10 @@ class NarrowBinaryPo2Exponents(OptimizerPass):
         return False
 
     def exponent_weights(self, node):
-        # The power-of-two weights that multiply the input of the layer
-        names = [name for name in ('weight', 'scale') if isinstance(node.weights.get(name), ExponentWeightVariable)]
-        if not names or not isinstance(node.get_input_variable().type.precision, XnorPrecisionType):
-            return []
-        return [node.weights[name] for name in names]
+        external = node.get_attr('external_parameters') or ()
+        return [
+            var for name, var in node.weights.items() if isinstance(var, ExponentWeightVariable) and name not in external
+        ]
 
     def width(self, var):
-        # The width of a signed field that holds the exponents of the nonzero weights
-        data = np.asarray(var.data, dtype=float)
-        exponents = np.round(np.log2(np.abs(data[data != 0]))).astype(int)
-        if exponents.size == 0:
-            return var.type.precision.width
-        return max(int(exponents.max()).bit_length(), int(-exponents.min() - 1).bit_length()) + 1
+        return exponent_width(var.data) or var.type.precision.width
