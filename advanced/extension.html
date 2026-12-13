@@ -192,6 +192,9 @@ We can define the equivalent layer in hls4ml <code class="docutils literal notra
         <span class="bp">self</span><span class="o">.</span><span class="n">add_output_variable</span><span class="p">(</span><span class="n">shape</span><span class="p">,</span> <span class="n">dims</span><span class="p">)</span>
 </pre></div>
 </div>
+<p>For PyTorch models, the hls4ml layer class can also declare how it uses the order of the tensor axes with a class
+attribute <code class="docutils literal notranslate"><span class="pre">layout</span></code> (<code class="docutils literal notranslate"><span class="pre">'channels_last'</span></code>, <code class="docutils literal notranslate"><span class="pre">'source'</span></code> or <code class="docutils literal notranslate"><span class="pre">'elementwise'</span></code>); see the PyTorch frontend page. <code class="docutils literal notranslate"><span class="pre">HReverse</span></code>
+reverses the last axis, so its PyTorch version sets <code class="docutils literal notranslate"><span class="pre">layout</span> <span class="pre">=</span> <span class="pre">'source'</span></code>.</p>
 <p>A parser for the Keras to HLS converter is also required.
 This parser reads the attributes of the Keras layer instance and populates a dictionary of attributes for the hls4ml layer.
 It also returns a list of output shapes (one shape for each output).

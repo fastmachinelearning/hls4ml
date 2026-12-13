@@ -473,6 +473,7 @@
 <li class="toctree-l3"><a class="reference internal" href="hls4ml.converters.pytorch.html#hls4ml.converters.pytorch.reshape.parse_constantpad1d_layer"><code class="docutils literal notranslate"><span class="pre">parse_constantpad1d_layer()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="hls4ml.converters.pytorch.html#hls4ml.converters.pytorch.reshape.parse_constantpad2d_layer"><code class="docutils literal notranslate"><span class="pre">parse_constantpad2d_layer()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="hls4ml.converters.pytorch.html#hls4ml.converters.pytorch.reshape.parse_flatten_layer"><code class="docutils literal notranslate"><span class="pre">parse_flatten_layer()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.converters.pytorch.html#hls4ml.converters.pytorch.reshape.parse_permute_layer"><code class="docutils literal notranslate"><span class="pre">parse_permute_layer()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="hls4ml.converters.pytorch.html#hls4ml.converters.pytorch.reshape.parse_reshape_layer"><code class="docutils literal notranslate"><span class="pre">parse_reshape_layer()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="hls4ml.converters.pytorch.html#hls4ml.converters.pytorch.reshape.parse_squeeze_layer"><code class="docutils literal notranslate"><span class="pre">parse_squeeze_layer()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="hls4ml.converters.pytorch.html#hls4ml.converters.pytorch.reshape.parse_unsqueeze_layer"><code class="docutils literal notranslate"><span class="pre">parse_unsqueeze_layer()</span></code></a></li>
@@ -1395,15 +1396,11 @@ Defaults to 12.5% for Vivado HLS, 27% for Vitis HLS; unused for others</p></li>
 </dd>
 </dl>
 <p class="rubric">Notes</p>
-<p>Pytorch uses the “channels_first” data format for its tensors, while hls4ml expects the “channels_last” format
-used by keras. By default, hls4ml will automatically add layers to the model which transpose the inputs to the
-“channels_last” format. Not that this is not supported for the “io_stream” io_type, for which the user will have
-to transpose the input by hand before passing it to hls4ml. In that case the “channels_last_conversion” argument of
-the “config_from_pytorch_model” function needs to be set to “internal”. This argument can be used to completely
-disable this internal conversion. By default, the output of the model remains
-in the “channels_last” data format. The “transpose_outputs” argument of the “config_from_pytorch_model” can be
-used to add a layer to the model that transposes back to “channels_first”. As before, this will not work for
-io_stream.</p>
+<p>PyTorch stores convolutional data channels-first, while hls4ml implements convolutions and pooling on
+channels-last data. hls4ml infers the stored order of every tensor and inserts transposes only where layers
+disagree. The layout at the model inputs and outputs is set by the “input_layout” and “output_layout”
+arguments of “config_from_pytorch_model”: ‘source’ (default) keeps PyTorch’s order for “predict()”, ‘native’
+uses the order of the adjacent layer, which “hls_model.get_io_layouts()” reports.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Returns<span class="colon">:</span></dt>
 <dd class="field-odd"><p>hls4ml model.</p>

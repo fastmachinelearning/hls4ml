@@ -211,11 +211,10 @@
 
 <span class="o">...</span> <span class="c1"># Training, evaluation, and anything else you want to do with the model</span>
 
-<span class="n">hls_config</span> <span class="o">=</span> <span class="p">{</span><span class="s1">'Model'</span><span class="p">:</span> <span class="p">{</span><span class="s1">'ChannelsLastConversion'</span><span class="p">:</span> <span class="s1">'full'</span><span class="p">},</span> <span class="s1">'InputShape'</span><span class="p">:</span> <span class="p">(</span><span class="mi">16</span><span class="p">,)}</span>
+<span class="n">hls_config</span> <span class="o">=</span> <span class="p">{</span><span class="s1">'InputShape'</span><span class="p">:</span> <span class="p">(</span><span class="mi">16</span><span class="p">,)}</span>
 <span class="n">hls_model</span> <span class="o">=</span> <span class="n">convert_from_pytorch_model</span><span class="p">(</span><span class="n">PQmodel</span><span class="p">,</span> <span class="n">hls_config</span><span class="o">=</span><span class="n">hls_config</span><span class="p">,</span> <span class="o">...</span><span class="p">)</span>
 <span class="c1"># Model-wise precision propagation is done automatically for PQuantML models for bit-exactness</span>
 <span class="c1"># Do NOT pass precision config if you don't know what you are doing</span>
-<span class="c1"># Note: Model-wise precision propagation needs ChannelsLastConversion to be active in order to work correctly with PyTorch models</span>
 
 <span class="n">hls_model</span><span class="o">.</span><span class="n">compile</span><span class="p">()</span>
 </pre></div>

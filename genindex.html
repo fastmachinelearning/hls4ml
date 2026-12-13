@@ -150,6 +150,7 @@
  | <a href="#G"><strong>G</strong></a>
  | <a href="#H"><strong>H</strong></a>
  | <a href="#I"><strong>I</strong></a>
+ | <a href="#J"><strong>J</strong></a>
  | <a href="#K"><strong>K</strong></a>
  | <a href="#L"><strong>L</strong></a>
  | <a href="#M"><strong>M</strong></a>
@@ -1852,6 +1853,12 @@
 </li>
       <li><a href="autodoc/hls4ml.backends.vivado_accelerator.html#hls4ml.backends.vivado_accelerator.vivado_accelerator_config.VivadoAcceleratorConfig.get_io_bitwidth">get_io_bitwidth() (hls4ml.backends.vivado_accelerator.vivado_accelerator_config.VivadoAcceleratorConfig method)</a>
 </li>
+      <li><a href="autodoc/hls4ml.model.html#hls4ml.model.graph.ModelGraph.get_io_layouts">get_io_layouts() (hls4ml.model.graph.ModelGraph method)</a>
+
+      <ul>
+        <li><a href="autodoc/hls4ml.model.html#hls4ml.model.graph.MultiModelGraph.get_io_layouts">(hls4ml.model.graph.MultiModelGraph method)</a>
+</li>
+      </ul></li>
       <li><a href="autodoc/hls4ml.converters.html#hls4ml.converters.keras_v3_to_hls.get_io_tensors">get_io_tensors() (in module hls4ml.converters.keras_v3_to_hls)</a>
 </li>
       <li><a href="autodoc/hls4ml.backends.vivado.passes.html#hls4ml.backends.vivado.passes.distributed_arithmetic.get_kernel_inp_kif">get_kernel_inp_kif() (in module hls4ml.backends.vivado.passes.distributed_arithmetic)</a>
@@ -1864,10 +1871,10 @@
 </li>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.graph.HLSConfig.get_layer_config">get_layer_config() (hls4ml.model.graph.HLSConfig method)</a>
 </li>
-      <li><a href="autodoc/hls4ml.converters.html#hls4ml.converters.keras_v2_to_hls.get_layer_handlers">get_layer_handlers() (in module hls4ml.converters.keras_v2_to_hls)</a>
-</li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="autodoc/hls4ml.converters.html#hls4ml.converters.keras_v2_to_hls.get_layer_handlers">get_layer_handlers() (in module hls4ml.converters.keras_v2_to_hls)</a>
+</li>
       <li><a href="autodoc/hls4ml.backends.fpga.html#hls4ml.backends.fpga.fpga_backend.FPGABackend.get_layer_mult_size">get_layer_mult_size() (hls4ml.backends.fpga.fpga_backend.FPGABackend method)</a>
 </li>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.graph.ModelGraph.get_layer_output_variable">get_layer_output_variable() (hls4ml.model.graph.ModelGraph method)</a>
@@ -3669,6 +3676,13 @@
 </li>
       </ul></li>
       <li>
+    hls4ml.model.optimizer.passes.layout_inference
+
+      <ul>
+        <li><a href="autodoc/hls4ml.model.optimizer.passes.html#module-hls4ml.model.optimizer.passes.layout_inference">module</a>
+</li>
+      </ul></li>
+      <li>
     hls4ml.model.optimizer.passes.linear
 
       <ul>
@@ -4412,6 +4426,14 @@
   </ul></td>
 </tr></table>
 
+<h2 id="J">J</h2>
+<table style="width: 100%" class="indextable genindextable"><tr>
+  <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.linear.joins_model_boundaries">joins_model_boundaries() (in module hls4ml.model.optimizer.passes.linear)</a>
+</li>
+  </ul></td>
+</tr></table>
+
 <h2 id="K">K</h2>
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
@@ -4482,6 +4504,8 @@
       <li><a href="autodoc/hls4ml.model.optimizer.html#hls4ml.model.optimizer.optimizer.LayerOptimizerPass">LayerOptimizerPass (class in hls4ml.model.optimizer.optimizer)</a>
 </li>
       <li><a href="autodoc/hls4ml.backends.vitis.passes.html#hls4ml.backends.vitis.passes.fuse_dense.LayoutFusedDotWeights">LayoutFusedDotWeights (class in hls4ml.backends.vitis.passes.fuse_dense)</a>
+</li>
+      <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.layout_inference.LayoutInference">LayoutInference (class in hls4ml.model.optimizer.passes.layout_inference)</a>
 </li>
       <li><a href="autodoc/hls4ml.backends.libero.html#hls4ml.backends.libero.libero_types.LiberoArrayVariableConverter">LiberoArrayVariableConverter (class in hls4ml.backends.libero.libero_types)</a>
 </li>
@@ -5315,6 +5339,8 @@
 </li>
         <li><a href="autodoc/hls4ml.model.optimizer.passes.html#module-hls4ml.model.optimizer.passes.infer_precision">hls4ml.model.optimizer.passes.infer_precision</a>
 </li>
+        <li><a href="autodoc/hls4ml.model.optimizer.passes.html#module-hls4ml.model.optimizer.passes.layout_inference">hls4ml.model.optimizer.passes.layout_inference</a>
+</li>
         <li><a href="autodoc/hls4ml.model.optimizer.passes.html#module-hls4ml.model.optimizer.passes.linear">hls4ml.model.optimizer.passes.linear</a>
 </li>
         <li><a href="autodoc/hls4ml.model.optimizer.passes.html#module-hls4ml.model.optimizer.passes.matmul_const_to_dense">hls4ml.model.optimizer.passes.matmul_const_to_dense</a>
@@ -5707,7 +5733,11 @@
       <li><a href="autodoc/hls4ml.converters.onnx.html#hls4ml.converters.onnx.reshape.parse_pad_layer">parse_pad_layer() (in module hls4ml.converters.onnx.reshape)</a>
 </li>
       <li><a href="autodoc/hls4ml.converters.keras.html#hls4ml.converters.keras.reshape.parse_permute_layer">parse_permute_layer() (in module hls4ml.converters.keras.reshape)</a>
+
+      <ul>
+        <li><a href="autodoc/hls4ml.converters.pytorch.html#hls4ml.converters.pytorch.reshape.parse_permute_layer">(in module hls4ml.converters.pytorch.reshape)</a>
 </li>
+      </ul></li>
       <li><a href="autodoc/hls4ml.converters.onnx.html#hls4ml.converters.onnx.pooling.parse_pool_layer">parse_pool_layer() (in module hls4ml.converters.onnx.pooling)</a>
 </li>
       <li><a href="autodoc/hls4ml.converters.keras.html#hls4ml.converters.keras.pooling.parse_pooling_layer">parse_pooling_layer() (in module hls4ml.converters.keras.pooling)</a>
@@ -6150,10 +6180,10 @@
 </li>
       <li><a href="autodoc/hls4ml.converters.keras_v3.html#hls4ml.converters.keras_v3.core.ReLUHandler">ReLUHandler (class in hls4ml.converters.keras_v3.core)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.graph.ModelGraph.remove_node">remove_node() (hls4ml.model.graph.ModelGraph method)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="autodoc/hls4ml.backends.fpga.passes.html#hls4ml.backends.fpga.passes.final_reshape.RemoveFinalReshape">RemoveFinalReshape (class in hls4ml.backends.fpga.passes.final_reshape)</a>
 </li>
       <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.batchnorm_opt.RemoveNopBatchNormalization">RemoveNopBatchNormalization (class in hls4ml.model.optimizer.passes.batchnorm_opt)</a>
@@ -6231,6 +6261,8 @@
       <li><a href="autodoc/hls4ml.backends.altera.passes.html#hls4ml.backends.altera.passes.reshaping_templates.ResizeTaskSequenceTemplate">ResizeTaskSequenceTemplate (class in hls4ml.backends.altera.passes.reshaping_templates)</a>
 </li>
       <li><a href="autodoc/hls4ml.converters.html#hls4ml.converters.keras_v3_to_hls.resolve_dependency_relation">resolve_dependency_relation() (in module hls4ml.converters.keras_v3_to_hls)</a>
+</li>
+      <li><a href="autodoc/hls4ml.utils.html#hls4ml.utils.config.resolve_pytorch_layout_config">resolve_pytorch_layout_config() (in module hls4ml.utils.config)</a>
 </li>
       <li><a href="autodoc/hls4ml.writer.html#hls4ml.writer.coyote_writer.CoyoteWriter.restructure_dir">restructure_dir() (hls4ml.writer.coyote_writer.CoyoteWriter method)</a>
 </li>
@@ -6618,6 +6650,10 @@
 </li>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.graph.to_multi_model_graph">to_multi_model_graph() (in module hls4ml.model.graph)</a>
 </li>
+      <li><a href="autodoc/hls4ml.utils.html#hls4ml.utils.transpose_utils.to_native_layout">to_native_layout() (in module hls4ml.utils.transpose_utils)</a>
+</li>
+      <li><a href="autodoc/hls4ml.utils.html#hls4ml.utils.transpose_utils.to_source_layout">to_source_layout() (in module hls4ml.utils.transpose_utils)</a>
+</li>
       <li><a href="autodoc/hls4ml.writer.html#hls4ml.writer.xls_writer.to_tuple_or_singleton_str">to_tuple_or_singleton_str() (in module hls4ml.writer.xls_writer)</a>
 </li>
       <li><a href="autodoc/hls4ml.model.html#hls4ml.model.graph.ModelGraph.trace">trace() (hls4ml.model.graph.ModelGraph method)</a>
@@ -6833,6 +6869,8 @@
 </li>
         <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.infer_precision.InferPrecisionTypes.transform">(hls4ml.model.optimizer.passes.infer_precision.InferPrecisionTypes method)</a>
 </li>
+        <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.layout_inference.LayoutInference.transform">(hls4ml.model.optimizer.passes.layout_inference.LayoutInference method)</a>
+</li>
         <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.linear.EliminateLinearActivation.transform">(hls4ml.model.optimizer.passes.linear.EliminateLinearActivation method)</a>
 </li>
         <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.linear.MergeLinearActivation.transform">(hls4ml.model.optimizer.passes.linear.MergeLinearActivation method)</a>
@@ -6909,6 +6947,8 @@
       <li><a href="autodoc/hls4ml.utils.html#hls4ml.utils.qinterval.QIntervalArray.transpose">transpose() (hls4ml.utils.qinterval.QIntervalArray method)</a>
 </li>
       <li><a href="autodoc/hls4ml.utils.html#hls4ml.utils.transpose_utils.transpose_config_gen">transpose_config_gen() (in module hls4ml.utils.transpose_utils)</a>
+</li>
+      <li><a href="autodoc/hls4ml.model.optimizer.passes.html#hls4ml.model.optimizer.passes.layout_inference.transpose_perm">transpose_perm() (in module hls4ml.model.optimizer.passes.layout_inference)</a>
 </li>
       <li><a href="autodoc/hls4ml.backends.altera.passes.html#hls4ml.backends.altera.passes.reshaping_templates.TransposeConfigTemplate">TransposeConfigTemplate (class in hls4ml.backends.altera.passes.reshaping_templates)</a>
 

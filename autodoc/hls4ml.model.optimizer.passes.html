@@ -1194,6 +1194,49 @@ to undo this after all optimizers have been applied on the wrapped layers.</p>
 </dd></dl>
 
 </section>
+<section id="module-hls4ml.model.optimizer.passes.layout_inference">
+<span id="hls4ml-model-optimizer-passes-layout-inference-module"></span><h2>hls4ml.model.optimizer.passes.layout_inference module<a class="headerlink" href="#module-hls4ml.model.optimizer.passes.layout_inference" title="Link to this heading"></a></h2>
+<p>Infer the storage layout of every tensor from the operations that produce and consume it.</p>
+<p>Each tensor carries a permutation <code class="docutils literal notranslate"><span class="pre">perm</span></code> from the axis order of the source framework (batch axis excluded) to the
+order in which hls4ml stores it: stored axis <code class="docutils literal notranslate"><span class="pre">i</span></code> holds source axis <code class="docutils literal notranslate"><span class="pre">perm[i]</span></code>. Operations that work on the channel
+axis of a channels-first tensor (convolutions, pooling, …) need it stored channels-last; operations that work on the
+last axis (Dense, LayerNorm, RNNs, …) need it stored in source order; element-wise operations accept any order. A
+Transpose is inserted wherever a tensor is not stored the way its consumer needs.</p>
+<p>The layouts at the model inputs and outputs are set by <code class="docutils literal notranslate"><span class="pre">InputLayout</span></code> and <code class="docutils literal notranslate"><span class="pre">OutputLayout</span></code> in the model
+configuration: <code class="docutils literal notranslate"><span class="pre">'source'</span></code> keeps the source framework’s order, <code class="docutils literal notranslate"><span class="pre">'native'</span></code> uses the order the adjacent operation
+needs. Either can be a dict keyed by tensor name. The resulting layouts are stored in <code class="docutils literal notranslate"><span class="pre">model.io_layouts</span></code>.</p>
+<p>A layer class outside hls4ml, such as one added through the Extension API, can declare how it uses the layout with a
+class attribute <code class="docutils literal notranslate"><span class="pre">layout</span></code>: <code class="docutils literal notranslate"><span class="pre">'channels_last'</span></code>, <code class="docutils literal notranslate"><span class="pre">'source'</span></code> or <code class="docutils literal notranslate"><span class="pre">'elementwise'</span></code>.</p>
+<p>Similar in spirit to <a class="reference external" href="https://github.com/fastmachinelearning/qonnx/blob/main/src/qonnx/transformation/channels_last.py">https://github.com/fastmachinelearning/qonnx/blob/main/src/qonnx/transformation/channels_last.py</a></p>
+<dl class="py class">
+<dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.layout_inference.LayoutInference">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hls4ml.model.optimizer.passes.layout_inference.</span></span><span class="sig-name descname"><span class="pre">LayoutInference</span></span><a class="headerlink" href="#hls4ml.model.optimizer.passes.layout_inference.LayoutInference" title="Link to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="hls4ml.model.optimizer.html#hls4ml.model.optimizer.optimizer.ModelOptimizerPass" title="hls4ml.model.optimizer.optimizer.ModelOptimizerPass"><code class="xref py py-class docutils literal notranslate"><span class="pre">ModelOptimizerPass</span></code></a></p>
+<p>Stores every tensor in the order its consumers need, inserting Transpose layers where they disagree.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.layout_inference.LayoutInference.transform">
+<span class="sig-name descname"><span class="pre">transform</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.optimizer.passes.layout_inference.LayoutInference.transform" title="Link to this definition"></a></dt>
+<dd><p>Transformation to apply if matching was successful.</p>
+<p>Transform should return a boolean value indicating if the model graph was altered (by adding/removing nodes).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>model</strong> (<a class="reference internal" href="hls4ml.model.html#hls4ml.model.graph.ModelGraph" title="hls4ml.model.graph.ModelGraph"><em>ModelGraph</em></a>) – Model to optimize</p></li>
+<li><p><strong>node</strong> (<a class="reference internal" href="hls4ml.model.html#hls4ml.model.layers.Layer" title="hls4ml.model.layers.Layer"><em>Layer</em></a>) – The matched node in the model graph.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.layout_inference.transpose_perm">
+<span class="sig-prename descclassname"><span class="pre">hls4ml.model.optimizer.passes.layout_inference.</span></span><span class="sig-name descname"><span class="pre">transpose_perm</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">state</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">target</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.optimizer.passes.layout_inference.transpose_perm" title="Link to this definition"></a></dt>
+<dd><p>The <code class="docutils literal notranslate"><span class="pre">perm</span></code> of a Transpose that turns a tensor stored as <code class="docutils literal notranslate"><span class="pre">state</span></code> into one stored as <code class="docutils literal notranslate"><span class="pre">target</span></code>.</p>
+</dd></dl>
+
+</section>
 <section id="module-hls4ml.model.optimizer.passes.linear">
 <span id="hls4ml-model-optimizer-passes-linear-module"></span><h2>hls4ml.model.optimizer.passes.linear module<a class="headerlink" href="#module-hls4ml.model.optimizer.passes.linear" title="Link to this heading"></a></h2>
 <dl class="py class">
@@ -1254,6 +1297,13 @@ to undo this after all optimizers have been applied on the wrapped layers.</p>
 </dl>
 </dd></dl>
 
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.linear.joins_model_boundaries">
+<span class="sig-prename descclassname"><span class="pre">hls4ml.model.optimizer.passes.linear.</span></span><span class="sig-name descname"><span class="pre">joins_model_boundaries</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">node</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.optimizer.passes.linear.joins_model_boundaries" title="Link to this definition"></a></dt>
+<dd><p>Whether removing the single-input, single-output <code class="docutils literal notranslate"><span class="pre">node</span></code> would join a model input or output to another
+model output, which <code class="docutils literal notranslate"><span class="pre">ModelGraph.remove_node</span></code> cannot do.</p>
 </dd></dl>
 
 </section>

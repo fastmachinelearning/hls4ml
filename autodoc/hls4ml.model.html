@@ -198,6 +198,7 @@
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#module-hls4ml.model.optimizer.passes.fuse_biasadd">hls4ml.model.optimizer.passes.fuse_biasadd module</a></li>
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#module-hls4ml.model.optimizer.passes.hgq_proxy_model">hls4ml.model.optimizer.passes.hgq_proxy_model module</a></li>
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#module-hls4ml.model.optimizer.passes.infer_precision">hls4ml.model.optimizer.passes.infer_precision module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#module-hls4ml.model.optimizer.passes.layout_inference">hls4ml.model.optimizer.passes.layout_inference module</a></li>
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#module-hls4ml.model.optimizer.passes.linear">hls4ml.model.optimizer.passes.linear module</a></li>
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#module-hls4ml.model.optimizer.passes.matmul_const_to_dense">hls4ml.model.optimizer.passes.matmul_const_to_dense module</a></li>
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.model.optimizer.passes.html#module-hls4ml.model.optimizer.passes.merge_const">hls4ml.model.optimizer.passes.merge_const module</a></li>
@@ -811,6 +812,25 @@ Defaults to ‘single’.</p></li>
 <dd></dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.model.graph.ModelGraph.get_io_layouts">
+<span class="sig-name descname"><span class="pre">get_io_layouts</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.graph.ModelGraph.get_io_layouts" title="Link to this definition"></a></dt>
+<dd><p>Layouts of the model inputs and outputs.</p>
+<p>Each entry gives the tensor <code class="docutils literal notranslate"><span class="pre">name</span></code>, its <code class="docutils literal notranslate"><span class="pre">layout</span></code> contract (‘source’ or ‘native’), its <code class="docutils literal notranslate"><span class="pre">source_shape</span></code> in
+the source framework’s axis order, its <code class="docutils literal notranslate"><span class="pre">stored_shape</span></code> as hls4ml expects it, and <code class="docutils literal notranslate"><span class="pre">perm</span></code>, the permutation
+from source to stored order (<code class="docutils literal notranslate"><span class="pre">stored_shape[i]</span> <span class="pre">==</span> <span class="pre">source_shape[perm[i]]</span></code>). <code class="docutils literal notranslate"><span class="pre">predict()</span></code> takes inputs and
+returns outputs in stored order; see <code class="docutils literal notranslate"><span class="pre">hls4ml.utils.transpose_utils.to_native_layout</span></code>. Models whose
+layouts were not inferred are reported as stored in source order.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Lists of entries under ‘inputs’ and ‘outputs’.</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>dict</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="hls4ml.model.graph.ModelGraph.get_layer_output_variable">
 <span class="sig-name descname"><span class="pre">get_layer_output_variable</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">output_name</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.graph.ModelGraph.get_layer_output_variable" title="Link to this definition"></a></dt>
 <dd></dd></dl>
@@ -1022,6 +1042,13 @@ each initiating a subgraph.</p>
 <dt class="sig sig-object py" id="hls4ml.model.graph.MultiModelGraph.get_input_variables">
 <span class="sig-name descname"><span class="pre">get_input_variables</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.graph.MultiModelGraph.get_input_variables" title="Link to this definition"></a></dt>
 <dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.model.graph.MultiModelGraph.get_io_layouts">
+<span class="sig-name descname"><span class="pre">get_io_layouts</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.graph.MultiModelGraph.get_io_layouts" title="Link to this definition"></a></dt>
+<dd><p>Layouts of the inputs of the first subgraph and the outputs of the last; see
+<code class="docutils literal notranslate"><span class="pre">ModelGraph.get_io_layouts</span></code>.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="hls4ml.model.graph.MultiModelGraph.get_layers">

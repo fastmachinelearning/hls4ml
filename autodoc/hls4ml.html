@@ -603,6 +603,7 @@
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.graph.ModelGraph.from_layer_list"><code class="docutils literal notranslate"><span class="pre">ModelGraph.from_layer_list()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.graph.ModelGraph.from_saved_state"><code class="docutils literal notranslate"><span class="pre">ModelGraph.from_saved_state()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.graph.ModelGraph.get_input_variables"><code class="docutils literal notranslate"><span class="pre">ModelGraph.get_input_variables()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.graph.ModelGraph.get_io_layouts"><code class="docutils literal notranslate"><span class="pre">ModelGraph.get_io_layouts()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.graph.ModelGraph.get_layer_output_variable"><code class="docutils literal notranslate"><span class="pre">ModelGraph.get_layer_output_variable()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.graph.ModelGraph.get_layers"><code class="docutils literal notranslate"><span class="pre">ModelGraph.get_layers()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.graph.ModelGraph.get_output_variables"><code class="docutils literal notranslate"><span class="pre">ModelGraph.get_output_variables()</span></code></a></li>
@@ -626,6 +627,7 @@
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.graph.MultiModelGraph.compile"><code class="docutils literal notranslate"><span class="pre">MultiModelGraph.compile()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.graph.MultiModelGraph.from_model_graph"><code class="docutils literal notranslate"><span class="pre">MultiModelGraph.from_model_graph()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.graph.MultiModelGraph.get_input_variables"><code class="docutils literal notranslate"><span class="pre">MultiModelGraph.get_input_variables()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.graph.MultiModelGraph.get_io_layouts"><code class="docutils literal notranslate"><span class="pre">MultiModelGraph.get_io_layouts()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.graph.MultiModelGraph.get_layers"><code class="docutils literal notranslate"><span class="pre">MultiModelGraph.get_layers()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.graph.MultiModelGraph.parse_nn_config"><code class="docutils literal notranslate"><span class="pre">MultiModelGraph.parse_nn_config()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="hls4ml.model.html#hls4ml.model.graph.MultiModelGraph.predict"><code class="docutils literal notranslate"><span class="pre">MultiModelGraph.predict()</span></code></a></li>
@@ -1127,6 +1129,7 @@
 <li class="toctree-l3"><a class="reference internal" href="hls4ml.utils.html#hls4ml.utils.config.config_from_onnx_model"><code class="docutils literal notranslate"><span class="pre">config_from_onnx_model()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="hls4ml.utils.html#hls4ml.utils.config.config_from_pytorch_model"><code class="docutils literal notranslate"><span class="pre">config_from_pytorch_model()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="hls4ml.utils.html#hls4ml.utils.config.create_config"><code class="docutils literal notranslate"><span class="pre">create_config()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.utils.html#hls4ml.utils.config.resolve_pytorch_layout_config"><code class="docutils literal notranslate"><span class="pre">resolve_pytorch_layout_config()</span></code></a></li>
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="hls4ml.utils.html#module-hls4ml.utils.dependency">hls4ml.utils.dependency module</a><ul>
@@ -1232,6 +1235,8 @@
 </li>
 <li class="toctree-l2"><a class="reference internal" href="hls4ml.utils.html#hls4ml-utils-torch-module">hls4ml.utils.torch module</a></li>
 <li class="toctree-l2"><a class="reference internal" href="hls4ml.utils.html#module-hls4ml.utils.transpose_utils">hls4ml.utils.transpose_utils module</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.utils.html#hls4ml.utils.transpose_utils.to_native_layout"><code class="docutils literal notranslate"><span class="pre">to_native_layout()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="hls4ml.utils.html#hls4ml.utils.transpose_utils.to_source_layout"><code class="docutils literal notranslate"><span class="pre">to_source_layout()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="hls4ml.utils.html#hls4ml.utils.transpose_utils.transpose_config_gen"><code class="docutils literal notranslate"><span class="pre">transpose_config_gen()</span></code></a></li>
 </ul>
 </li>

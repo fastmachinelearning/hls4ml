@@ -252,19 +252,17 @@ Note:  Only integer and fixed precisions are supported</p></li>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="hls4ml.utils.config.config_from_pytorch_model">
-<span class="sig-prename descclassname"><span class="pre">hls4ml.utils.config.</span></span><span class="sig-name descname"><span class="pre">config_from_pytorch_model</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">input_shape</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">granularity</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'model'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">backend</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">default_precision</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'ap_fixed&lt;16,6&gt;'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">default_reuse_factor</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">channels_last_conversion</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'full'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">transpose_outputs</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_precision</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.utils.config.config_from_pytorch_model" title="Link to this definition"></a></dt>
+<span class="sig-prename descclassname"><span class="pre">hls4ml.utils.config.</span></span><span class="sig-name descname"><span class="pre">config_from_pytorch_model</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">input_shape</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">granularity</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'model'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">backend</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">default_precision</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'ap_fixed&lt;16,6&gt;'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">default_reuse_factor</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">channels_last_conversion</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">transpose_outputs</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_precision</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">input_layout</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">output_layout</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.utils.config.config_from_pytorch_model" title="Link to this definition"></a></dt>
 <dd><p>Create an HLS conversion config given the PyTorch model.</p>
 <p>This function serves as the initial step in creating the custom conversion configuration.
 Users are advised to inspect the returned object to tweak the conversion configuration.
 The return object can be passed as <cite>hls_config</cite> parameter to <cite>convert_from_pytorch_model</cite>.</p>
-<p>Note that hls4ml internally follows the keras convention for nested tensors known as
-“channels last”, whereas pytorch uses the “channels first” convention.
-For example, for a tensor encoding an image with 3 channels, pytorch will expect the data
-to be encoded as (Number_Of_Channels, Height , Width), whereas hls4ml expects
-(Height , Width, Number_Of_Channels). By default, hls4ml will perform the necessary
-conversions of the inputs and internal tensors automatically, but will return the output
-in “channels last” However, this behavior can be controlled by the user using the
-related arguments discussed below.</p>
+<p>hls4ml stores each multi-dimensional tensor in the order the layers using it need: convolutions, pooling and
+similar layers work on “channels last” tensors, while layers such as Linear, LayerNorm and RNNs work on PyTorch’s
+own order. hls4ml infers this per tensor and inserts transposes where needed. The only choice left to the user is
+the layout at the model inputs and outputs: ‘source’ (PyTorch’s order, the default) or ‘native’ (the order the
+adjacent layer uses, which can save a transpose). With ‘native’, <code class="docutils literal notranslate"><span class="pre">hls_model.get_io_layouts()</span></code> reports the
+layout, and <code class="docutils literal notranslate"><span class="pre">predict()</span></code> expects and returns data in that layout.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -283,16 +281,18 @@ configuration tweaks.</p>
 <li><p><strong>default_precision</strong> (<em>str</em><em>, </em><em>optional</em>) – Default precision to use. Defaults to ‘fixed&lt;16,6&gt;’. Note, this must
 be an explicit precision: ‘auto’ is not allowed.</p></li>
 <li><p><strong>default_reuse_factor</strong> (<em>int</em><em>, </em><em>optional</em>) – Default reuse factor. Defaults to 1.</p></li>
-<li><p><strong>channels_last_conversion</strong> (<em>string</em><em>, </em><em>optional</em>) – Configures the conversion of pytorch layers to
-‘channels_last’ data format used by hls4ml internally. Can be set to ‘full’ (default), ‘internal’,
-or ‘off’. If ‘full’, both the inputs and internal layers will be converted. If ‘internal’,
-only internal layers will be converted; this assumes the inputs are converted by the user.
-If ‘off’, no conversion is performed.</p></li>
-<li><p><strong>transpose_outputs</strong> (<em>bool</em><em>, </em><em>optional</em>) – Set to ‘False’ if the output should not be transposed from
-channels_last into channels_first data format. Defaults to ‘False’. If False, outputs needs
-to be transposed manually.</p></li>
+<li><p><strong>channels_last_conversion</strong> (<em>str</em><em>, </em><em>optional</em>) – Deprecated, use <code class="docutils literal notranslate"><span class="pre">input_layout</span></code>. ‘full’ maps to
+<code class="docutils literal notranslate"><span class="pre">input_layout='source'</span></code>, ‘internal’ to <code class="docutils literal notranslate"><span class="pre">input_layout='native'</span></code>, and ‘off’ to ‘source’ for both
+inputs and outputs.</p></li>
+<li><p><strong>transpose_outputs</strong> (<em>bool</em><em>, </em><em>optional</em>) – Deprecated, use <code class="docutils literal notranslate"><span class="pre">output_layout</span></code>. True maps to
+<code class="docutils literal notranslate"><span class="pre">output_layout='source'</span></code>, False to <code class="docutils literal notranslate"><span class="pre">output_layout='native'</span></code>. Ignored with
+<code class="docutils literal notranslate"><span class="pre">channels_last_conversion='off'</span></code>.</p></li>
 <li><p><strong>max_precision</strong> (<em>str</em><em> or </em><em>None</em><em>, </em><em>optional</em>) – Maximum width precision to use. Defaults to None, meaning no maximum.
 Note:  Only integer and fixed precisions are supported</p></li>
+<li><p><strong>input_layout</strong> (<em>str</em><em> or </em><em>dict</em><em>, </em><em>optional</em>) – Layout of the model inputs, ‘source’ (default) or ‘native’. A dict
+keyed by input name sets it per input. Left out of the config unless given.</p></li>
+<li><p><strong>output_layout</strong> (<em>str</em><em> or </em><em>dict</em><em>, </em><em>optional</em>) – Layout of the model outputs, ‘source’ (default) or ‘native’. A dict
+keyed by output name sets it per output. Left out of the config unless given.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
@@ -335,6 +335,25 @@ Defaults to ‘1.0.0’.</p></li>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
 <dd class="field-even"><p>dict</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hls4ml.utils.config.resolve_pytorch_layout_config">
+<span class="sig-prename descclassname"><span class="pre">hls4ml.utils.config.</span></span><span class="sig-name descname"><span class="pre">resolve_pytorch_layout_config</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model_config</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.utils.config.resolve_pytorch_layout_config" title="Link to this definition"></a></dt>
+<dd><p>Translate the deprecated <code class="docutils literal notranslate"><span class="pre">ChannelsLastConversion</span></code> and <code class="docutils literal notranslate"><span class="pre">TransposeOutputs</span></code> keys of a PyTorch model
+configuration into <code class="docutils literal notranslate"><span class="pre">InputLayout</span></code> and <code class="docutils literal notranslate"><span class="pre">OutputLayout</span></code>, and fill in the defaults.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">LayoutInference</span></code> set to False, the old keys are kept and the old conversion pass is used instead.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>model_config</strong> (<em>dict</em>) – The ‘Model’ section of the HLS config. It is modified in place.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The updated ‘Model’ section.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>dict</p>
 </dd>
 </dl>
 </dd></dl>
@@ -1045,6 +1064,47 @@ Defaults to None.</p></li>
 </section>
 <section id="module-hls4ml.utils.transpose_utils">
 <span id="hls4ml-utils-transpose-utils-module"></span><h2>hls4ml.utils.transpose_utils module<a class="headerlink" href="#module-hls4ml.utils.transpose_utils" title="Link to this heading"></a></h2>
+<dl class="py function">
+<dt class="sig sig-object py" id="hls4ml.utils.transpose_utils.to_native_layout">
+<span class="sig-prename descclassname"><span class="pre">hls4ml.utils.transpose_utils.</span></span><span class="sig-name descname"><span class="pre">to_native_layout</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">perm</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.utils.transpose_utils.to_native_layout" title="Link to this definition"></a></dt>
+<dd><p>Reorder a batch of arrays from source layout to the stored layout given by <code class="docutils literal notranslate"><span class="pre">perm</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>x</strong> (<em>np.ndarray</em>) – Data with the batch axis first, in the source framework’s axis order.</p></li>
+<li><p><strong>perm</strong> (<em>list</em><em>[</em><em>int</em><em>]</em>) – Permutation from <code class="docutils literal notranslate"><span class="pre">ModelGraph.get_io_layouts()</span></code>, batch axis excluded.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Contiguous data in stored order.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>np.ndarray</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hls4ml.utils.transpose_utils.to_source_layout">
+<span class="sig-prename descclassname"><span class="pre">hls4ml.utils.transpose_utils.</span></span><span class="sig-name descname"><span class="pre">to_source_layout</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">perm</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.utils.transpose_utils.to_source_layout" title="Link to this definition"></a></dt>
+<dd><p>Reorder a batch of arrays from the stored layout given by <code class="docutils literal notranslate"><span class="pre">perm</span></code> back to source layout.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>x</strong> (<em>np.ndarray</em>) – Data with the batch axis first, in stored order; reshape flat <code class="docutils literal notranslate"><span class="pre">predict()</span></code> output to
+<code class="docutils literal notranslate"><span class="pre">(-1,</span> <span class="pre">*stored_shape)</span></code> first.</p></li>
+<li><p><strong>perm</strong> (<em>list</em><em>[</em><em>int</em><em>]</em>) – Permutation from <code class="docutils literal notranslate"><span class="pre">ModelGraph.get_io_layouts()</span></code>, batch axis excluded.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Data in the source framework’s axis order.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>np.ndarray</p>
+</dd>
+</dl>
+</dd></dl>
+
 <dl class="py function">
 <dt class="sig sig-object py" id="hls4ml.utils.transpose_utils.transpose_config_gen">
 <span class="sig-prename descclassname"><span class="pre">hls4ml.utils.transpose_utils.</span></span><span class="sig-name descname"><span class="pre">transpose_config_gen</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shape</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">perm</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.utils.transpose_utils.transpose_config_gen" title="Link to this definition"></a></dt>

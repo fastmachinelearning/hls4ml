@@ -65,7 +65,10 @@
 <p class="caption" role="heading"><span class="caption-text">Frontends</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="keras.html">Keras and its quantized variants</a></li>
-<li class="toctree-l1 current"><a class="current reference internal" href="#">PyTorch and Brevitas</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">PyTorch and Brevitas</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#tensor-layout">Tensor layout</a></li>
+</ul>
+</li>
 <li class="toctree-l1"><a class="reference internal" href="qonnx.html">ONNX and QONNX</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Backends</span></p>
@@ -151,14 +154,46 @@ tested. Please reach out if you experience any issues with either case.</p>
 <p>The direct ingestion of models quantized with Brevitas is not supported currently. Instead, Brevitas models should be exported in the ONNX format (see <a class="reference external" href="https://xilinx.github.io/brevitas/tutorials/onnx_export.html">here</a>) and read with the <code class="docutils literal notranslate"><span class="pre">hls4ml</span></code>
 QONNX frontend. Issues may arise, for example, when non-power-of-2 or non-scalar quantization scales are used. Please reach out if you encounter any problems with this workflow.</p>
 </div>
-<p>For multi-dimensional tensors, <code class="docutils literal notranslate"><span class="pre">hls4ml</span></code> follows the channels-last convention adopted by Keras, whereas PyTorch uses channels-first. By default, <code class="docutils literal notranslate"><span class="pre">hls4ml</span></code> will automatically transpose any tensors associated with weights and biases of the internal layers
-of the model. If the <code class="docutils literal notranslate"><span class="pre">io_parallel</span></code> I/O type (see <a class="reference internal" href="../api/concepts.html#concepts"><span class="std std-ref">Concepts</span></a>) is used, a transpose node will be added to the model that also adjusts the input tensors. This is not available in the <code class="docutils literal notranslate"><span class="pre">io_stream</span></code> case and inputs must be transposed by the user.
-Outputs are not transposed back by default, but in the <code class="docutils literal notranslate"><span class="pre">io_parallel</span></code> case, a transpose node can be added. If not needed, these adjustments can also be switched off. See <a class="reference internal" href="../autodoc/hls4ml.utils.html#hls4ml.utils.config.config_from_pytorch_model" title="hls4ml.utils.config.config_from_pytorch_model"><code class="xref py py-class docutils literal notranslate"><span class="pre">config_from_pytorch_model</span></code></a> for details.</p>
-<p>Custom PyTorch layers can be supported through the <a class="reference internal" href="../advanced/extension.html#extension-api"><span class="std std-ref">Extension API</span></a>; see that page for details.</p>
+<section id="tensor-layout">
+<h2>Tensor layout<a class="headerlink" href="#tensor-layout" title="Link to this heading"></a></h2>
+<p>PyTorch stores convolutional data channels-first, <code class="docutils literal notranslate"><span class="pre">(C,</span> <span class="pre">H,</span> <span class="pre">W)</span></code>, while <code class="docutils literal notranslate"><span class="pre">hls4ml</span></code> implements convolutions, pooling and
+similar layers on channels-last data, <code class="docutils literal notranslate"><span class="pre">(H,</span> <span class="pre">W,</span> <span class="pre">C)</span></code>. Layers such as <code class="docutils literal notranslate"><span class="pre">Linear</span></code>, <code class="docutils literal notranslate"><span class="pre">LayerNorm</span></code>, <code class="docutils literal notranslate"><span class="pre">einsum</span></code> and
+batch-first RNNs work on the last axis, so PyTorch’s own order already suits them. <code class="docutils literal notranslate"><span class="pre">hls4ml</span></code> decides the stored order of
+every tensor from the layers that produce and use it, and inserts a transpose only where two layers disagree. Models
+that mix both kinds of layer, joined by <code class="docutils literal notranslate"><span class="pre">permute</span></code> or <code class="docutils literal notranslate"><span class="pre">transpose</span></code>, are supported; a <code class="docutils literal notranslate"><span class="pre">permute</span></code> usually costs nothing,
+because the data is already stored in the order the next layer needs.</p>
+<p>The only layout choice left to the user is at the model boundary, set with the <code class="docutils literal notranslate"><span class="pre">input_layout</span></code> and <code class="docutils literal notranslate"><span class="pre">output_layout</span></code>
+arguments of <a class="reference internal" href="../autodoc/hls4ml.utils.html#hls4ml.utils.config.config_from_pytorch_model" title="hls4ml.utils.config.config_from_pytorch_model"><code class="xref py py-func docutils literal notranslate"><span class="pre">config_from_pytorch_model()</span></code></a> (<code class="docutils literal notranslate"><span class="pre">InputLayout</span></code> and <code class="docutils literal notranslate"><span class="pre">OutputLayout</span></code> in the
+<code class="docutils literal notranslate"><span class="pre">Model</span></code> section of the configuration):</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">'source'</span></code> (default): <code class="docutils literal notranslate"><span class="pre">predict()</span></code> takes inputs and returns outputs in PyTorch’s order. A transpose is added at an
+input whose first layer needs channels-last data, and at an output that is not stored in PyTorch’s order.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">'native'</span></code>: no transpose at the boundary. The data must be supplied, and is returned, in the order the adjacent
+layer uses. <code class="docutils literal notranslate"><span class="pre">hls_model.get_io_layouts()</span></code> reports that order for each input and output, and
+<code class="docutils literal notranslate"><span class="pre">hls4ml.utils.transpose_utils.to_native_layout</span></code> and <code class="docutils literal notranslate"><span class="pre">to_source_layout</span></code> convert NumPy arrays.</p></li>
+</ul>
+<p>Either argument can be a dict keyed by the input or output names that <code class="docutils literal notranslate"><span class="pre">get_io_layouts()</span></code> reports to set the layout
+per tensor; a name that matches no input or output is an error.</p>
+<p>Transposes in <code class="docutils literal notranslate"><span class="pre">io_stream</span></code> buffer a whole tensor in registers, and <code class="docutils literal notranslate"><span class="pre">hls4ml</span></code> warns when it inserts one. With the
+default <code class="docutils literal notranslate"><span class="pre">'source'</span></code> output layout, a model whose output comes from a convolution, pooling, padding or upsampling
+layer gets such a transpose at the output, which costs a lot for image-sized outputs. <code class="docutils literal notranslate"><span class="pre">'native'</span></code> layouts avoid
+transposes at the boundary.</p>
+<p>The <code class="docutils literal notranslate"><span class="pre">channels_last_conversion</span></code> and <code class="docutils literal notranslate"><span class="pre">transpose_outputs</span></code> arguments, and the <code class="docutils literal notranslate"><span class="pre">ChannelsLastConversion</span></code> and
+<code class="docutils literal notranslate"><span class="pre">TransposeOutputs</span></code> keys, are deprecated. <code class="docutils literal notranslate"><span class="pre">'full'</span></code> corresponds to <code class="docutils literal notranslate"><span class="pre">input_layout='source'</span></code>, <code class="docutils literal notranslate"><span class="pre">'internal'</span></code> to
+<code class="docutils literal notranslate"><span class="pre">input_layout='native'</span></code>, and <code class="docutils literal notranslate"><span class="pre">'off'</span></code> to <code class="docutils literal notranslate"><span class="pre">'source'</span></code> for both inputs and outputs, ignoring <code class="docutils literal notranslate"><span class="pre">transpose_outputs</span></code>;
+otherwise <code class="docutils literal notranslate"><span class="pre">transpose_outputs=True</span></code> corresponds to <code class="docutils literal notranslate"><span class="pre">output_layout='source'</span></code> and <code class="docutils literal notranslate"><span class="pre">False</span></code> to
+<code class="docutils literal notranslate"><span class="pre">output_layout='native'</span></code>. With <code class="docutils literal notranslate"><span class="pre">'off'</span></code>, pooling, padding and upsampling layers are now also computed channels-last,
+so such a model gets transposes around them that it did not have before.
+Setting <code class="docutils literal notranslate"><span class="pre">LayoutInference</span></code> to <code class="docutils literal notranslate"><span class="pre">False</span></code> in the <code class="docutils literal notranslate"><span class="pre">Model</span></code> section temporarily restores the previous conversion.</p>
+<p>Custom PyTorch layers can be supported through the <a class="reference internal" href="../advanced/extension.html#extension-api"><span class="std std-ref">Extension API</span></a>; see that page for details. Their <code class="docutils literal notranslate"><span class="pre">hls4ml</span></code>
+layer class can set a class attribute <code class="docutils literal notranslate"><span class="pre">layout</span></code> to <code class="docutils literal notranslate"><span class="pre">'channels_last'</span></code>, <code class="docutils literal notranslate"><span class="pre">'source'</span></code> or <code class="docutils literal notranslate"><span class="pre">'elementwise'</span></code> to tell the
+layout inference how it uses its input; without it, the layer gets its input in PyTorch’s order and a warning is
+printed.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>Experimental spiking layer support is available for selected modules. See <a class="reference internal" href="../advanced/snn.html"><span class="doc">Spiking Neural Networks (PyTorch/SNN)</span></a> for details.</p>
 </div>
+</section>
 </section>
 
 

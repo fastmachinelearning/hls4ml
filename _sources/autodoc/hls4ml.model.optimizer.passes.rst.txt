@@ -124,6 +124,14 @@ hls4ml.model.optimizer.passes.infer\_precision module
    :show-inheritance:
    :undoc-members:
 
+hls4ml.model.optimizer.passes.layout\_inference module
+------------------------------------------------------
+
+.. automodule:: hls4ml.model.optimizer.passes.layout_inference
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 hls4ml.model.optimizer.passes.linear module
 -------------------------------------------
 
