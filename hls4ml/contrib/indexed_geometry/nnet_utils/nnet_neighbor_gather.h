@@ -131,10 +131,10 @@ Loop_Pixels:
     }
 }
 
-template <class res_T, typename CONFIG_T>
-void fetch_gather_output_stream(
-    typename res_T::value_type local_buffer[gather_buffer_copies<CONFIG_T>::value][CONFIG_T::n_pixels][CONFIG_T::n_features],
-    hls::stream<res_T> &res_stream) {
+template <class data_T, class res_T, typename CONFIG_T>
+void fetch_gather_output_stream(typename data_T::value_type local_buffer[gather_buffer_copies<CONFIG_T>::value]
+                                                                        [CONFIG_T::n_pixels][CONFIG_T::n_features],
+                                hls::stream<res_T> &res_stream) {
 #pragma HLS INLINE off
 
 // The neighbor dimension is emitted as successive stream writes: one res_T
@@ -157,10 +157,10 @@ Loop_Pixels:
     }
 }
 
-template <class res_T, typename CONFIG_T>
-void fetch_gather_output_stream_packed(
-    typename res_T::value_type local_buffer[gather_buffer_copies<CONFIG_T>::value][CONFIG_T::n_pixels][CONFIG_T::n_features],
-    hls::stream<res_T> &res_stream) {
+template <class data_T, class res_T, typename CONFIG_T>
+void fetch_gather_output_stream_packed(typename data_T::value_type local_buffer[gather_buffer_copies<CONFIG_T>::value]
+                                                                               [CONFIG_T::n_pixels][CONFIG_T::n_features],
+                                       hls::stream<res_T> &res_stream) {
 #pragma HLS INLINE off
 
 // One res_T packet of width n_neighbors * n_features per pixel, with all
@@ -198,7 +198,7 @@ void neighbor_gather_2d_stream_impl(hls::stream<data_T> &data_stream, hls::strea
     #pragma HLS STREAM variable=local_buffer type=pipo
 
     store_gather_input_stream<data_T, CONFIG_T>(data_stream, local_buffer);
-    fetch_gather_output_stream_packed<res_T, CONFIG_T>(local_buffer, res_stream);
+    fetch_gather_output_stream_packed<data_T, res_T, CONFIG_T>(local_buffer, res_stream);
 }
 
 template <class data_T, class res_T, typename CONFIG_T>
@@ -214,7 +214,7 @@ void neighbor_gather_2d_stream_impl(hls::stream<data_T> &data_stream, hls::strea
     #pragma HLS STREAM variable=local_buffer type=pipo
 
     store_gather_input_stream<data_T, CONFIG_T>(data_stream, local_buffer);
-    fetch_gather_output_stream<res_T, CONFIG_T>(local_buffer, res_stream);
+    fetch_gather_output_stream<data_T, res_T, CONFIG_T>(local_buffer, res_stream);
 }
 
 template <class data_T, class res_T, typename CONFIG_T>
