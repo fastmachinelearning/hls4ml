@@ -300,17 +300,17 @@ def _deserialize_type(full_class_name, state):
 
 
 def _reapply_type_conversion_flow(model):
-    def _find_transform_types_opt(model):
-        transform_type_opt = None
+    def _find_applied_opt(model, opt_name):
         for flow_run in model._applied_flows:
             for applied_opts in flow_run.values():
                 for opt in applied_opts:
-                    if 'transform_types' in opt:
-                        transform_type_opt = opt
-                        return transform_type_opt
+                    if opt_name in opt:
+                        return opt
 
-        return transform_type_opt
+        return None
 
-    transform_type_opt = _find_transform_types_opt(model)
-    if transform_type_opt is not None:
-        optimize_model(model, [transform_type_opt])
+    # The storage of the weights is not saved, so external parameters have to be registered again as well
+    for opt_name in ['transform_types', 'register_external_parameters']:
+        opt = _find_applied_opt(model, opt_name)
+        if opt is not None:
+            optimize_model(model, [opt])
