@@ -257,7 +257,7 @@ activ_include_list = ['nnet_utils/nnet_activation.h', 'nnet_utils/nnet_activatio
 
 class ActivationConfigTemplate(LayerConfigTemplate):
     def __init__(self):
-        super().__init__(Activation)
+        super().__init__((Activation, TernaryTanh))
         self.template = activ_config_template
 
     def format(self, node):
@@ -268,19 +268,7 @@ class ActivationConfigTemplate(LayerConfigTemplate):
             # If no table size is specified, assume default size of 1024
             params.setdefault('exp_table_size', params['table_size'])
             params.setdefault('inv_table_size', params['table_size'])
-            if node.get_attr('_bit_exact', False):
-                for _name, _t in (('exp_table_size', 'inp_norm_t'), ('inv_table_size', 'inv_inp_t')):
-                    if params[_name] > params['table_size']:
-                        _addr = int(params['table_size']).bit_length() - 1
-                        warnings.warn(
-                            f'Softmax layer {node.name}: {_name}={params[_name]} capped to '
-                            f'TableSize={params["table_size"]}, so the LUT is addressed by the top '
-                            f'{_addr} bits of {_t} only and HLS will NOT be bit-exact with Keras. ',
-                            stacklevel=1,
-                        )
-            params['exp_table_size'] = min(params['exp_table_size'], params['table_size'])
-            params['inv_table_size'] = min(params['inv_table_size'], params['table_size'])
-
+            
             # This is for non-quantised layers where table size is not a layer attribute
             if node.get_attr('exp_table_size', -1) == -1:
                 node.set_attr('exp_table_size', params['exp_table_size'])

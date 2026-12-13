@@ -29,7 +29,7 @@ einsum_config_template = """
     // Context Length
     static const unsigned n_ctx = {n_ctx};
 
-    // BRAM Contraction Axis
+    // Contraction Axis
     static const bool contract_dim = {contract_dim};
 
     // Layer Sizes
@@ -54,7 +54,7 @@ einsum_streamed_function_template = (
     'task_sequence<nnet::causal_einsum<{input0_pipe}, {input1_pipe}, {output_pipe}, {config}>> {name};'
 )
 
-einsum_include_list = ['nnet_utils/nnet_einsum.h', 'nnet_utils/nnet_causal_einsum.h']
+einsum_include_list = ['nnet_utils/nnet_einsum.h', 'nnet_utils/nnet_einsum_stream.h', 'nnet_utils/nnet_causal_einsum.h']
 
 
 class EinsumConfigTemplate(LayerConfigTemplate):
@@ -78,6 +78,7 @@ class EinsumConfigTemplate(LayerConfigTemplate):
 
         io_type = node.model.config.get_config_value('IOType')
         streamed = io_type == 'io_stream'
+        config_ctx = node.model.config.get_config_value('HLSConfig').setdefault('ContextLength', None)
 
         # This means we are about to do an attention calculation - additional configs required for causal einsum
         if streamed:
@@ -90,7 +91,7 @@ class EinsumConfigTemplate(LayerConfigTemplate):
                 else:
                     params['n_contract'] = max(1, params['n_contract'] // context_len)
 
-            elif node.model.config.get_config_value('HLSConfig')['ContextLength'] is not None:
+            elif config_ctx is not None:
                 context_len = node.model.config.get_config_value('HLSConfig')['ContextLength']
                 params['n_ctx'] = context_len
 
@@ -107,8 +108,6 @@ class EinsumConfigTemplate(LayerConfigTemplate):
         total_mults = params['n_free0'] * params['n_free1'] * params['n_contract'] * params['n_inplace']
         params['multiplier_limit'] = ceil(total_mults / params['reuse_factor'])
 
-        config_ctx = node.model.config.get_config_value('HLSConfig').setdefault('ContextLength', None)
-
         params['n_ctx'] = (
             node.attributes['context_len']
             if (('n_ctx' not in params) and ('context_len' in node.attributes) and streamed)
@@ -122,7 +121,7 @@ class EinsumConfigTemplate(LayerConfigTemplate):
         )
 
         # by-pass transpose for causal einsum
-        if not streamed and ('contract_dim' in node.attributes):
+        if 'contract_dim' not in node.attributes:
             self.template = einsum_transpose_config_header + einsum_config_template
             # inp/out transpose config
             inp0_shape = node.attributes['inp0_shape']

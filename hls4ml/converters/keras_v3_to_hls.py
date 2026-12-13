@@ -128,12 +128,14 @@ class KerasV3HandlerDispatcher:
         allow_v2_fallback=False,
         allow_da_fallback=False,
         v2_layer_handlers=None,
+        backend=None
     ):
         pass
         self.allow_da_fallback = allow_da_fallback
         self.allow_v2_fallback = allow_v2_fallback
         self.registry = layer_handlers
         self.v2_layer_handlers = v2_layer_handlers or {}
+        self.backend = backend
 
     def __call__(
         self, layer: 'keras.Layer', in_tensors: Sequence['keras.KerasTensor'], out_tensors: Sequence['keras.KerasTensor']
@@ -171,6 +173,9 @@ class KerasV3HandlerDispatcher:
 
         if handler is None:
             return None
+        
+        handler.backend = self.backend
+
         return handler(layer, inp_tensors, out_tensors)
 
     def fallback_handler(
@@ -276,7 +281,7 @@ class KerasV3HandlerDispatcher:
         return ret
 
 
-def parse_keras_v3_model(model: 'keras.Model', allow_da_fallback=True, allow_v2_fallback=True):
+def parse_keras_v3_model(backend, model: 'keras.Model', allow_da_fallback=True, allow_v2_fallback=True):
     """Parse a keras model into a list of dictionaries, each
     representing a layer in the HLS model, and a list of input and
     output layer names.
@@ -312,7 +317,7 @@ def parse_keras_v3_model(model: 'keras.Model', allow_da_fallback=True, allow_v2_
     from .keras_v2_to_hls import layer_handlers as v2_layer_handlers  # Delayed import to avoid circular import
 
     keras_v3_dispatcher = KerasV3HandlerDispatcher(
-        v3_layer_handlers, allow_v2_fallback, allow_da_fallback, v2_layer_handlers
+        v3_layer_handlers, allow_v2_fallback, allow_da_fallback, v2_layer_handlers, backend
     )
 
     model_inputs, model_outputs, dependency, tensors = resolve_dependency_relation(model)
@@ -369,6 +374,6 @@ def parse_keras_v3_model(model: 'keras.Model', allow_da_fallback=True, allow_v2_
 
 def keras_v3_to_hls(config, allow_da_fallback, allow_v2_fallback):
     layer_list, input_layers, output_layers, _ = parse_keras_v3_model(
-        config['KerasModel'], allow_da_fallback, allow_v2_fallback
+        config['Backend'], config['KerasModel'], allow_da_fallback, allow_v2_fallback
     )
     return ModelGraph.from_layer_list(config, layer_list, input_layers, output_layers)
