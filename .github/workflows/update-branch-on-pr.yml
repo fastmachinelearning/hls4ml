@@ -26,7 +26,10 @@ jobs:
       run: |
         git init -q
         git fetch -q --no-tags --depth 1 "https://github.com/${REPO}.git" "+refs/pull/${PR_NUMBER}/head"
-        test "$(git rev-parse FETCH_HEAD)" = "${HEAD_SHA}"
+        if [ "$(git rev-parse FETCH_HEAD)" != "${HEAD_SHA}" ]; then
+          echo "::error::PR #${PR_NUMBER} has new commits since it was labelled; apply 'please test' again to test them."
+          exit 1
+        fi
         git push --force "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "${HEAD_SHA}:refs/heads/pr/${PR_NUMBER}"
 
   remove-label:
@@ -42,4 +45,13 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
         REPO: ${{ github.repository }}
-      run: gh api --method DELETE "repos/${REPO}/issues/${PR_NUMBER}/labels/please%20test"
+      run: |
+        # Two quick pushes both start this job, and the second finds the label already removed
+        if ! out=$(gh api --method DELETE "repos/${REPO}/issues/${PR_NUMBER}/labels/please%20test" 2>&1); then
+          if grep -q 'HTTP 404' <<< "${out}"; then
+            echo "The label was already removed."
+          else
+            echo "${out}" >&2
+            exit 1
+          fi
+        fi

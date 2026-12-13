@@ -36,7 +36,10 @@ jobs:
   release:
     name: Upload new release to PyPI
     needs: build
-    if: github.event_name == 'release'
+    # A manual run on a tag publishes too, so a failed upload can be retried
+    if: >-
+      github.event_name == 'release' ||
+      (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/'))
     runs-on: ubuntu-latest
     environment:
       name: pypi
