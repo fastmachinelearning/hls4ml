@@ -276,12 +276,13 @@ def parse_matmul_layer(operation, layer_name, input_names, input_shapes, node, c
     if s0[0] != s1[0] or s0[2] != s1[1]:
         raise ValueError(f'{operation} shape mismatch: {s0} and {s1}')
 
+    equation = strip_batch_dim('bij,bjk->bik', einsum_dense=False)
     layer = {
         'class_name': 'Einsum',
         'name': layer_name,
         'inputs': input_names,
-        'inp0_shape': (1, s0[1], s0[2]),
-        'inp1_shape': (1, s1[1], s1[2]),
+        'inp0_shape': tuple(s0[1:]),
+        'inp1_shape': tuple(s1[1:]),
     }
-    layer['equation'], layer['out_shape'] = _validate_einsum_expr('bij,bjk->bik', layer['inp0_shape'], layer['inp1_shape'])
-    return layer, [s0[0], s0[1], s1[2]]
+    layer['equation'], layer['out_shape'] = _validate_einsum_expr(equation, layer['inp0_shape'], layer['inp1_shape'])
+    return layer, [s0[0], *layer['out_shape']]

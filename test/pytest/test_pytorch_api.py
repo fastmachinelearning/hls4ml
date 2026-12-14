@@ -1610,3 +1610,29 @@ def test_matmul_attention(test_case_id, backend, io_type):
 
     hls_prediction = np.reshape(hls_model.predict(X_input), pytorch_prediction.shape)
     np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=1e-2, atol=0.02)
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('io_type', ['io_parallel'])
+def test_matmul_then_conv1d(test_case_id, backend, io_type):
+    class MatMulConv1DModel(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.conv = nn.Conv1d(in_channels=3, out_channels=2, kernel_size=3)
+
+        def forward(self, x, y):
+            return self.conv(torch.matmul(x, y))
+
+    model = MatMulConv1DModel().eval()
+    X_input = np.random.rand(2, 3, 4)
+    Y_input = np.random.rand(2, 4, 5)
+    pytorch_prediction = model(torch.Tensor(X_input), torch.Tensor(Y_input)).detach().numpy()
+
+    config = config_from_pytorch_model(model, [(None, 3, 4), (None, 4, 5)], default_precision='ap_fixed<16,6>')
+    output_dir = str(test_root_path / test_case_id)
+
+    hls_model = convert_from_pytorch_model(model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type)
+    hls_model.compile()
+
+    hls_prediction = np.reshape(hls_model.predict([X_input, Y_input]), pytorch_prediction.shape)
+    np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=1e-2, atol=0.02)
