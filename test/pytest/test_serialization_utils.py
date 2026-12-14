@@ -105,4 +105,3 @@ def test_safe_extract_tar_blocks_path_traversal(tmp_path):
             _safe_extract_tar(archive, str(dest_dir))
 
     assert not (tmp_path / 'escaped.txt').exists()
-
