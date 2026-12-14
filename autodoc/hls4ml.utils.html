@@ -468,6 +468,26 @@ configuration into <code class="docutils literal notranslate"><span class="pre">
 </dl>
 </dd></dl>
 
+<dl class="py function">
+<dt class="sig sig-object py" id="hls4ml.utils.einsum_utils.strip_batch_dim">
+<span class="sig-prename descclassname"><span class="pre">hls4ml.utils.einsum_utils.</span></span><span class="sig-name descname"><span class="pre">strip_batch_dim</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">equation</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">einsum_dense</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.utils.einsum_utils.strip_batch_dim" title="Link to this definition"></a></dt>
+<dd><p>Remove the batch dimension from the equation.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>equation</strong> (<em>str</em>) – The einsum equation.</p></li>
+<li><p><strong>einsum_dense</strong> (<em>bool</em>) – Whether the equation is for EinsumDense layer.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The einsum equation without the batch dimension.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>str</p>
+</dd>
+</dl>
+</dd></dl>
+
 </section>
 <section id="module-hls4ml.utils.example_models">
 <span id="hls4ml-utils-example-models-module"></span><h2>hls4ml.utils.example_models module<a class="headerlink" href="#module-hls4ml.utils.example_models" title="Link to this heading"></a></h2>
