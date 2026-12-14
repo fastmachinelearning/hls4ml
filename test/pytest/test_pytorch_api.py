@@ -1092,6 +1092,53 @@ def test_einsum_single_input(test_case_id, backend, io_type):
     np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=1e-2, atol=0.01)
 
 
+class EinsumConv1d(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.conv = nn.Conv1d(3, 2, kernel_size=1)
+
+    def forward(self, x, y):
+        return self.conv(torch.einsum('bij,bjk->bik', x, y))
+
+
+class EinsumFlatten(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.fc = nn.Linear(12, 2)
+
+    def forward(self, x, y):
+        return self.fc(torch.flatten(torch.einsum('bij,bjk->bik', x, y), 1))
+
+
+@pytest.mark.parametrize('model_class', [EinsumConv1d, EinsumFlatten])
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+def test_einsum_output_shape(test_case_id, model_class, backend):
+    """The layer after an einsum sees the einsum's output shape, without a batch axis."""
+    torch.manual_seed(0)
+    model = model_class()
+    model.eval()
+
+    X_input = np.random.rand(5, 3, 6)
+    Y_input = np.random.rand(5, 6, 4)
+
+    pytorch_prediction = model(torch.Tensor(X_input), torch.Tensor(Y_input)).detach().numpy()
+
+    config = config_from_pytorch_model(model, [(None, 3, 6), (None, 6, 4)], default_precision='ap_fixed<32,16>')
+    output_dir = str(test_root_path / test_case_id)
+
+    hls_model = convert_from_pytorch_model(model, hls_config=config, output_dir=output_dir, backend=backend)
+
+    einsum = hls_model.graph['einsum']
+    assert einsum.get_attr('equation') == 'ij,jk->ik'
+    assert einsum.get_output_variable().shape == [3, 4]
+
+    hls_model.compile()
+
+    hls_prediction = np.reshape(hls_model.predict([X_input, Y_input]), pytorch_prediction.shape)
+
+    np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=1e-2, atol=0.01)
+
+
 # ---------------------------------------------------------------------------- #
 # Parser behavior for configurations that used to be silently misparsed:
 # faithful 'same'/'valid' padding, positional arguments of functional calls,
