@@ -2,7 +2,25 @@
 This package includes Altera-specific templates
 """
 
-from hls4ml.backends.template import Template
+from hls4ml.backends.altera.passes.external_parameters import get_external_type
+from hls4ml.backends.template import LayerConfigTemplate, Template
+from hls4ml.model.types import NamedType
+
+
+class ParameterConfigTemplate(LayerConfigTemplate):
+    """Base class for the config templates of layers that support external parameters in Altera:  the parameter types of
+    the config are those of the external parameters where there are any.
+
+    Args:
+        layer_class (Layer or list, tuple, or set of Layers): The Layers that this template handles.
+    """
+
+    def _default_config_params(self, layer):
+        params = super()._default_config_params(layer)
+        for role, var in layer.weights.items():
+            if var.storage == 'external':
+                params[f'{role}_t'] = NamedType(get_external_type(var), var.type.precision)
+        return params
 
 
 class StreamFunctionCallTemplate(Template):

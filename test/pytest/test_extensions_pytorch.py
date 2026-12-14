@@ -1,3 +1,4 @@
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -25,6 +26,8 @@ class TReverse(hls4ml.utils.torch.HLS4MLModule):
 # Note that the `Torch` suffix is added here to avoid clashes with other tests and not mandatory
 class HReverseTorch(hls4ml.model.layers.Layer):
     """hls4ml implementation of a hypothetical custom layer"""
+
+    layout = 'source'
 
     def initialize(self):
         inp = self.get_input_variable()
@@ -171,13 +174,16 @@ def test_extensions_pytorch(test_case_id, tmp_path, backend_id):
     config = hls4ml.utils.config_from_pytorch_model(
         pmodel, (8,), default_precision='ap_int<6>', granularity='name', backend=backend_id
     )
-    hmodel = hls4ml.converters.convert_from_pytorch_model(
-        pmodel,
-        output_dir=str(test_root_path / test_case_id),
-        backend=backend_id,
-        io_type='io_parallel',
-        hls_config=config,
-    )
+    with warnings.catch_warnings():
+        # HReverseTorch declares its layout, so layout inference needs no fallback
+        warnings.filterwarnings('error', message='Layout inference has no rule')
+        hmodel = hls4ml.converters.convert_from_pytorch_model(
+            pmodel,
+            output_dir=str(test_root_path / test_case_id),
+            backend=backend_id,
+            io_type='io_parallel',
+            hls_config=config,
+        )
 
     hmodel.compile()
     hres = hmodel.predict(x.numpy().astype('float32'))

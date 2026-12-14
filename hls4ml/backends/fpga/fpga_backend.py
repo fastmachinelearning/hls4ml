@@ -364,9 +364,9 @@ class FPGABackend(Backend):
     def validate_softmax_axis(self, layer):
         """Check that softmax is along a supported axis, and canonicalize the last axis to -1.
 
-        With io_stream, only softmax along the last axis is supported. With io_parallel, Vivado and Vitis also
-        support other axes, as described by n_outer and n_inner; a different axis with n_outer and n_inner
-        describing the last axis is rejected. Altera currently only supports softmax along the last axis.
+        With io_stream, only softmax along the last axis is supported. With io_parallel, Vivado, Vitis and Altera
+        also support other axes, as described by n_outer and n_inner; a different axis with n_outer and n_inner
+        describing the last axis is rejected.
         """
         shape = layer.get_input_variable().shape
         axis = layer.get_attr('axis', -1)
