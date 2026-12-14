@@ -10,7 +10,9 @@ import numpy as np
 import yaml
 
 from hls4ml.backends import get_backend
+from hls4ml.backends.altera.passes.external_parameters import get_external_parameters, get_external_type
 from hls4ml.model.layers import Softmax
+from hls4ml.model.types import ExponentPrecisionType, ExponentWeightVariable
 from hls4ml.utils.fixed_point_utils import FixedPointEmulator, ceil_log2, uint_to_binary
 from hls4ml.utils.string_utils import convert_to_pascal_case
 from hls4ml.writer.writers import Writer
@@ -73,6 +75,25 @@ class AlteraWriter(Writer):
             h_file.write(f'#define {var.name.upper()}_H_\n')
             h_file.write('\n')
 
+            if var.storage == 'external':
+                # Every bank starts out with the parameters of the converted model. Like pipes, device_globals are
+                # registered process-wide by name, so they go in the kernel namespace.
+                h_file.write('#include "nnet_utils/nnet_external_parameters.h"\n\n')
+                h_file.write(f'namespace {self._get_namespace(layer.model)} {{\n')
+                if isinstance(var, ExponentWeightVariable):
+                    # The constructor of the memory cannot take nested braces for the sign and exponent
+                    values = ', '.join(f'{var.type.name}::value_type{v}' for v in var)
+                else:
+                    values = ', '.join(var)
+                for i in range(layer.model.config.get_config_value('ParameterBanks', 1)):
+                    h_file.write(
+                        f'nnet::external_parameter_memory<{var.type.name}::value_type, {var.data_length}> '
+                        f'{var.name}_bank{i}{{{values}}};\n'
+                    )
+                h_file.write('}\n')
+                h_file.write('\n#endif\n')
+                return
+
             rf = int(layer.get_attr('reuse_factor', 1))
 
             h_file.write(var.definition_cpp(rf) + ' = {{')
@@ -106,6 +127,10 @@ class AlteraWriter(Writer):
         if isinstance(var.pragma, tuple) and var.pragma[0] == 'stream':
             return var.pragma[1]
         return 0
+
+    @staticmethod
+    def _get_load_pipe_name(var):
+        return f'{convert_to_pascal_case(var.name)}LoadPipe'
 
     @staticmethod
     def _get_traced_variables(model):
@@ -173,6 +198,10 @@ class AlteraWriter(Writer):
             io_type = model.config.get_config_value('IOType')
             indent = '    '
 
+            external = get_external_parameters(model)
+            external_layers = [layer for layer in model.get_layers() if any(w in external for w in layer.get_weights())]
+            banks = model.config.get_config_value('ParameterBanks', 1)
+
             for line in f.readlines():
                 if 'mynamespace' in line:
                     newline = line.replace('mynamespace', namespace)
@@ -191,6 +220,12 @@ class AlteraWriter(Writer):
                             for var in vars:
                                 if var not in model_inputs and var not in model_outputs:
                                     newline += var.declare_cpp()
+                        for w in external:
+                            pipe = self._get_load_pipe_name(w)
+                            newline += f'class {pipe}ID;\n'
+                            newline += (
+                                f'using {pipe} = sycl::ext::altera::experimental::pipe<{pipe}ID, parameter_word_t, 0>;\n'
+                            )
                         traced = self._get_traced_variables(model)
                         if traced:
                             newline += '#ifdef HLS4ML_TRACE\n'
@@ -202,10 +237,26 @@ class AlteraWriter(Writer):
                                     f'{var.type.name}, {var.pragma[-1]}>;\n'
                                 )
                             newline += '#endif\n'
+                    for w in external:
+                        pipe = self._get_load_pipe_name(w) if io_type == 'io_stream' else 'ParameterLoadPipe'
+                        bank_names = ', '.join(f'{w.name}_bank{i}' for i in range(banks))
+                        newline += (
+                            f'struct {get_external_type(w)} : nnet::external_parameter<{w.type.name}::value_type, '
+                            f'{w.data_length}, {pipe}, {bank_names}> {{}};\n'
+                        )
 
                 # Read in inputs
                 elif '// hls-fpga-machine-learning read in' in line:
                     newline = line
+                    bank_arg = 'bank' if banks > 1 else '0'
+                    for w in external:
+                        newline += indent + f'const {get_external_type(w)} {w.name}{{{bank_arg}}};\n'
+                    if external and io_type == 'io_parallel':
+                        newline += indent + 'if (mode == nnet::mode_load_parameters) {\n'
+                        for w in external:
+                            newline += indent * 2 + f'{w.name}.load();\n'
+                        newline += indent * 2 + 'return;\n'
+                        newline += indent + '}\n'
                     if io_type == 'io_parallel':
                         for inp in model_inputs:
                             newline += indent + f'auto {inp.name} = {inp.pipe_name}::read();\n'
@@ -252,6 +303,18 @@ class AlteraWriter(Writer):
                             newline += '#else\n'
                             newline += '    ' + ts + '\n'
                             newline += '#endif\n'
+                        if external:
+                            newline += indent + 'if (mode == nnet::mode_load_parameters) {\n'
+                            for layer in external_layers:
+                                newline += indent * 2 + layer.get_attr('stream_function_cpp') + '\n'
+                            for w in external:
+                                newline += (
+                                    indent * 2
+                                    + f'nnet::forward_parameters<ParameterLoadPipe, {self._get_load_pipe_name(w)}, '
+                                    + f'{w.data_length}>();\n'
+                                )
+                            newline += indent * 2 + 'return;\n'
+                            newline += indent + '}\n'
 
                 # Neural net instantiation
                 elif '// hls-fpga-machine-learning insert layers' in line:
@@ -314,6 +377,8 @@ class AlteraWriter(Writer):
             model_inputs = model.get_input_variables()
             model_outputs = model.get_output_variables()
             # model_brams = [var for var in model.get_weight_variables() if var.storage.lower() == 'bram']
+            external = get_external_parameters(model)
+            banks = model.config.get_config_value('ParameterBanks', 1)
 
             # io_parallel and io_stream instantiate the top-level function differently (io_stream not yet supported)
             # io_type = model.config.get_config_value('IOType')
@@ -344,6 +409,30 @@ class AlteraWriter(Writer):
                     newline = line
                     for out in model_outputs:
                         newline += out.declare_cpp(pipe_min_size=self._get_interface_pipe_size(out))
+                    if external:
+                        # One value per word, in the low bits. One-bit fixed-point types are emitted with two bits, and a
+                        # power-of-two value has a sign bit besides its exponent.
+                        word_width = max(
+                            2,
+                            max(
+                                w.type.precision.width + isinstance(w.type.precision, ExponentPrecisionType)
+                                for w in external
+                            ),
+                        )
+                        newline += '\n'
+                        newline += f'using parameter_word_t = ac_int<{word_width}, false>;\n'
+                        newline += 'class ParameterLoadPipeID;\n'
+                        newline += (
+                            'using ParameterLoadPipe = sycl::ext::altera::experimental::pipe<ParameterLoadPipeID, '
+                            'parameter_word_t, 0, PipeProps>;\n'
+                        )
+
+                elif '// hls-fpga-machine-learning insert kernel arguments' in line:
+                    newline = ''
+                    if external:
+                        newline += '    int mode;\n'
+                        if banks > 1:
+                            newline += '    int bank;\n'
 
                 elif '// hls-fpga-machine-learning insert trace pipes' in line:
                     newline = line
@@ -416,6 +505,15 @@ class AlteraWriter(Writer):
 
                 elif '// hls-fpga-machine-learning insert layer-config' in line:
                     newline = line
+                    external = get_external_parameters(model)
+                    if external:
+                        # The layer configs name the types of external parameters, which are only defined with the kernel
+                        namespace = self._get_namespace(model)
+                        newline += f'namespace {namespace} {{\n'
+                        for w in external:
+                            newline += f'struct {get_external_type(w)};\n'
+                        newline += '}\n'
+                        newline += f'using namespace {namespace};\n\n'
                     for layer in model.get_layers():
                         config = layer.get_attr('config_cpp', None)
                         if config:
@@ -543,6 +641,9 @@ class AlteraWriter(Writer):
         model_outputs = model.get_output_variables()
         model_brams = [var for var in model.get_weight_variables() if var.storage.lower() == 'bram']
         # model brambs aren't actually supported yet
+        external = get_external_parameters(model)
+        banks = model.config.get_config_value('ParameterBanks', 1)
+        kernel_cls = convert_to_pascal_case(project_name)
 
         # io_type = model.config.get_config_value('IOType')
         indent = '    '
@@ -566,6 +667,44 @@ class AlteraWriter(Writer):
                     newline = line
                     for bram in model_brams:
                         newline += f'#include "firmware/weights/{bram.name}.h"\n'
+                    if external:
+                        newline += '#include "firmware/nnet_utils/nnet_external_parameters.h"\n'
+
+                # Loading and inference share one queue, so that both use the same device_global parameter memories
+                elif '// hls-fpga-machine-learning insert external parameters' in line:
+                    newline = ''
+                    if external:
+                        newline += f'static int {project_name}_bank = 0;\n\n'
+                        newline += f'static sycl::queue &{project_name}_queue() {{\n'
+                        newline += indent + 'static sycl::queue q(sycl::ext::altera::fpga_emulator_selector_v, '
+                        newline += 'fpga_tools::exception_handler,\n'
+                        newline += indent * 5 + 'sycl::property::queue::enable_profiling{});\n'
+                        newline += indent + 'return q;\n'
+                        newline += '}\n\n'
+                        newline += f'class {kernel_cls}ClassLoad_{stamp};\n\n'
+                        newline += f'void {project_name}_load_parameters(int bank, double *values) {{\n'
+                        newline += indent + f'sycl::queue &q = {project_name}_queue();\n'
+                        bank_arg = ', bank' if banks > 1 else ''
+                        newline += (
+                            indent
+                            + f'q.single_task<{kernel_cls}ClassLoad_{stamp}>'
+                            + f'({kernel_cls}{{nnet::mode_load_parameters{bank_arg}}});\n'
+                        )
+                        offset = 0
+                        for w in external:
+                            newline += (
+                                indent
+                                + f'nnet::write_parameters<{w.type.name}::value_type, {w.data_length}, ParameterLoadPipe>'
+                                + f'(q, values + {offset});\n'
+                            )
+                            offset += w.data_length
+                        newline += indent + 'q.wait();\n'
+                        newline += '}\n\n'
+                        if banks > 1:
+                            newline += f'void {project_name}_select_bank(int bank) {{ {project_name}_bank = bank; }}\n\n'
+
+                elif external and 'static sycl::queue q(' in line:
+                    newline = indent + f'sycl::queue &q = {project_name}_queue();\n'
 
                 elif '// hls-fpga-machine-learning insert class def' in line:
                     dtype = line.split('#', 1)[1].strip()
@@ -584,10 +723,15 @@ class AlteraWriter(Writer):
                     dtype = line.split('#', 1)[1].strip()
                     newline = ''
 
+                    if external:
+                        bank_arg = f', {project_name}_bank' if banks > 1 else ''
+                        kernel_args = f'nnet::mode_infer{bank_arg}'
+                    else:
+                        kernel_args = ''
                     newline += (
                         indent
                         + f'q.single_task<{convert_to_pascal_case(project_name)}Class{dtype.capitalize()}_{stamp}>'
-                        + f'({convert_to_pascal_case(project_name)}{{}});\n'
+                        + f'({convert_to_pascal_case(project_name)}{{{kernel_args}}});\n'
                     )
 
                     for i in model_inputs:
@@ -639,6 +783,7 @@ class AlteraWriter(Writer):
         device = model.config.get_config_value('Part')
         period = model.config.get_config_value('ClockPeriod')
         hyper = model.config.get_config_value('HyperoptHandshake')
+        external = get_external_parameters(model)
         with (
             open(os.path.join(filedir, '../templates/altera/CMakeLists.txt')) as f,
             open(f'{model.config.get_output_dir()}/CMakeLists.txt', 'w') as fout,
@@ -655,6 +800,11 @@ class AlteraWriter(Writer):
                     if not hyper:
                         line += 'set(USER_FPGA_FLAGS -Xsoptimize=latency; ${USER_FPGA_FLAGS})\n'
 
+                # Initializing the external parameter memories needs C++20, and the nesting depth must exceed the
+                # number of initial values
+                if 'set(USER_FLAGS' in line and external:
+                    depth = max(256, max(w.data_length for w in external) + 1)
+                    line += f'set(USER_FLAGS -std=c++20 -fbracket-depth={depth} ${{USER_FLAGS}})\n'
                 if 'set(LIBRARY_COMPILE_FLAGS' in line and self._get_traced_variables(model):
                     line += 'list(APPEND LIBRARY_COMPILE_FLAGS -DHLS4ML_TRACE)\n'
 
@@ -990,8 +1140,14 @@ class AlteraWriter(Writer):
         except Exception:
             pass
 
+        class ConfigDumper(yaml.Dumper):
+            pass
+
+        # Tuples, such as the names of external parameters, would otherwise get a tag that yaml.safe_load rejects
+        ConfigDumper.add_representer(tuple, yaml.Dumper.represent_list)
+
         with open(model.config.get_output_dir() + '/' + config_filename, 'w') as file:
-            yaml.dump(model.config.config, file)
+            yaml.dump(model.config.config, file, Dumper=ConfigDumper)
 
     def write_tar(self, model):
         """Write the generated project as a .tar.gz archive

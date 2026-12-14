@@ -4,6 +4,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 import tensorflow as tf
+from jet_tagging_data import fetch_jet_tagging_data
 from keras.layers import GRU, LSTM, BatchNormalization, Bidirectional, Dense, Input, SimpleRNN
 from keras.models import Model, Sequential, model_from_json
 from keras.utils import to_categorical
@@ -22,11 +23,11 @@ from qkeras.quantizers import (
     ternary,
 )
 from qkeras.utils import _add_supported_quantized_objects
-from sklearn.datasets import fetch_openml
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import LabelEncoder, StandardScaler
 
 import hls4ml
+from hls4ml.converters.keras_v2_to_hls import get_model_arch
 
 co = {}
 _add_supported_quantized_objects(co)
@@ -44,9 +45,7 @@ def get_jettagging_data():
     """
     Download the jet tagging dataset
     """
-    print('Fetching data from openml')
-    data = fetch_openml('hls4ml_lhc_jets_hlf')
-    X, y = data['data'], data['target']
+    X, y = fetch_jet_tagging_data()
     le = LabelEncoder()
     y = le.fit_transform(y)
     y = to_categorical(y, 5)
@@ -933,9 +932,10 @@ def test_qseparableconv2d(test_case_id, backend, io_type):
     np.testing.assert_allclose(y_qkeras, y_hls4ml.reshape(y_qkeras.shape), rtol=0, atol=0)
 
 
-def test_qconv_dilation_parse(test_case_id):
+def test_qconv_dilation_parse():
     """QConv delegates to the base conv parser, so dilation is ingested there (into the
-    'dilation' attribute, with the output shape following the dilated kernel extent)."""
+    'dilation' attribute, with the output shape following the dilated kernel extent). The
+    backends refuse dilation, so only the parser is run."""
     model = Sequential()
     model.add(
         QConv2D(
@@ -949,15 +949,11 @@ def test_qconv_dilation_parse(test_case_id):
     )
     model.compile()
 
-    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vivado')
-    output_dir = str(test_root_path / test_case_id)
-    # io_stream: the io_parallel im2col codegen does not handle the dilated output shape
-    hls_model = hls4ml.converters.convert_from_keras_model(
-        model, hls_config=config, output_dir=output_dir, io_type='io_stream'
-    )
-    conv_layer = [layer for layer in hls_model.get_layers() if 'Conv' in layer.class_name][0]
-    assert conv_layer.get_attr('dilation') == 2
-    assert list(hls_model.get_output_variables()[0].shape) == list(model.output_shape[1:])
+    model_arch, reader = get_model_arch({'KerasModel': model})
+    layer_list, _, _, output_shapes = hls4ml.converters.parse_keras_model(model_arch, reader)
+    conv_layer = [layer for layer in layer_list if 'Conv' in layer['class_name']][0]
+    assert conv_layer['dilation'] == 2
+    assert list(output_shapes[conv_layer['name']][1:]) == list(model.output_shape[1:])
 
 
 @pytest.mark.parametrize('backend', ['Vivado'])

@@ -261,8 +261,6 @@ class CoyoteWriter(VitisWriter):
 
         model_inputs = model.get_input_variables()
         model_outputs = model.get_output_variables()
-        if len(model_inputs) > 1 or len(model_outputs) > 1:
-            raise RuntimeError('Coyote backend currently only supports one input and one output')
 
         fout_lines = []
         for line in lines:
@@ -341,8 +339,6 @@ class CoyoteWriter(VitisWriter):
 
         model_inputs = model.get_input_variables()
         model_outputs = model.get_output_variables()
-        if len(model_inputs) > 1 or len(model_outputs) > 1:
-            raise RuntimeError('Coyote backend currently only supports one input and one output')
 
         fout_lines = []
         for line in lines:
@@ -440,8 +436,6 @@ class CoyoteWriter(VitisWriter):
 
         model_inputs = model.get_input_variables()
         model_outputs = model.get_output_variables()
-        if len(model_inputs) > 1 or len(model_outputs) > 1:
-            raise RuntimeError('Coyote backend currently only supports one input and one output')
 
         fout_lines = []
         for line in lines:

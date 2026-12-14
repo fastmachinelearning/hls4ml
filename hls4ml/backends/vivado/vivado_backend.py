@@ -157,12 +157,7 @@ class VivadoBackend(FPGABackend):
 
     def _register_flows(self):
         initializers = self._get_layer_initializers()
-        init_flow = register_flow('init_layers', initializers, requires=['optimize'], backend=self.name)
-
-        validation_passes = [
-            'vivado:validate_fused_strategy',
-        ]
-        validation_flow = register_flow('validation', validation_passes, requires=[init_flow], backend=self.name)
+        init_flow = register_flow('init_layers', initializers, requires=['check_support'], backend=self.name)
 
         streaming_passes = [
             'vivado:inplace_stream_flatten',  # Inform downstream changed packsize in case of skipping flatten
@@ -238,7 +233,6 @@ class VivadoBackend(FPGABackend):
             for opt_pass in all_passes
             if opt_pass
             not in initializers
-            + validation_passes
             + streaming_passes
             + quantization_passes
             + optimization_passes
@@ -255,7 +249,6 @@ class VivadoBackend(FPGABackend):
         ip_flow_requirements = [
             'optimize',
             init_flow,
-            validation_flow,
             streaming_flow,
             quantization_flow,
             optimization_flow,
@@ -426,9 +419,6 @@ class VivadoBackend(FPGABackend):
                 self.set_closest_reuse_factor(layer, n_in, n_out, include_max_rf=False)
                 layer.set_attr('strategy', 'resource_unrolled')
         elif layer.model.config.get_strategy(layer).lower() in ('distributed_arithmetic', 'da'):
-            rf = layer.get_attr('reuse_factor')
-            if rf != 1:
-                raise Exception(f'Layer {layer.name} has rf = {rf} != 1, but has strategy = "distributed_arithmetic".')
             layer.set_attr('strategy', 'distributed_arithmetic')
         elif layer.model.config.get_strategy(layer).lower() == 'fused':
             layer.set_attr('strategy', 'fused')
@@ -470,9 +460,6 @@ class VivadoBackend(FPGABackend):
                 self.set_closest_reuse_factor(layer, n_in, n_out, include_max_rf=False)
                 layer.set_attr('strategy', 'resource_unrolled')
         elif layer.model.config.get_strategy(layer).lower() in ('distributed_arithmetic', 'da'):
-            rf = layer.get_attr('reuse_factor')
-            if rf != 1:
-                raise Exception(f'Layer {layer.name} has rf = {rf} != 1, but has strategy = "distributed_arithmetic".')
             layer.set_attr('strategy', 'distributed_arithmetic')
         else:
             layer.set_attr('strategy', 'latency')
@@ -502,9 +489,6 @@ class VivadoBackend(FPGABackend):
         self._init_conv_transpose(layer)
 
     def _init_conv_transpose(self, layer):
-        if layer.get_attr('data_format') != 'channels_last':
-            raise NotImplementedError(f'Layer {layer.name} ({layer.class_name}) is only supported with channels_last data.')
-
         self._split_conv_transpose_kernel(layer)
 
         strategy = layer.model.config.get_strategy(layer).lower()
@@ -521,12 +505,8 @@ class VivadoBackend(FPGABackend):
                     f'Using ReuseFactor={closest_rf} instead. Valid ReuseFactor(s): {",".join(map(str, valid_rf))}.'
                 )
                 layer.set_attr('reuse_factor', closest_rf)
-        elif strategy == 'latency':
-            layer.set_attr('strategy', 'latency')
         else:
-            raise NotImplementedError(
-                f'Layer {layer.name} ({layer.class_name}) supports only the Latency and Resource strategies, not {strategy}.'
-            )
+            layer.set_attr('strategy', 'latency')
 
         n_blocks_h = layer.get_attr('n_blocks_height', 1)
         n_blocks_w = layer.get_attr('n_blocks_width')
@@ -666,9 +646,6 @@ class VivadoBackend(FPGABackend):
                 self.set_closest_reuse_factor(layer, n_in, n_out, include_max_rf=False)
                 layer.set_attr('strategy', 'resource_unrolled')
         elif layer.model.config.get_strategy(layer).lower() in ('distributed_arithmetic', 'da'):
-            rf = layer.get_attr('reuse_factor')
-            if rf != 1:
-                raise Exception(f'Layer {layer.name} has rf = {rf} != 1, but has strategy = "distributed_arithmetic".')
             layer.set_attr('strategy', 'distributed_arithmetic')
         else:
             layer.set_attr('strategy', 'latency')
@@ -749,16 +726,6 @@ class VivadoBackend(FPGABackend):
             closest_pf = chosen_pf
         layer.set_attr('n_partitions', out_height * out_width // closest_pf)
 
-    @layer_optimizer(Pooling1D)
-    def init_pooling1d(self, layer):
-        if layer.model.config.get_config_value('IOType') == 'io_stream' and (
-            layer.get_attr('pad_left') or layer.get_attr('pad_right')
-        ):
-            raise NotImplementedError(
-                f'Layer "{layer.name}" ({layer.class_name}) does not support nonzero padding with "io_stream". '
-                'Use "io_parallel".'
-            )
-
     @layer_optimizer(Embedding)
     def init_embed(self, layer):
         if layer.attributes['n_in'] is None:
@@ -767,17 +734,6 @@ class VivadoBackend(FPGABackend):
     @layer_optimizer(Softmax)
     def init_softmax(self, layer):
         self.validate_softmax_axis(layer)
-
-    def _validate_recurrent_activations(self, layer, attributes):
-        """Raise for an activation that recurrent layers do not implement."""
-
-        for attribute in attributes:
-            activation = layer.get_attr(attribute)
-            if activation is not None and activation not in ('linear', 'relu', 'sigmoid', 'tanh'):
-                raise NotImplementedError(
-                    f'{attribute.replace("_", " ").capitalize()} "{activation}" of layer "{layer.name}" '
-                    f'({layer.class_name}) is not supported. Use "linear", "relu", "sigmoid" or "tanh".'
-                )
 
     def _set_recurrent_cell_schedule(self, layer, n_in, n_state, prefix=''):
         """Set the schedule of the cell of the Resource strategy (see nnet_recurrent.h) from the reuse factor, after
@@ -810,7 +766,6 @@ class VivadoBackend(FPGABackend):
     def _init_recurrent(self, layer):
         """Setup shared by SimpleRNN, LSTM and GRU layers."""
 
-        self._validate_recurrent_activations(layer, ['activation', 'recurrent_activation'])
         self._warn_removed_reuse_factors(layer, ['recurrent_reuse_factor'])
 
         reuse_factor = layer.model.config.get_reuse_factor(layer)
@@ -879,19 +834,6 @@ class VivadoBackend(FPGABackend):
 
     @layer_optimizer(Bidirectional)
     def init_bidirectional(self, layer):
-        if layer.model.config.get_config_value('IOType') == 'io_stream':
-            raise NotImplementedError(
-                f'Layer "{layer.name}" (Bidirectional) is not supported with "io_stream". Use "io_parallel".'
-            )
-        merge_mode = layer.get_attr('merge_mode', 'concat')
-        if merge_mode != 'concat':
-            raise NotImplementedError(
-                f'Merge mode "{merge_mode}" of layer "{layer.name}" (Bidirectional) is not supported. Use "concat".'
-            )
-        self._validate_recurrent_activations(
-            layer, [f'{d}_{a}' for d in ('forward', 'backward') for a in ('activation', 'recurrent_activation')]
-        )
-
         if layer.model.config.get_strategy(layer).lower() == 'resource_unrolled':
             warn(
                 f'Unrolled resource strategy is not supported in layer "{layer.name}" (Bidirectional). '
