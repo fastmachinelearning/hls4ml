@@ -161,6 +161,7 @@ but with convergent rounding (<code class="docutils literal notranslate"><span c
 <p>When manually setting bitwidths, the accumulator can overflow, and the precision may need to be reduced. For the accumulator, it is usually a bad idea to explicitly
 enable rounding or saturation modes since it dramatically increases the execution time. For other types (e.g. output types or weight types), however, rounding and saturation handling
 can be enabled as needed.</p>
+<p>The output of a ReLU activation set to <code class="docutils literal notranslate"><span class="pre">'auto'</span></code> is unsigned, using the input precision without the sign bit.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>For supported models (most <code class="docutils literal notranslate"><span class="pre">HGQ/HGQ2</span></code> models and some <code class="docutils literal notranslate"><span class="pre">QKeras</span></code> models), Model-wise Precision Inference (documented in <a class="reference external" href="./precision.html">model-wise precision inference</a>) can be used to achieve bit-exact conversion. Please refer to that section for more details.</p>
