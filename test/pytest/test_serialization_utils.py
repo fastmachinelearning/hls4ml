@@ -1,8 +1,11 @@
+import io
 import json
+import tarfile
 
 import numpy as np
+import pytest
 
-from hls4ml.utils.serialization import _deserialize_array_attrs, _serialize_array_attrs
+from hls4ml.utils.serialization import _deserialize_array_attrs, _safe_extract_tar, _serialize_array_attrs
 
 
 def test_serialize_array_attrs_in_sequences(tmp_path):
@@ -83,3 +86,23 @@ def test_serialize_array_attrs_dicts_in_sequence(tmp_path):
     first, second = restored_arch['layer']['state']['attributes']['quantizers']
     np.testing.assert_array_equal(first['scale'], np.array([1, 2, 3], dtype=np.int16))
     np.testing.assert_array_equal(second['scale'], np.array([4, 5, 6], dtype=np.int16))
+
+
+def test_safe_extract_tar_blocks_path_traversal(tmp_path):
+    """Archives with escaping member paths must be rejected rather than extracted outside dest."""
+    archive_path = tmp_path / 'traversal.fml'
+    dest_dir = tmp_path / 'dest'
+    dest_dir.mkdir()
+
+    with tarfile.open(archive_path, mode='w:gz') as tf:
+        payload = b'sentinel'
+        info = tarfile.TarInfo('../escaped.txt')
+        info.size = len(payload)
+        tf.addfile(info, io.BytesIO(payload))
+
+    with tarfile.open(archive_path, mode='r:gz') as archive:
+        with pytest.raises((tarfile.TarError, ValueError)):
+            _safe_extract_tar(archive, str(dest_dir))
+
+    assert not (tmp_path / 'escaped.txt').exists()
+
