@@ -1,0 +1,45 @@
+hls4ml.contrib.indexed\_geometry package
+========================================
+
+Submodules
+----------
+
+hls4ml.contrib.indexed\_geometry.indexed\_conv module
+-----------------------------------------------------
+
+.. automodule:: hls4ml.contrib.indexed_geometry.indexed_conv
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+hls4ml.contrib.indexed\_geometry.indexed\_pool module
+-----------------------------------------------------
+
+.. automodule:: hls4ml.contrib.indexed_geometry.indexed_pool
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+hls4ml.contrib.indexed\_geometry.keras\_layers module
+-----------------------------------------------------
+
+.. automodule:: hls4ml.contrib.indexed_geometry.keras_layers
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+hls4ml.contrib.indexed\_geometry.neighbor\_gather module
+--------------------------------------------------------
+
+.. automodule:: hls4ml.contrib.indexed_geometry.neighbor_gather
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+Module contents
+---------------
+
+.. automodule:: hls4ml.contrib.indexed_geometry
+   :members:
+   :show-inheritance:
+   :undoc-members:
