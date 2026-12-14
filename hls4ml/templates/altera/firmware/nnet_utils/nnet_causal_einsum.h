@@ -58,41 +58,20 @@ void read_causal_pipe(data_buf_T buff, unsigned i, unsigned write_ptrs,
     constexpr unsigned L1 = CONFIG_T::n_free1;
     constexpr unsigned CTX = CONFIG_T::n_ctx;
 
+    // Only used when contracting along C, where the dot-product stream is 1xC
+    static_assert(!CONFIG_T::contract_dim && CAUSAL_PIPE_SIZE == C && L1 == 1,
+                  "read_causal_pipe assumes the 1xC dot-product stream layout");
+
     const unsigned wptr = (write_ptrs == 0) ? (CTX - 1) : (write_ptrs - 1);
+    unsigned offset = L1 * I * wptr + L1 * i;
 
-    if constexpr (!CONFIG_T::contract_dim) {
-        static_assert(CAUSAL_PIPE_SIZE == C && L1 == 1, "!contract_dim path assumes the 1xC dot-product stream layout");
-
-        unsigned offset = L1 * I * wptr + L1 * i;
-
-        // flat index was L1*C*I*wptr + C*L1*i + C*l1 + c, so row = that / C and bank = c
-        if (CAUSAL_PIPE_SIZE == C && L1 == 1) { // case where we have a dot product so stream is not 1xL1 but 1xC instead
-
-            for (unsigned l1 = 0; l1 < L1; l1++) {
-                // assumes stream is vector by vector (1xC each time)
-                #pragma unroll
-                for (unsigned c = 0; c < C; c++) {
-                    causal_buffer[offset + l1][c] = buff[c];
-                }
-            }
-        } else {
-            for (unsigned c = 0; c < C; c++) {
-                // assumes stream is vector by vector (1xL1 each time)
-                //#pragma unroll
-                for (unsigned l1 = 0; l1 < L1; l1++) {
-                    causal_buffer[offset + l1][c] = buff[l1];
-                }
-            }
-        }
-    } else { // DEAD PATH - DELETE
-        // flat index was L1*I*wptr + L1*i + l1, so row = that / L1 and bank = l1
+    // flat index was L1*C*I*wptr + C*L1*i + C*l1 + c, so row = that / C and bank = c
+    for (unsigned l1 = 0; l1 < L1; l1++) {
         #pragma unroll
-        for (unsigned l1 = 0; l1 < L1; l1++) {
-            causal_buffer[I * wptr + i][l1] = buff[l1];
+        for (unsigned c = 0; c < C; c++) {
+            causal_buffer[offset + l1][c] = buff[c];
         }
     }
-    // ctx_cts[i] = (ctx_cts[i] + 1 < CTX) ? (ctx_cts[i] + 1) : CTX;
-    // write_ptrs[i] = (write_ptrs[i] + 1 >= CTX) ? (write_ptrs[i] + 1 - CTX) : (write_ptrs[i] + 1);
 }
 
 // read specific to contraction along the context
@@ -110,9 +89,6 @@ void read_causal_pipe_ctx(data_buf_T &data_buff, unsigned i, unsigned write_ptrs
     for (unsigned l1 = 0; l1 < L1; l1++) {
         causal_buffer[offset][l1] = data_buff[l1];
     }
-
-    // ctx_cts[i] = std::min(ctx_cts[i] + 1, CTX);
-    // write_ptrs[i] = (write_ptrs[i] + 1) % CTX;
 }
 
 // reads a contraction length unit from stream used for datas of dimension > 2

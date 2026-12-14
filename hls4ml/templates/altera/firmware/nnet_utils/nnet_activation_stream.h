@@ -275,10 +275,7 @@ template <class data_pipe, class res_pipe, typename CONFIG_T> void softmax_stabl
     using input_arr_t = typename ExtractPipeType<data_pipe>::value_type;
     using res_arr_T = typename ExtractPipeType<res_pipe>::value_type;
     constexpr unsigned input_arr_size = std::tuple_size<input_arr_t>{};
-    // constexpr unsigned multiplier_limit = DIV_ROUNDUP(input_arr_size, CONFIG_T::reuse_factor);
     using input_t = typename input_arr_t::value_type;
-
-    // constexpr unsigned pipeline = input_arr_size / multiplier_limit;
 
     [[intel::fpga_register]] input_t data_array[input_arr_size];
     // In causal version input_arr_size is ALWAYS equal to ctx_len
