@@ -103,6 +103,9 @@ class InferPrecisionTypes(ConfigurableOptimizerPass):
 
         if node_class in ['Softmax']:
             return self._infer_softmax_precision(node, types_to_infer)
+
+        if node_class in ['Activation'] and node.get_attr('activation').lower() == 'relu':
+            return self._infer_relu_precision(node, types_to_infer)
         # What about quantized activation layer? Setting it to 'auto' manually will break it here. We should prevent
         # this in config_from_* functions
 
@@ -137,6 +140,13 @@ class InferPrecisionTypes(ConfigurableOptimizerPass):
         if isinstance(precision, ExponentPrecisionType):
             return precision.value_precision(np.zeros(1) if data is None else data)
         return precision
+
+    def _weight_value_precision(self, node, name):
+        precision = node.types[f'{name}_t'].precision
+        if isinstance(precision, ExponentPrecisionType) and name in (node.get_attr('external_parameters') or ()):
+            # Other values can be loaded later
+            return precision.range_precision()
+        return self._value_precision(precision, node.weights[name].data)
 
     def _infer_default_type(self, node, type_name):
         model_config = node.model.config
@@ -210,7 +220,7 @@ class InferPrecisionTypes(ConfigurableOptimizerPass):
             inferred_types.append('bias_t')
 
         input_precision = self._value_precision(input_precision)
-        weight_precision = self._value_precision(node.types['weight_t'].precision, node.weights['weight'].data)
+        weight_precision = self._weight_value_precision(node, 'weight')
         if self._all_supported_types((input_precision, weight_precision, node.types['bias_t'].precision)):
             input_width = input_precision.width
             input_integers = input_precision.integer
@@ -223,7 +233,8 @@ class InferPrecisionTypes(ConfigurableOptimizerPass):
             bias_width = node.types['bias_t'].precision.width
             bias_integers = node.types['bias_t'].precision.integer
             bias_signed = node.types['bias_t'].precision.signed
-            no_bias = node.weights['bias'].nonzeros == 0 and self.infer_no_bias  # no bias
+            external_bias = 'bias' in (node.get_attr('external_parameters') or ())
+            no_bias = node.weights['bias'].nonzeros == 0 and self.infer_no_bias and not external_bias  # no bias
 
             # using math.ceil instead of np.ceil because it returns an int
             bitwidth = weight_width + input_width + math.ceil(np.log2(n_ops))
@@ -382,7 +393,7 @@ class InferPrecisionTypes(ConfigurableOptimizerPass):
 
         if 'result_t' in types_to_infer:
             input_precision = self._value_precision(node.get_input_variable().type.precision)
-            scale_precision = self._value_precision(node.types['scale_t'].precision, node.weights['scale'].data)
+            scale_precision = self._weight_value_precision(node, 'scale')
             bias_precision = node.types['bias_t'].precision
 
             if self._all_supported_types((input_precision, scale_precision, bias_precision)):
@@ -755,6 +766,27 @@ class InferPrecisionTypes(ConfigurableOptimizerPass):
         # The count of output spikes, at most one per time step
         width = max(16, math.ceil(math.log2(node.get_attr('n_steps') + 1)))
         node.types['result_t'].precision = IntegerPrecisionType(width=width, signed=False)
+        return ['result_t']
+
+    def _infer_relu_precision(self, node, types_to_infer):
+        if 'result_t' not in types_to_infer:
+            return []
+
+        # The output is the non-negative part of the input, so dropping the sign bit is lossless.
+        in_type = node.get_input_variable().type.precision
+        if isinstance(in_type, FixedPrecisionType):
+            if in_type.signed:
+                out_type = FixedPrecisionType(max(in_type.width - 1, 1), in_type.integer - 1, signed=False)
+            else:
+                out_type = FixedPrecisionType(in_type.width, in_type.integer, signed=False)
+        elif isinstance(in_type, IntegerPrecisionType):
+            out_type = IntegerPrecisionType(max(in_type.width - in_type.signed, 1), signed=False)
+        else:
+            return []
+
+        node.types['result_t'].name = node.name + '_result_t'
+        node.types['result_t'].precision = out_type
+
         return ['result_t']
 
 
