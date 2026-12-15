@@ -186,15 +186,15 @@ HeightLoop:
                     res[CONFIG_T::n_filt * (row * CONFIG_T::out_width + col) + filter] +=
                         static_cast<typename res_T::value_type>(Y[0] + Y[1] + Y[2] + Y[4] + Y[5] + Y[6] + Y[8] + Y[9] +
                                                                 Y[10]);
-                    if ((col + 1) < CONFIG_T::out_height)
+                    if ((col + 1) < CONFIG_T::out_width)
                         res[CONFIG_T::n_filt * (row * CONFIG_T::out_width + (col + 1)) + filter] +=
                             static_cast<typename res_T::value_type>(Y[1] - Y[2] - Y[3] + Y[5] - Y[6] - Y[7] + Y[9] - Y[10] -
                                                                     Y[11]);
-                    if ((row + 1) < CONFIG_T::out_width)
+                    if ((row + 1) < CONFIG_T::out_height)
                         res[CONFIG_T::n_filt * ((row + 1) * CONFIG_T::out_width + col) + filter] +=
                             static_cast<typename res_T::value_type>(Y[4] + Y[5] + Y[6] - Y[8] - Y[9] - Y[10] - Y[12] -
                                                                     Y[13] - Y[14]);
-                    if ((row + 1) < (CONFIG_T::out_width) && (col + 1) < CONFIG_T::out_height)
+                    if ((row + 1) < CONFIG_T::out_height && (col + 1) < CONFIG_T::out_width)
                         res[CONFIG_T::n_filt * ((row + 1) * CONFIG_T::out_width + (col + 1)) + filter] +=
                             static_cast<typename res_T::value_type>(Y[5] - Y[6] - Y[7] - Y[9] + Y[10] + Y[11] + Y[15] -
                                                                     Y[13] + Y[14]);
