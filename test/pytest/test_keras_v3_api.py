@@ -733,3 +733,78 @@ def test_random_crop_same_shape_is_noop(test_case_id):
     model = keras.Sequential([keras.layers.Input((16, 16, 3)), keras.layers.RandomCrop(16, 16)])
     hls_model = _convert_parse_only(model, test_case_id)
     assert hls_model is not None
+
+
+@pytest.mark.parametrize(
+    'axes,s0,s1',
+    [
+        ((2, 1), (3, 4), (4, 5)),
+        ((1, 2), (4, 3), (5, 4)),
+        (1, (4, 3), (4, 5)),
+        (-1, (3, 4), (5, 4)),
+        ((-1, -2), (3, 4), (4, 5)),
+    ],
+)
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('io_type', ['io_parallel'])
+def test_dot_2d(test_case_id, axes, s0, s1, backend, io_type):
+    inp1 = keras.layers.Input(s0)
+    inp2 = keras.layers.Input(s1)
+    out = keras.layers.Dot(axes=axes)([inp1, inp2])
+    model = keras.Model([inp1, inp2], out)
+
+    X1 = np.random.rand(2, *s0).astype('float32')
+    X2 = np.random.rand(2, *s1).astype('float32')
+    keras_prediction = model.predict([X1, X2], verbose=0)
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', default_precision='ap_fixed<16,6>')
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type
+    )
+    hls_model.compile()
+
+    hls_prediction = np.reshape(hls_model.predict([X1, X2]), keras_prediction.shape)
+    np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0, atol=0.02)
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('io_type', ['io_parallel'])
+def test_dot_2d_then_dense(test_case_id, backend, io_type):
+    inp1 = keras.layers.Input((3, 4))
+    inp2 = keras.layers.Input((4, 5))
+    dot = keras.layers.Dot(axes=(2, 1))([inp1, inp2])
+    out = Dense(2)(dot)
+    model = keras.Model([inp1, inp2], out)
+
+    X1 = np.random.rand(2, 3, 4).astype('float32')
+    X2 = np.random.rand(2, 4, 5).astype('float32')
+    keras_prediction = model.predict([X1, X2], verbose=0)
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', default_precision='ap_fixed<16,6>')
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type
+    )
+    hls_model.compile()
+
+    hls_prediction = np.reshape(hls_model.predict([X1, X2]), keras_prediction.shape)
+    np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0, atol=0.02)
+
+
+def test_dot_rejects_unsupported_rank(test_case_id):
+    inp1 = keras.layers.Input((2, 3, 4))
+    inp2 = keras.layers.Input((2, 4, 5))
+    out = keras.layers.Dot(axes=(3, 2))([inp1, inp2])
+    model = keras.Model([inp1, inp2], out)
+    with pytest.raises(NotImplementedError, match='rank-2 or rank-3'):
+        _convert_parse_only(model, test_case_id)
+
+
+def test_dot_rejects_batch_axis(test_case_id):
+    inp1 = keras.layers.Input((3, 4))
+    inp2 = keras.layers.Input((3, 4))
+    out = keras.layers.Dot(axes=0)([inp1, inp2])
+    model = keras.Model([inp1, inp2], out)
+    with pytest.raises(NotImplementedError, match='batch axis'):
+        _convert_parse_only(model, test_case_id)
