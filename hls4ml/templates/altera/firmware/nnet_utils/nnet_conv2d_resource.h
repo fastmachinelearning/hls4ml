@@ -281,6 +281,9 @@ void conv_2d_resource_cl(const data_T &data, res_T &res, const typename CONFIG_T
         // Intel HLS will fail to pipeline the entire component if the Winograd loop only runs once
         CONFIG_T::out_height > 2 && CONFIG_T::out_width > 2 &&
 
+        // The weights are only transformed for Winograd with the same padding on both sides
+        CONFIG_T::pad_top == CONFIG_T::pad_bottom && CONFIG_T::pad_left == CONFIG_T::pad_right &&
+
         // Verify user opted for Winograd
         (CONFIG_T::implementation == nnet::conv2d_implementation::combination ||
          CONFIG_T::implementation == nnet::conv2d_implementation::winograd);
