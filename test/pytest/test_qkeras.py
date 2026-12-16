@@ -261,6 +261,35 @@ def test_btnn(test_case_id, make_btnn, randX_100_10, backend, io_type):
     assert sum(wrong) / len(wrong) < 0.005
 
 
+@pytest.mark.parametrize(
+    'quantizer', ['ternary()', 'ternary(threshold=0.5)', 'ternary(alpha=1, threshold=0.2)', 'binary(alpha=1)']
+)
+@pytest.mark.parametrize('position', ['output', 'before_dense'])
+@pytest.mark.parametrize('backend', ['Vivado', 'XLS'])
+def test_binary_ternary_activation(test_case_id, quantizer, position, backend):
+    """A binary or ternary QActivation as the model output and before a Dense layer, over the whole range of
+    ap_fixed<16,6>, with inputs it holds exactly."""
+    X = np.random.default_rng(0).integers(-(2**15), 2**15, (1000, 8)) * 2.0**-10
+
+    inp = Input(shape=(8,))
+    x = QActivation(quantizer, name='act')(inp)
+    if position == 'before_dense':
+        x = Dense(4, name='fc')(x)
+    model = Model(inputs=inp, outputs=x)
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend=backend)
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(model, hls_config=config, output_dir=output_dir, backend=backend)
+    hls_model.compile()
+
+    y_qkeras = model.predict(X)
+    y_hls4ml = hls_model.predict(X).reshape(y_qkeras.shape)
+    if position == 'output':
+        np.testing.assert_array_equal(y_hls4ml, y_qkeras)
+    else:
+        np.testing.assert_allclose(y_hls4ml, y_qkeras, rtol=0, atol=1e-2)
+
+
 class BinaryDense(Dense):
     """A Dense layer with binary weights and bias, which hls4ml recognizes by its class name and binarizes itself."""
 
