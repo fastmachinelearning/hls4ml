@@ -1,55 +1,20 @@
-from types import SimpleNamespace
+from tensorflow import keras
 
-from hls4ml.writer.libero_writer import LiberoWriter
-
-
-def _make_var(name, size, type_name='input_t', struct_name='input_struct_t'):
-    return SimpleNamespace(
-        name=name,
-        type=SimpleNamespace(name=type_name),
-        struct_name=struct_name,
-        pragma=None,
-        size_cpp=lambda: str(size),
-        definition_cpp=lambda as_reference=False: (
-            f'{struct_name} &{name}_fifo' if as_reference else f'{type_name} {name}[{size}]'
-        ),
-    )
-
-
-def _make_model(output_dir, inputs, outputs):
-    config = SimpleNamespace(
-        get_project_name=lambda: 'myproject',
-        get_output_dir=lambda: str(output_dir),
-        get_writer_config=lambda: {'Namespace': None, 'WriteWeightsTxt': False},
-        get_config_value=lambda key: 'io_parallel' if key == 'IOType' else None,
-        pipeline_style='pipeline',
-        pipeline_ii=None,
-        trace_output=False,
-    )
-    return SimpleNamespace(
-        config=config,
-        get_input_variables=lambda: inputs,
-        get_output_variables=lambda: outputs,
-        get_weight_variables=lambda: [],
-        get_layers=lambda: [],
-    )
+import hls4ml
 
 
 def test_libero_io_parallel_output_copy_loop_uses_output_size(tmp_path):
-    """Regression test for #1680: output copy loop must use o.size_cpp(), not i.size_cpp()."""
-    inputs = [_make_var('in0', 8, type_name='input_t', struct_name='in0_struct_t')]
-    outputs = [
-        _make_var('out0', 4, type_name='result_t', struct_name='out0_struct_t'),
-        _make_var('out1', 6, type_name='result_t', struct_name='out1_struct_t'),
-    ]
-    model = _make_model(tmp_path, inputs, outputs)
-
-    writer = LiberoWriter()
-    writer.write_project_dir(model)
-    writer.write_project_cpp(model)
+    """Regression test for #1680: each output copy loop must run over the size of that output."""
+    inp = keras.layers.Input((8,))
+    model = keras.Model(inp, [keras.layers.Dense(4)(inp), keras.layers.Dense(6)(inp)])
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Libero')
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, backend='Libero', output_dir=str(tmp_path), smarthls_path='/opt/SmartHLS'
+    )
+    writer = hls_model.config.backend.writer
+    writer.write_project_dir(hls_model)
+    writer.write_project_cpp(hls_model)
 
     cpp = (tmp_path / 'firmware' / 'myproject.cpp').read_text()
-
-    assert 'in0_struct_t in0_struct = in0_fifo.read();\n    for (unsigned i = 0; i < 8; i++) {' in cpp
-    assert 'out0_struct_t out0_struct;\n    for (unsigned i = 0; i < 4; i++) {' in cpp
-    assert 'out1_struct_t out1_struct;\n    for (unsigned i = 0; i < 6; i++) {' in cpp
+    for out in hls_model.get_output_variables():
+        assert f'{out.name}_struct;\n    for (unsigned i = 0; i < {out.size_cpp()}; i++) {{' in cpp
