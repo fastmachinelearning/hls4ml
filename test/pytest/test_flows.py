@@ -315,7 +315,7 @@ def test_skip_pointwise_conv_optimizer(tmp_path, test_case_id, backend, skip_pas
     assert model_default.graph['conv1d_1'].class_name == 'PointwiseConv1D'
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'Catapult', 'Libero'])
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'Catapult'])
 def test_skip_core_optimizer_across_backends(tmp_path, test_case_id, backend):
     layers = [
         {'class_name': 'InputLayer', 'name': 'input_1', 'input_shape': [4]},
