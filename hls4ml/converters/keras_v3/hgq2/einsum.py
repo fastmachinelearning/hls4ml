@@ -1,7 +1,8 @@
 import typing
 from collections.abc import Sequence
 
-from ..einsum_dense import strip_batch_dim
+from hls4ml.utils.einsum_utils import strip_batch_dim
+
 from ._base import QLayerHandler
 
 if typing.TYPE_CHECKING:

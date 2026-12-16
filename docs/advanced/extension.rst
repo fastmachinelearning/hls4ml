@@ -53,6 +53,10 @@ We can define the equivalent layer in hls4ml ``HReverse``, which inherits from `
             dims = inp.dim_names
             self.add_output_variable(shape, dims)
 
+For PyTorch models, the hls4ml layer class can also declare how it uses the order of the tensor axes with a class
+attribute ``layout`` (``'channels_last'``, ``'source'`` or ``'elementwise'``); see the PyTorch frontend page. ``HReverse``
+reverses the last axis, so its PyTorch version sets ``layout = 'source'``.
+
 A parser for the Keras to HLS converter is also required.
 This parser reads the attributes of the Keras layer instance and populates a dictionary of attributes for the hls4ml layer.
 It also returns a list of output shapes (one shape for each output).
