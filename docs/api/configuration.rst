@@ -144,7 +144,6 @@ It looks like this:
        Dense:
          ReuseFactor: 2
          Strategy: Resource
-         Compression: True
 
 There are a number of configuration options that you have.  Let's go through them.  You have basic setup parameters:
 
@@ -201,6 +200,8 @@ Specify all ``Dense`` layers to use a different precision like this:
 
 In this case, all variables in any ``Dense`` layers will be represented with ``fixed<14,5>`` while any other layer types will use ``fixed<16,6>``.
 
+The names under ``LayerType`` are the names of the hls4ml layer classes, which can differ from the names in the original model. For example, ``Pooling2D`` covers both ``MaxPooling2D`` and ``AveragePooling2D`` layers, and ``Input`` covers the input layer. The configuration created with ``granularity='type'`` uses these names.
+
 A specific layer can be targeted like this:
 
 .. code-block:: yaml
@@ -234,6 +235,11 @@ More than one layer can have a configuration specified, e.g.:
           ...
        dense2:
           ...
+
+A setting can be given at more than one level. A value given for a layer name takes priority over a value given for its layer type, which takes priority over a value given for the whole ``Model``. A ``Model`` value applies to every layer that has the setting, unless the layer gets a value for it at another level, so for example ``ConvImplementation`` under ``Model`` applies to all convolution and pooling layers that support it. This includes layers whose default for the setting is different: ``TableSize`` under ``Model`` also sets the table size of ``LayerNormalization`` on Vivado and Vitis, whose default is 4096 rather than the 1024 of the activations. Values that come from the model itself, such as the parallelization factor of an HGQ layer, take priority over ``Model`` values but not over values given for the layer type or name.
+
+.. note::
+    The configurations created with ``granularity='type'`` and ``granularity='name'`` write the default value of each setting into every layer type or layer, for example ``ConvImplementation: LineBuffer`` when the configuration is made for a backend. These entries take priority over a value added later under ``Model``, and with ``granularity='name'`` also over one added under ``LayerType``, so such a value has no effect. Change the setting in the per-type or per-layer entries instead, or remove those entries.
 
 For more information on the optimization parameters and what they mean, you can visit the :doc:`Concepts <../api/concepts>` section.
 

@@ -3,7 +3,6 @@ import warnings
 import numpy as np
 
 from hls4ml.model.types import (
-    CompressedType,
     ExponentPrecisionType,
     ExponentType,
     FixedPrecisionType,
@@ -233,16 +232,6 @@ class NamedTypeConverter(TypeDefinition, TypePrecisionConverter):
         return f'typedef {self.precision.definition_cpp()} {self.name};\n'
 
 
-class CompressedTypeConverter(TypeDefinition, TypePrecisionConverter):
-    def definition_cpp(self):
-        cpp_fmt = 'typedef struct {name} {{{index} row_index;{index} col_index;{precision} weight; }} {name};\n'
-        return cpp_fmt.format(name=self.name, index=self.index_precision, precision=self.precision.definition_cpp())
-
-    def convert_precision(self, precision_converter):
-        super().convert_precision(precision_converter)
-        self.index_precision = precision_converter.convert(self.index_precision)
-
-
 class ExponentTypeConverter(TypeDefinition, TypePrecisionConverter):
     def definition_cpp(self):
         cpp_fmt = 'typedef struct {name} {{{sign} sign;{precision} weight; }} {name};\n'
@@ -268,7 +257,6 @@ class HLSTypeConverter:
         self.precision_converter = precision_converter
         self.type_map = {
             NamedType: NamedTypeConverter,
-            CompressedType: CompressedTypeConverter,
             ExponentType: ExponentTypeConverter,
             PackedType: PackedTypeConverter,
         }
