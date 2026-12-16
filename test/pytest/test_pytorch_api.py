@@ -1439,6 +1439,33 @@ def test_functional_threshold_replacement_value_rejected(test_case_id):
         _convert_parse_only(model, test_case_id, (4,))
 
 
+@pytest.mark.parametrize(
+    'flatten_fn,expected_shape',
+    [
+        (lambda x: torch.flatten(x, start_dim=1), [24]),
+        (lambda x: torch.flatten(x, 1, end_dim=2), [6, 4]),
+        (lambda x: x.flatten(start_dim=1), [24]),
+        (lambda x: x.flatten(start_dim=1, end_dim=2), [6, 4]),
+    ],
+    ids=['func_start_dim_kwarg', 'func_end_dim_kwarg', 'method_start_dim_kwarg', 'method_both_kwargs'],
+)
+def test_flatten_kwargs(test_case_id, flatten_fn, expected_shape):
+    """Functional and tensor-method flatten accept start_dim and end_dim as keyword arguments."""
+
+    class FlattenKwargsModel(nn.Module):
+        def forward(self, x):
+            return torch.relu(flatten_fn(x))
+
+    input_shape = (2, 3, 4)
+    model = FlattenKwargsModel().eval()
+    pytorch_out = model(torch.zeros((2, *input_shape)))
+    assert list(pytorch_out.shape[1:]) == expected_shape
+
+    hls_model = _convert_parse_only(model, test_case_id, input_shape)
+    reshape_layer = next(layer for layer in hls_model.get_layers() if layer.attributes['class_name'] == 'Reshape')
+    assert reshape_layer.attributes['target_shape'] == expected_shape
+
+
 @pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 @pytest.mark.parametrize('layout', ['inference', 'full', 'off'])
