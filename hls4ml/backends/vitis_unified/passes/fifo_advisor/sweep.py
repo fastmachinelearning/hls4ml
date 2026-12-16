@@ -1,4 +1,5 @@
 import time
+import warnings
 from pathlib import Path
 
 from . import ls_compat
@@ -97,7 +98,7 @@ def analyze_solution(
         verbose (bool): Print progress.
 
     Raises:
-        RuntimeError: If every evaluated assignment deadlocks.
+        RuntimeError: If the design deadlocks at its current FIFO depths, or if every evaluated assignment deadlocks.
 
     Returns:
         AdvisorResult: The selected depths and sweep results.
@@ -113,11 +114,27 @@ def analyze_solution(
         (solution_dir / 'trace.pkl').unlink(missing_ok=True)
 
     t0 = time.time()
-    env, fifo_stats = dedup_env(LSEnv(solution_dir))
+    try:
+        env = LSEnv(solution_dir)
+    except ValueError as exc:  # LSEnv simulates the generated depths first
+        if 'deadlock' not in str(exc):
+            raise
+        raise RuntimeError(
+            'the design deadlocks at its current FIFO depths, so FIFO-Advisor has no starting point; '
+            'increase the depths and run the pass again'
+        ) from exc
+    env, fifo_stats = dedup_env(env)
     searched = None
     if restrict_names is not None:
         env, fifo_stats['searched'] = restrict_env(env, restrict_names)
         searched = {f.id for f in env.fifos}
+    unsized = sorted(f.name for f in env.fifos if not f.width)
+    if unsized:
+        warnings.warn(
+            f'FIFO-Advisor: no width was traced for {unsized} (only constants are written), '
+            'so LightningSim counts no BRAM for them',
+            stacklevel=2,
+        )
     timings['trace'] = round(time.time() - t0, 3)
     if verbose:
         print(

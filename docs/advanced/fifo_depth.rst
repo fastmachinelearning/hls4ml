@@ -76,7 +76,6 @@ and applies a point of their combined Pareto front of latency and BRAM. Enable o
     config['Flows'] = ['vitisunified:fifo_depth_optimization_advisor']
     hls4ml.model.optimizer.get_optimizer('vitisunified:fifo_depth_optimization_advisor').configure(
         selection='min_bram',
-        search_scope='compute',
     )
 
     hls_model = hls4ml.converters.convert_from_keras_model(model,
@@ -90,9 +89,8 @@ and applies a point of their combined Pareto front of latency and BRAM. Enable o
 The pass accepts the following options:
 
 * ``selection``: ``'min_bram'`` (default), ``'min_latency'``, or a function that takes the Pareto front and returns one point.
-* ``search_scope``: ``'compute'`` (default) searches only the FIFOs between layers.
-  ``'all'`` also searches the AXI wrapper FIFOs, which are not written back.
-* ``solvers``: any of ``'heuristic'``, ``'sa'``, ``'group-sa'``, ``'random'`` and ``'group-random'`` (default: all).
+* ``solvers``: a solver name, or a tuple of them, from ``'heuristic'``, ``'sa'``, ``'group-sa'``, ``'random'`` and
+  ``'group-random'`` (default: all).
 * ``write_report``: also write ``fifo_depths_advisor.json`` with the Pareto front and the result of each solver (default ``True``).
 * ``skip_synthesis``: analyse an existing solution synthesised at the default depths (default ``False``).
 

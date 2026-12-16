@@ -215,7 +215,6 @@ def test_advisor_pass_registered_alongside_cosim_pass():
 
     opt = get_optimizer(ADVISOR_FLOW)
     assert type(opt).__name__ == 'FifoDepthOptimizationAdvisor'
-    assert opt.search_scope == 'compute'
 
     flow = get_flow(ADVISOR_FLOW)
     assert flow.optimizers[0] == ADVISOR_FLOW
@@ -252,26 +251,6 @@ def test_advisor_pass_rejects_axi_stream():
         get_optimizer(ADVISOR_FLOW).transform(StubModel())
 
 
-def test_advisor_pass_rejects_unknown_scope():
-    hls4ml.backends.get_backend('VitisUnified')
-    from hls4ml.model.optimizer import get_optimizer
-
-    class StubConfig:
-        def get_config_value(self, key):
-            return {'IOType': 'io_stream', 'VitisUnifiedConfig': {'axi_mode': 'axi_master'}}[key]
-
-    class StubModel:
-        config = StubConfig()
-
-    opt = get_optimizer(ADVISOR_FLOW)
-    opt.configure(search_scope='everything')
-    try:
-        with pytest.raises(ValueError, match='search_scope'):
-            opt.transform(StubModel())
-    finally:
-        opt.configure(search_scope='compute')
-
-
 def test_advisor_pass_validates_before_synthesis():
     hls4ml.backends.get_backend('VitisUnified')
     from hls4ml.model.optimizer import get_optimizer
@@ -290,6 +269,9 @@ def test_advisor_pass_validates_before_synthesis():
             opt.transform(StubModel())
         opt.configure(selection='min_bram', solvers=('heuristic', 'genetic'))
         with pytest.raises(ValueError, match='unknown solver'):
+            opt.transform(StubModel())
+        opt.configure(solvers='genetic')
+        with pytest.raises(ValueError, match=re.escape("unknown solver(s) ['genetic']")):
             opt.transform(StubModel())
     finally:
         opt.configure(selection='min_bram', solvers=('heuristic', 'sa', 'group-sa', 'random', 'group-random'))
@@ -397,12 +379,10 @@ def build_skip_cnn():
     return Model(inputs=x_in, outputs=x, name='skip_cnn')
 
 
-def run_fifo_advisor_optimization_keras(
-    model, output_dir, backend='VitisUnified', selection='min_bram', search_scope='compute'
-):
+def run_fifo_advisor_optimization_keras(model, output_dir, backend='VitisUnified', selection='min_bram'):
     config = hls4ml.utils.config_from_keras_model(model, granularity='name')
     config['Flows'] = [ADVISOR_FLOW]
-    hls4ml.model.optimizer.get_optimizer(ADVISOR_FLOW).configure(selection=selection, search_scope=search_scope)
+    hls4ml.model.optimizer.get_optimizer(ADVISOR_FLOW).configure(selection=selection)
 
     return hls4ml.converters.convert_from_keras_model(
         model,

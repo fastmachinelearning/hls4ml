@@ -2,6 +2,7 @@ import importlib.util
 import json
 import os
 import time
+import warnings
 
 from hls4ml.backends.vitis.passes.fifo_depth_optimization import (
     generate_depths_file,
@@ -18,7 +19,6 @@ class FifoDepthOptimizationAdvisor(ConfigurableOptimizerPass, ModelOptimizerPass
     def __init__(self):
         self.solvers = _KNOWN_SOLVERS
         self.selection = 'min_bram'
-        self.search_scope = 'compute'
         self.write_report = True
         self.skip_synthesis = False
 
@@ -32,7 +32,7 @@ class FifoDepthOptimizationAdvisor(ConfigurableOptimizerPass, ModelOptimizerPass
             RuntimeError: If the IO type is not "io_stream", if ``axi_mode`` is not ``'axi_master'``, if
                 ``lightningsim`` or ``fifo_advisor`` is not installed, if ``skip_synthesis`` is set but the project
                 has not been synthesised, or if the reconstructed ``hls.app`` does not match the backend ``.cfg``.
-            ValueError: If ``search_scope``, ``selection`` or ``solvers`` is invalid.
+            ValueError: If ``selection`` or ``solvers`` is invalid.
 
         Returns:
             bool: The execution state of the Optimizer Pass
@@ -42,11 +42,10 @@ class FifoDepthOptimizationAdvisor(ConfigurableOptimizerPass, ModelOptimizerPass
         axi_mode = model.config.get_config_value('VitisUnifiedConfig')['axi_mode']
         if axi_mode != 'axi_master':
             raise RuntimeError(f"FIFO-Advisor depth optimization only supports axi_mode='axi_master', got {axi_mode!r}.")
-        if self.search_scope not in ('all', 'compute'):
-            raise ValueError(f"search_scope must be 'all' or 'compute', got {self.search_scope!r}")
         if not callable(self.selection) and self.selection not in ('min_bram', 'min_latency'):
             raise ValueError(f"selection must be 'min_bram', 'min_latency' or a callable, got {self.selection!r}")
-        unknown_solvers = [s for s in self.solvers if s not in _KNOWN_SOLVERS]
+        solvers = (self.solvers,) if isinstance(self.solvers, str) else tuple(self.solvers)
+        unknown_solvers = [s for s in solvers if s not in _KNOWN_SOLVERS]
         if unknown_solvers:
             raise ValueError(f'unknown solver(s) {unknown_solvers}; known: {list(_KNOWN_SOLVERS)}')
 
@@ -96,45 +95,38 @@ class FifoDepthOptimizationAdvisor(ConfigurableOptimizerPass, ModelOptimizerPass
         if not (ok_top and ok_files):
             raise RuntimeError('reconstructed hls.app does not match the backend .cfg it was derived from')
 
-        # Only inter-layer FIFOs can be written back; wrapper channels have no hls4ml variable.
-        known = {v.name for v in model.output_vars.values() if 'StreamVariable' in str(type(v)) and v.pragma}
-
-        result = analyze_solution(
-            solution_dir,
-            solvers=self.solvers,
-            selection=self.selection,
-            restrict_names=known if self.search_scope == 'compute' else None,
-        )
-
-        depths = {name: depth for name, depth in result.depths.items() if name in known}
-
+        # Only inter-layer FIFOs can be written back: wrapper channels have no hls4ml variable, and the model's
+        # inputs and outputs are arguments of the top function rather than FIFOs.
+        io_vars = model.get_input_variables() + model.get_output_variables()
         initial_depths = {
             v.name: int(v.pragma[1])
             for v in model.output_vars.values()
-            if 'StreamVariable' in str(type(v)) and isinstance(v.pragma, tuple) and v.name in depths
+            if 'StreamVariable' in str(type(v)) and isinstance(v.pragma, tuple) and v not in io_vars
         }
 
-        # FIFO-Advisor's minimum depth is 2, so when the defaults are already 1 the winner can tie the
-        # baseline while using more slots. Keep the defaults unless the winner is actually better.
-        baseline = result.per_solver.get('baseline', {})
-        base_cost = (baseline.get('best_bram'), baseline.get('best_latency'))
-        win_cost = (result.winner['bram'], result.winner['latency'])
-        strictly_better = None not in base_cost and win_cost < base_cost
-        fewer_slots = sum(depths.values()) < sum(initial_depths.values())
-        if strictly_better or fewer_slots:
-            set_optimized_fifo_depths(model, depths)
-        else:
-            print(
-                'FIFO-Advisor: default depths are already optimal '
-                f'(winner {win_cost} does not beat baseline {base_cost} and uses '
-                f'{sum(depths.values())} slots vs {sum(initial_depths.values())}); leaving them unchanged'
+        result = analyze_solution(
+            solution_dir,
+            solvers=solvers,
+            selection=self.selection,
+            restrict_names=set(initial_depths),
+        )
+
+        untraced = sorted(set(initial_depths) - set(result.depths))
+        if untraced:
+            warnings.warn(
+                f'FIFO-Advisor: {len(untraced)} stream(s) are not in the trace and keep their depth: {untraced}',
+                stacklevel=2,
             )
-            depths = dict(initial_depths)
+
+        depths = {name: result.depths.get(name, depth) for name, depth in initial_depths.items()}
+
+        # The default assignment is on the front (the baseline evaluates it first, so it also wins ties), so the
+        # selected point is the best one under the selection rule, and deadlocking defaults are never selected.
+        set_optimized_fifo_depths(model, depths)
         generate_depths_file(model, initial_depths, depths)
 
         if self.write_report:
             report = result.to_dict()
-            report['search_scope'] = self.search_scope
             report['timings_s']['synthesis'] = synthesis_wall
             report['applied_depths'] = depths
             with open(os.path.join(output_dir, 'fifo_depths_advisor.json'), 'w') as report_file:
