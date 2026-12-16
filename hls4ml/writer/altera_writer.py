@@ -262,12 +262,12 @@ class AlteraWriter(Writer):
                             newline += indent + f'auto {inp.name} = {inp.pipe_name}::read();\n'
                     # for streaming we don't need to read it in
 
-                # Insert weights
+                # Insert weights. In io_stream, the constant ones are in parameters.h, as the layer configs hold them
                 elif '// hls-fpga-machine-learning insert weights' in line:
                     newline = line
                     for layer in model.get_layers():
                         for w in layer.get_weights():
-                            if w not in model_brams:
+                            if w not in model_brams and (io_type != 'io_stream' or w.storage == 'external'):
                                 newline += f'#include "weights/{w.name}.h"\n'
 
                 # Insert task sequences
@@ -502,6 +502,14 @@ class AlteraWriter(Writer):
                         includes.add('nnet_utils/nnet_stream.h')  # for clone_stream
                     for include in sorted(includes):
                         newline += '#include "%s"\n' % include
+
+                elif '// hls-fpga-machine-learning insert weights' in line:
+                    newline = line
+                    if model.config.get_config_value('IOType') == 'io_stream':
+                        for layer in model.get_layers():
+                            for w in layer.get_weights():
+                                if w.storage.lower() not in ('bram', 'external'):
+                                    newline += f'#include "weights/{w.name}.h"\n'
 
                 elif '// hls-fpga-machine-learning insert layer-config' in line:
                     newline = line
