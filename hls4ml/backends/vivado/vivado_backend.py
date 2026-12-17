@@ -426,6 +426,10 @@ class VivadoBackend(FPGABackend):
             layer.set_attr('strategy', 'latency')
         layer.set_attr('index_t', NamedType(f'layer{layer.index}_index', index_t))
 
+    def _conv_resource_max_rf(self, layer, n_in):
+        # The io_parallel Resource kernels of convolutions go through all inputs at least once per reuse cycle
+        return n_in if layer.model.config.get_config_value('IOType') == 'io_parallel' else None
+
     # TODO consolidate these functions into a single `init_conv`
     @layer_optimizer(Conv1D)
     def init_conv1d(self, layer):
@@ -436,7 +440,7 @@ class VivadoBackend(FPGABackend):
             layer.set_attr('strategy', 'resource')
             n_in, n_out = self.get_layer_mult_size(layer)
             self.set_target_reuse_factor(layer)
-            self.set_closest_reuse_factor(layer, n_in, n_out)
+            self.set_closest_reuse_factor(layer, n_in, n_out, max_rf=self._conv_resource_max_rf(layer, n_in))
         elif layer.model.config.get_strategy(layer).lower() == 'resource_unrolled':
             use_resource_instead = False
             if layer.get_attr('reuse_factor', 1) == 1:
@@ -454,7 +458,7 @@ class VivadoBackend(FPGABackend):
             n_in, n_out = self.get_layer_mult_size(layer)
             self.set_target_reuse_factor(layer)
             if use_resource_instead:
-                self.set_closest_reuse_factor(layer, n_in, n_out)
+                self.set_closest_reuse_factor(layer, n_in, n_out, max_rf=self._conv_resource_max_rf(layer, n_in))
                 layer.set_attr('strategy', 'resource')
             else:
                 self.set_closest_reuse_factor(layer, n_in, n_out, include_max_rf=False)
@@ -622,7 +626,7 @@ class VivadoBackend(FPGABackend):
             layer.set_attr('strategy', 'resource')
             self.set_target_reuse_factor(layer)
             n_in, n_out = self.get_layer_mult_size(layer)
-            self.set_closest_reuse_factor(layer, n_in, n_out)
+            self.set_closest_reuse_factor(layer, n_in, n_out, max_rf=self._conv_resource_max_rf(layer, n_in))
         elif layer.model.config.get_strategy(layer).lower() == 'resource_unrolled':
             use_resource_instead = False
             if layer.get_attr('reuse_factor', 1) == 1:
@@ -640,7 +644,7 @@ class VivadoBackend(FPGABackend):
             n_in, n_out = self.get_layer_mult_size(layer)
             self.set_target_reuse_factor(layer)
             if use_resource_instead:
-                self.set_closest_reuse_factor(layer, n_in, n_out)
+                self.set_closest_reuse_factor(layer, n_in, n_out, max_rf=self._conv_resource_max_rf(layer, n_in))
                 layer.set_attr('strategy', 'resource')
             else:
                 self.set_closest_reuse_factor(layer, n_in, n_out, include_max_rf=False)
