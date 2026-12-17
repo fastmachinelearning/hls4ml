@@ -88,8 +88,14 @@ def test_serialize_array_attrs_dicts_in_sequence(tmp_path):
     np.testing.assert_array_equal(second['scale'], np.array([4, 5, 6], dtype=np.int16))
 
 
-def test_safe_extract_tar_blocks_path_traversal(tmp_path):
+@pytest.mark.parametrize('data_filter', [True, False])
+def test_safe_extract_tar_blocks_path_traversal(tmp_path, monkeypatch, data_filter):
     """Archives with escaping member paths must be rejected rather than extracted outside dest."""
+    if data_filter and not hasattr(tarfile, 'data_filter'):
+        pytest.skip('tarfile.data_filter is not available in this Python version')
+    if not data_filter:
+        monkeypatch.delattr(tarfile, 'data_filter', raising=False)
+
     archive_path = tmp_path / 'traversal.fml'
     dest_dir = tmp_path / 'dest'
     dest_dir.mkdir()
@@ -105,3 +111,30 @@ def test_safe_extract_tar_blocks_path_traversal(tmp_path):
             _safe_extract_tar(archive, str(dest_dir))
 
     assert not (tmp_path / 'escaped.txt').exists()
+
+
+@pytest.mark.parametrize('data_filter', [True, False])
+def test_safe_extract_tar_blocks_escaping_symlink(tmp_path, monkeypatch, data_filter):
+    """Archives with symlinks targeting outside dest must be rejected on both extraction paths."""
+    if data_filter and not hasattr(tarfile, 'data_filter'):
+        pytest.skip('tarfile.data_filter is not available in this Python version')
+    if not data_filter:
+        monkeypatch.delattr(tarfile, 'data_filter', raising=False)
+
+    archive_path = tmp_path / 'symlink.fml'
+    dest_dir = tmp_path / 'dest'
+    dest_dir.mkdir()
+
+    with tarfile.open(archive_path, mode='w:gz') as tf:
+        link = tarfile.TarInfo('escape_link')
+        link.type = tarfile.SYMTYPE
+        link.linkname = '../outside.txt'
+        tf.addfile(link)
+
+    with tarfile.open(archive_path, mode='r:gz') as archive:
+        with pytest.raises((tarfile.TarError, ValueError)):
+            _safe_extract_tar(archive, str(dest_dir))
+
+    assert not (dest_dir / 'escape_link').is_symlink()
+    assert not (dest_dir / 'escape_link').exists()
+    assert not (tmp_path / 'outside.txt').exists()

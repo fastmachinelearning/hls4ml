@@ -100,7 +100,7 @@ def serialize_model(model, file_path):
             archive.add(dest_path, recursive=True, arcname='')
 
 
-def _safe_extract_tar(archive: tarfile.TarFile, dest: str) -> None:
+def _safe_extract_tar(archive, dest):
     """Safely extract tar archive members into dest, blocking path traversal."""
     if hasattr(tarfile, 'data_filter'):
         archive.extractall(dest, filter='data')
