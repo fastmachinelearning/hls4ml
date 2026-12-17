@@ -74,9 +74,8 @@ def test_hgq2_dead_channels_stay_zero():
     assert 'out[3] = 0;' in mask_fn
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
-def test_hgq2_dead_quantizer_outputs_zero(test_case_id, backend):
-    """A homogeneous quantizer trained to a negative total bitwidth outputs zero, which no fused type can carry."""
+def _dead_quantizer_model():
+    """A QDense whose homogeneous input quantizer is trained to a negative total bitwidth."""
     keras.utils.set_random_seed(0)
     conf = QuantizerConfig('kif', 'datalane', k0=0, i0=1, f0=3, round_mode='RND', overflow_mode='SAT', trainable=False)
     inp = keras.layers.Input((8,))
@@ -85,7 +84,13 @@ def test_hgq2_dead_quantizer_outputs_zero(test_case_id, backend):
     for name, value in (('i', -2), ('f', -4)):
         var = next(w for w in dense.iq.quantizer.weights if w.path.endswith(f'/{name}'))
         var.assign(np.full(var.shape, value, dtype=np.float32))
+    return model
 
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+def test_hgq2_dead_quantizer_outputs_zero(test_case_id, backend):
+    """A homogeneous quantizer trained to a negative total bitwidth outputs zero, which no fused type can carry."""
+    model = _dead_quantizer_model()
     data = np.random.default_rng(0).uniform(0, 1, (200, 8)).astype(np.float32)
     r_keras = np.asarray(model(data))
 
@@ -96,3 +101,20 @@ def test_hgq2_dead_quantizer_outputs_zero(test_case_id, backend):
     model_hls.compile()
     r_hls = model_hls.predict(data).reshape(r_keras.shape)
     np.testing.assert_array_equal(r_hls, r_keras)
+
+
+@pytest.mark.parametrize(
+    'backend, io_type, reason',
+    [
+        ('Vivado', 'io_stream', r'Vivado\.FixedPointQuantizer\.io_type'),
+        ('Vitis', 'io_stream', r'Vitis\.FixedPointQuantizer\.io_type'),
+        ('Altera', 'io_stream', r'Altera\.FixedPointQuantizer\.io_type'),
+        ('Catapult', 'io_parallel', r'Catapult\.FixedPointQuantizer, the layer is not supported'),
+        ('Catapult', 'io_stream', r'Catapult\.FixedPointQuantizer, the layer is not supported'),
+    ],
+)
+def test_hgq2_dead_quantizer_refused(test_case_id, backend, io_type, reason):
+    """Where the kept quantizer has no implementation, conversion is refused instead of fusing it into a nonzero type."""
+    model = _dead_quantizer_model()
+    with pytest.warns(UserWarning, match='total bitwidth < 0'), pytest.raises(NotImplementedError, match=reason):
+        convert_from_keras_model(model, output_dir=str(test_path / test_case_id), backend=backend, io_type=io_type)
