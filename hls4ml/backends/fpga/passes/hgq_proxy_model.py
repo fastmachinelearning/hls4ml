@@ -1,9 +1,11 @@
+import copy
 import warnings
 
 import numpy as np
 
+from hls4ml.backends.fpga.passes.clone import Clone
 from hls4ml.backends.template import FunctionCallTemplate
-from hls4ml.model.layers import Layer
+from hls4ml.model.layers import Activation, Layer
 from hls4ml.model.optimizer import OptimizerPass
 from hls4ml.model.optimizer.passes.hgq_proxy_model import FixedPointQuantizer, UnaryLUT
 from hls4ml.model.types import FixedPrecisionType, Source
@@ -86,16 +88,27 @@ class ProcessFixedPointQuantizerLayer(OptimizerPass):
             b_val = max(i_val + f_val, 2)
             i_val += b_val - (i_val + f_val)  # widen with integer bits to keep the step
 
-            inp_var = node.get_input_variable()
-            inp_var.type.precision = FixedPrecisionType(b_val, i_val, signed, node.RND, node.SAT)
+            precision = FixedPrecisionType(b_val, i_val, signed, node.RND, node.SAT)
             if any(np.unique(x).size > 1 for x in node.mask_kbi):
                 warnings.warn(
                     f'{node.name}: heterogeneous quantization is not supported with io_stream, so the input is quantized '
-                    f'to the single type {inp_var.type.precision} and the output is no longer bit-exact.',
+                    f'to the single type {precision} and the output is no longer bit-exact.',
                     stacklevel=1,
                 )
 
-            model.remove_node(node)
+            if isinstance(node.get_input_node(), Clone):
+                # clone outputs share one type so retyping here changes the other branch too, use a linear cast instead
+                attributes = copy.copy(node.attributes)
+                attributes['activation'] = 'linear'
+                attributes['table_size'] = -1
+                attributes['table_t'] = FixedPrecisionType(1, 0)
+                attributes['result_t'] = precision
+                linear = Activation(model, node.name, attributes, node.inputs, node.outputs)
+                linear.get_output_variable().type.precision = precision
+                model.replace_node(node, linear)
+            else:
+                node.get_input_variable().type.precision = precision
+                model.remove_node(node)
             return True
         else:
             backend = model.config.config['Backend']

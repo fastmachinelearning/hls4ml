@@ -3,8 +3,6 @@
 
 #include "defines.h"
 
-// hls-fpga-machine-learning insert weights
-
 // This file defines the interface to the kernel
 
 // currently this is fixed
@@ -22,8 +20,6 @@ namespace mynamespace {
 
 // Trace pipes only exist in the Python bridge library
 // hls-fpga-machine-learning insert trace pipes
-
-// hls-fpga-machine-learning namespace end
 
 class MyProjectID;
 

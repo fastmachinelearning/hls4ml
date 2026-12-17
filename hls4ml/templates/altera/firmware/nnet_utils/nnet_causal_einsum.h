@@ -43,7 +43,8 @@ template <typename data_T, typename CONFIG_T> struct CausalState {
     [[intel::singlepump]] data_T dg_causal_buff[BANK_ELEMS][N_BANKS];
 };
 
-template <typename data_T, typename CONFIG_T>
+// pipe_T is only here so each model gets its own state since pipes are in the project namespace
+template <typename data_T, typename CONFIG_T, typename pipe_T>
 device_global<CausalState<data_T, CONFIG_T>, decltype(properties(device_image_scope, host_access_none))> causal_state_;
 
 // reads a contraction length unit from stream used for datas of dimension > 2
@@ -58,7 +59,6 @@ void read_causal_pipe(data_buf_T buff, unsigned i, unsigned write_ptrs,
     constexpr unsigned L1 = CONFIG_T::n_free1;
     constexpr unsigned CTX = CONFIG_T::n_ctx;
 
-    // Only used when contracting along C, where the dot-product stream is 1xC
     static_assert(!CONFIG_T::contract_dim && CAUSAL_PIPE_SIZE == C && L1 == 1,
                   "read_causal_pipe assumes the 1xC dot-product stream layout");
 
@@ -135,14 +135,14 @@ template <class data0_pipe, class data1_pipe, class res_pipe, typename CONFIG_T>
     constexpr unsigned accum_T_accum_bits = (CONFIG_T::contract_dim) ? ceil_log2(CTX) : ceil_log2(C);
     constexpr unsigned accum_T_width = data0_T::width + data1_T::width + accum_T_accum_bits;
     constexpr unsigned accum_T_integer = data0_T::i_width + data1_T::i_width + accum_T_accum_bits;
-    using accum_T = ac_fixed<accum_T_width, accum_T_integer, res_T::sign>;
+    using accum_T = ac_fixed<accum_T_width, accum_T_integer, data0_T::sign || data1_T::sign>;
 
     // initialise the buffers to read into
     [[intel::fpga_register]] data0_T data_vect_buffer[CONFIG_T::contract_dim ? L0 : C];
     [[intel::fpga_register]] res_buf_T res_buffer;
 
     //######## REQUIRED AS GLOBAL PER LAYER NOT PER FUNC CALL ########
-    auto &causal_buff = causal_state_<data1_T, CONFIG_T>.get().dg_causal_buff;
+    auto &causal_buff = causal_state_<data1_T, CONFIG_T, data1_pipe>.get().dg_causal_buff;
     //################################################################
 
     // The pointers should only exist per invocation, not in between.

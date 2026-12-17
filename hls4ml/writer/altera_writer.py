@@ -262,8 +262,8 @@ class AlteraWriter(Writer):
                             newline += indent + f'auto {inp.name} = {inp.pipe_name}::read();\n'
                     # for streaming we don't need to read it in
 
-                # The banks of external parameters are device_globals, which must be defined in one
-                # translation unit only, all other weights are included from myproject.h
+                # external banks are device_globals so they can only be defined in one translation unit,
+                # rest of the weights are in parameters.h
                 elif '// hls-fpga-machine-learning insert weights' in line:
                     newline = line
                     for w in external:
@@ -375,7 +375,7 @@ class AlteraWriter(Writer):
         ):
             model_inputs = model.get_input_variables()
             model_outputs = model.get_output_variables()
-            model_brams = [var for var in model.get_weight_variables() if var.storage.lower() == 'bram']
+            # model_brams = [var for var in model.get_weight_variables() if var.storage.lower() == 'bram']
             external = get_external_parameters(model)
             banks = model.config.get_config_value('ParameterBanks', 1)
 
@@ -396,15 +396,6 @@ class AlteraWriter(Writer):
 
                 elif 'MyProject' in line:
                     newline = line.replace('MyProject', convert_to_pascal_case(project_name))
-
-                # Layer configs in parameters.h refer to these weights, so they are needed before it
-                # The banks of external parameters are included from myproject.cpp only
-                elif '// hls-fpga-machine-learning insert weights' in line:
-                    newline = line
-                    for layer in model.get_layers():
-                        for w in layer.get_weights():
-                            if w not in model_brams and w.storage != 'external':
-                                newline += f'#include "weights/{w.name}.h"\n'
 
                 # Declarations for the inputs. May need modification when io_stream is supported
                 elif '// hls-fpga-machine-learning insert inputs' in line:
@@ -510,6 +501,16 @@ class AlteraWriter(Writer):
                         includes.add('nnet_utils/nnet_stream.h')  # for clone_stream
                     for include in sorted(includes):
                         newline += '#include "%s"\n' % include
+
+                # some configs hold their weights so include them here, this also keeps them out of the bridge
+                # external banks are in myproject.cpp
+                elif '// hls-fpga-machine-learning insert weights' in line:
+                    newline = line
+                    model_brams = [var for var in model.get_weight_variables() if var.storage.lower() == 'bram']
+                    for layer in model.get_layers():
+                        for w in layer.get_weights():
+                            if w not in model_brams and w.storage != 'external':
+                                newline += f'#include "weights/{w.name}.h"\n'
 
                 elif '// hls-fpga-machine-learning insert layer-config' in line:
                     newline = line

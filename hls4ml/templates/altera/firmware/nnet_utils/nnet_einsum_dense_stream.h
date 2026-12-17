@@ -45,7 +45,7 @@ template <class data_pipe, class res_pipe, typename CONFIG_T> void einsum_dense_
     using Dense_out_T = typename ExtractPipeType<res_pipe>::value_type;
     using Dense_in_data_T = typename Dense_in_T::value_type;
     using Dense_concat_T = nnet::array<Dense_in_data_T, C>;
-    using Dense_heads_T = nnet::array<Dense_in_data_T, L1>;
+    using Dense_heads_T = nnet::array<typename Dense_out_T::value_type, L1>;
 
     [[intel::fpga_register]] Dense_in_T dense_in;
     [[intel::fpga_register]] Dense_out_T dense_out;

@@ -67,9 +67,10 @@ class QMultiHeadAttentionHandler(QLayerHandler):
         )
         assert n_mask_def <= 1, f'Layer {layer.name} has {n_mask_def} masks defined, expected at most 1'
 
-        return self._handle(layer, tensor_q, tensor_O, node_index, tensor_k, tensor_v)
+        causal = bool(bound.arguments.get('use_causal_mask', False))
+        return self._handle(layer, tensor_q, tensor_O, node_index, tensor_k, tensor_v, causal)
 
-    def _handle(self, layer, tensor_q, tensor_O, node_index, tensor_k, tensor_v):
+    def _handle(self, layer, tensor_q, tensor_O, node_index, tensor_k, tensor_v, causal=False):
         from hgq.layers import QEinsum
         from keras import KerasTensor
 
@@ -87,8 +88,8 @@ class QMultiHeadAttentionHandler(QLayerHandler):
         n_head = layer.num_heads
         score_batch_shape = (None, n_head, *Q_batch_shape[1:-2], *K_batch_shape[1:-2])
 
-        # Keras computes the scores as einsum(equation, key, query). Take the query first instead, which the
-        # streamed (causal) einsum needs, and swap the operand subscripts so the scores keep their layout.
+        # keras does einsum(equation, key, query) but causal einsum needs query first, so swap the subscripts
+        # to keep the same score layout
         eq_in, eq_out = layer._dot_product_equation.split('->')
         eq_k, eq_q = eq_in.split(',')
         einsum_QK = QEinsum(f'{eq_q},{eq_k}->{eq_out}', name=f'{layer.name}_QK', enable_iq=False, enable_oq=False)
@@ -130,16 +131,17 @@ class QMultiHeadAttentionHandler(QLayerHandler):
             conf['name'] = f'{layer.name}_{conf["name"]}'
 
         if self.backend == 'Altera':
+            causal_self_attention = causal and tuple(tensor_q.shape[1:-1]) == tuple(tensor_k.shape[1:-1])
             for conf in configs:
-                if f'{layer.name}_QK' in conf['name']:
-                    conf['contract_dim'] = 'embedding'
-                elif f'{layer.name}_aV' in conf['name']:
-                    conf['contract_dim'] = 'context'
-                conf['context_len'] = np.prod(tensor_q.shape[1:-1])
+                conf['context_len'] = int(np.prod(tensor_q.shape[1:-1]))
                 conf['n_head'] = n_head
-
-                if 'output' in conf['name']:
-                    conf['opt_dense'] = True
+                conf['causal_self_attention'] = causal_self_attention
+            for conf in config_einsum_KQ:
+                conf['contract_dim'] = 'embedding'
+            for conf in config_einsum_sV:
+                conf['contract_dim'] = 'context'
+            for conf in config_to_O:
+                conf['opt_dense'] = True
 
         return configs
 

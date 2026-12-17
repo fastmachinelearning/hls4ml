@@ -35,7 +35,7 @@ relying on pipelining within the task for good performance. In contrast, the Vit
 with ``io_parallel``.
 
 Multi-head attention with io_stream
-==================================
+===================================
 
 With ``io_stream``, the Altera backend supports the causal multi-head self-attention of HGQ2
 (``QMultiHeadAttention`` called with ``use_causal_mask=True``). The query, key and value inputs are streamed one token
@@ -46,18 +46,15 @@ between them masks the positions of tokens that have not arrived yet.
 
 Limitations:
 
-* Only causal self-attention is supported: the query, key and value inputs have the same sequence length, and a
-  model without ``use_causal_mask=True`` gives wrong results.
+* Only causal self-attention is supported: the query, key and value inputs have the same sequence length, and the
+  layer is called with ``use_causal_mask=True``. Other attention layers stop with an error, and so does a softmax
+  implementation other than ``stable`` inside the attention.
 * A streamed tensor has a single type. A heterogeneous activation quantizer is therefore replaced with one type that
   holds the value of every element, keeping its rounding and saturation modes, and hls4ml warns that the output is
   no longer bit-exact. Use homogeneous quantizers (for example ``heterogeneous_axis=None`` in HGQ2) for a bit-exact
   model.
-* Other ``Einsum`` layers are not supported with ``io_stream`` for the time being, except a causal einsum outside of
-  attention, for which the context length is given in the ``ContextLength`` key of the configuration:
-
-.. code-block:: python
-
-    hls_config = {'Model': {'Precision': 'ac_fixed<16,6>', 'ReuseFactor': 1}, 'ContextLength': 256}
+* Other ``Einsum`` layers are not supported with ``io_stream`` for the time being, nor ``EinsumDense`` layers that
+  contract an axis other than the last one.
 
 Namespace
 =========

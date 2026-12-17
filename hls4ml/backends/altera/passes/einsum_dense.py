@@ -18,7 +18,6 @@ dense_config_template = """struct config{index}_dense : nnet::dense_config {{
 
     static constexpr unsigned rf_pad = 0;
     static constexpr unsigned bf_pad = 0;
-    static constexpr bool argmax = {argmax};
 
     static constexpr unsigned reuse_factor = {reuse};
     static constexpr unsigned num_lanes = DIV_ROUNDUP(n_in, reuse_factor);
@@ -35,7 +34,7 @@ dense_config_template = """struct config{index}_dense : nnet::dense_config {{
     typedef {bias_t.name} bias_t;
     typedef {weight_t.name} weight_t;
 
-    // The backend stores the kernel as (I, L1, C), the row-major (n_out, n_in) layout dense_resource expects
+    // weights are stored as (I, L1, C) which is the row-major (n_out, n_in) layout dense_resource expects
     [[intel::fpga_memory, intel::numbanks(num_banks),
     intel::bankwidth(sizeof(weight_t::value_type))]] static constexpr weight_t weights = {w};
     static constexpr bias_t biases = {b};
@@ -63,7 +62,6 @@ einsum_dense_config_template = """
 
     static constexpr bool opt_dense = {opt_dense};
     static constexpr unsigned n_head = {n_head};
-    static constexpr bool argmax = {argmax};
 
     {kernel_config};
 
@@ -85,10 +83,6 @@ einsum_dense_da_function_template = 'nnet::einsum_dense<{input_t}, {output_t}, {
 
 einsum_dense_stream_function_template = (
     'task_sequence<nnet::einsum_dense_stream<{input_pipe}, {output_pipe}, {config}>> {name};'
-)
-
-einsum_dense_stream_function_template_max_invoc = (
-    'task_sequence<nnet::einsum_dense_stream<{input_pipe}, {output_pipe}, {config}>,{maxinvoc}>  {name};'
 )
 
 einsum_dense_stream_function_template_async = '{name}.async();'
@@ -114,7 +108,6 @@ class EinsumDenseConfigTemplate(LayerConfigTemplate):
 
         dense_params['n_in'] = node.attributes['n_contract']
         dense_params['n_out'] = node.attributes['n_free_kernel']
-        dense_params.setdefault('argmax', 'false')
 
         if node.attributes['n_inplace'] == 1:
             dense_params['nzeros'] = node.get_weights('weight').nzeros  # type: ignore
@@ -142,10 +135,6 @@ class EinsumDenseConfigTemplate(LayerConfigTemplate):
         params['n_free_kernel'] = node.attributes['n_free_kernel']
         params['n_contract'] = node.attributes['n_contract']
         params['n_inplace'] = node.attributes['n_inplace']
-        params.setdefault('argmax', 'false')
-
-        params['weight_arr_name'] = node.get_weights('weight').name
-        params['bias_arr_name'] = node.get_weights('bias').name
 
         params['opt_dense'] = 1 if 'opt_dense' in node.attributes else 0
         params['n_head'] = 1 if 'n_head' not in node.attributes else node.attributes['n_head']
@@ -171,6 +160,18 @@ class EinsumDenseConfigTemplate(LayerConfigTemplate):
         params['dense_bias_size'] = node.attributes['n_free_data']
 
         streamed = node.model.config.get_config_value('IOType') == 'io_stream'
+        if streamed:
+            # streamed kernel only contracts the last axis with the same kernel for every row, n_head is only
+            # used when heads are gathered into one word
+            n_head = node.attributes.get('n_head', 1)
+            gather = 'opt_dense' in node.attributes
+            n_in_word = node.get_input_variable().type.n_elem * (n_head if gather else 1)
+            n_out_word = node.get_output_variable().type.n_elem * (1 if gather else n_head)
+            if (n_in_word, n_out_word, params['n_inplace']) != (params['n_contract'], params['n_free_kernel'], 1):
+                raise NotImplementedError(
+                    f'EinsumDense layer {node.name} ({node.attributes["equation"]}): with io_stream, the Altera backend '
+                    'only supports contracting the last axis of the input, with the same kernel for every row.'
+                )
 
         # by-pass transpose config since its not used in streamed kernel
         if not streamed:
@@ -245,7 +246,5 @@ class EinsumDenseStreamFunctionTemplate(StreamFunctionCallTemplate):
     def format(self, node):
         params = self._default_function_params(node)
         params['name'] = node.name
-        params['w'] = node.get_weights('weight').name
-        params['b'] = node.get_weights('bias').name
 
         return self.template.format(**params)

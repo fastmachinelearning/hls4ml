@@ -276,10 +276,13 @@ template <class data_pipe, class res_pipe, typename CONFIG_T> void softmax_stabl
     using res_arr_T = typename ExtractPipeType<res_pipe>::value_type;
     constexpr unsigned input_arr_size = std::tuple_size<input_arr_t>{};
     using input_t = typename input_arr_t::value_type;
+    constexpr unsigned multiplier_limit = DIV_ROUNDUP(input_arr_size, CONFIG_T::reuse_factor);
+    constexpr unsigned pipeline = input_arr_size / multiplier_limit;
 
     [[intel::fpga_register]] input_t data_array[input_arr_size];
     // In causal version input_arr_size is ALWAYS equal to ctx_len
-    assert(CONFIG_T::ctx_len == input_arr_size);
+    static_assert(CONFIG_T::ctx_len == 0 || CONFIG_T::ctx_len == input_arr_size,
+                  "The causal softmax expects one context-length row per pipe word");
 
     [[intel::fpga_register]] bool mask[input_arr_size];
     [[intel::fpga_register]] bool next_unmask[input_arr_size];
@@ -297,7 +300,7 @@ template <class data_pipe, class res_pipe, typename CONFIG_T> void softmax_stabl
         head_track[i] = (i == 0);
 
 SoftmaxArrayLoop:
-    for (unsigned i = 0; i < CONFIG_T::n_in / input_arr_size; i++) {
+    [[intel::initiation_interval(pipeline)]] for (unsigned i = 0; i < CONFIG_T::n_in / input_arr_size; i++) {
 
         typename ExtractPipeType<res_pipe>::value_type out_pack;
 
@@ -327,7 +330,6 @@ SoftmaxArrayLoop:
         for (unsigned j = 0; j < input_arr_size; j++) {
             unsigned x = softmax_idx_from_real_val<typename CONFIG_T::inp_norm_t, CONFIG_T::exp_table_size>(d_xi_xmax[j]);
             // The maximum is exactly exp(0) = 1, which keeps it strictly above anything else in the first bucket
-            // Masked (future) positions of the causal softmax contribute nothing
             exp_res[j] = mask[j] ? ((d_xi_xmax[j] == 0) ? typename CONFIG_T::exp_table_t(1) : CONFIG_T::exp_table[x])
                                  : typename CONFIG_T::exp_table_t(0);
         }
@@ -514,53 +516,6 @@ template <class data_pipe, class res_pipe, typename CONFIG_T> void softmax_strea
     } else { // Default to stable
         softmax_stable_stream<data_pipe, res_pipe, CONFIG_T>();
     }
-}
-
-// *************************************************
-//       Multidimensional Softmax
-// *************************************************
-template <class data_pipe, class res_pipe, typename CONFIG_T> inline void softmax_multidim_stream() {
-
-    using data_pipe_T = typename ExtractPipeType<data_pipe>::value_type;
-    using data_T = typename data_pipe_T::value_type;
-    using res_pipe_T = typename ExtractPipeType<res_pipe>::value_type;
-    using res_T = typename res_pipe_T::value_type;
-    using in_slice_arr_T = nnet::array<data_T, CONFIG_T::n_slice>;
-    using out_slice_arr_T = nnet::array<res_T, CONFIG_T::n_slice>;
-
-    using slice_config = softmax_multidim_slice_config<CONFIG_T>;
-
-    [[intel::fpga_register]] data_pipe_T buffer_in;
-    [[intel::fpga_register]] res_pipe_T buffer_out;
-    [[intel::fpga_register]] in_slice_arr_T smax_slice_in;
-    [[intel::fpga_register]] out_slice_arr_T smax_slice_out;
-
-    buffer_in = data_pipe::read();
-
-    #pragma unroll
-    for (unsigned i = 0; i < CONFIG_T::n_outer; i++) {
-        unsigned outer_offset = i * CONFIG_T::n_slice * CONFIG_T::n_inner;
-        #pragma unroll
-        for (unsigned k = 0; k < CONFIG_T::n_inner; k++) {
-
-            // TODO: Access might be inefficient consider data rearrangement
-            #pragma unroll
-            for (unsigned j = 0; j < CONFIG_T::n_slice; j++) {
-                unsigned idx = outer_offset + j * CONFIG_T::n_inner + k;
-                smax_slice_in[j] = buffer_in[idx];
-            }
-
-            nnet::softmax<in_slice_arr_T, out_slice_arr_T, slice_config>(smax_slice_in, smax_slice_out);
-
-            #pragma unroll
-            for (unsigned j = 0; j < CONFIG_T::n_slice; j++) {
-                unsigned idx = outer_offset + j * CONFIG_T::n_inner + k;
-                buffer_out[idx] = smax_slice_out[j];
-            }
-        }
-    }
-
-    res_pipe::write(buffer_out);
 }
 
 // *************************************************
