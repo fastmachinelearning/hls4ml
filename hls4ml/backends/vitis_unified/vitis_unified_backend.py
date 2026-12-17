@@ -18,6 +18,8 @@ from hls4ml.report import parse_vitis_unified_report
 
 
 class VitisUnifiedBackend(VitisBackend):
+    supported_features_from = VitisBackend
+
     def __init__(self, name='VitisUnified'):
         super().__init__(name=name)
 
@@ -217,9 +219,6 @@ class VitisUnifiedBackend(VitisBackend):
         config['VitisUnifiedConfig']['InputDtype'] = input_type  # float, double or ap_fixed<a,b>
         config['VitisUnifiedConfig']['OutputDtype'] = output_type  # float, double or ap_fixed<a,b>
 
-        if io_type != 'io_stream':
-            raise Exception('io_type must be io_stream')
-
         return config
 
     def get_default_flow(self):
@@ -244,3 +243,6 @@ class VitisUnifiedBackend(VitisBackend):
             'fifo_depth_profiling', profiling_passes, requires=[self._default_flow], backend=self.name
         )
         register_flow('fifo_depth_optimization', writer_passes, requires=[profiling_flow], backend=self.name)
+
+        advisor_passes = ['vitisunified:fifo_depth_optimization_advisor'] + writer_passes
+        register_flow('fifo_depth_optimization_advisor', advisor_passes, requires=[self._default_flow], backend=self.name)

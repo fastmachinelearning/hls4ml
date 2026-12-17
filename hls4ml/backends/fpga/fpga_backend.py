@@ -317,12 +317,14 @@ class FPGABackend(Backend):
                     'The ReuseFactor of the layer applies to all of its multiplications.'
                 )
 
-    def set_closest_reuse_factor(self, layer, n_in, n_out, attribute='reuse_factor', include_max_rf=True):
+    def set_closest_reuse_factor(self, layer, n_in, n_out, attribute='reuse_factor', include_max_rf=True, max_rf=None):
         assert attribute is not None, 'Reuse factor attribute cannot be None'
 
         valid_rf = self.get_valid_reuse_factors(n_in, n_out)
         if not include_max_rf:
             valid_rf.pop()
+        if max_rf is not None:
+            valid_rf = [rf for rf in valid_rf if rf <= max_rf]
         chosen_rf = layer.get_attr(attribute)
         if chosen_rf not in valid_rf:
             closest_rf = self.get_closest_reuse_factor(valid_rf, chosen_rf)
@@ -364,9 +366,9 @@ class FPGABackend(Backend):
     def validate_softmax_axis(self, layer):
         """Check that softmax is along a supported axis, and canonicalize the last axis to -1.
 
-        With io_stream, only softmax along the last axis is supported. With io_parallel, Vivado and Vitis also
-        support other axes, as described by n_outer and n_inner; a different axis with n_outer and n_inner
-        describing the last axis is rejected. Altera currently only supports softmax along the last axis.
+        With io_stream, only softmax along the last axis is supported. With io_parallel, Vivado, Vitis and Altera
+        also support other axes, as described by n_outer and n_inner; a different axis with n_outer and n_inner
+        describing the last axis is rejected.
         """
         shape = layer.get_input_variable().shape
         axis = layer.get_attr('axis', -1)
@@ -618,8 +620,6 @@ class FPGABackend(Backend):
             stride_width = stride
 
         # Current limitations
-        assert kernel_height == kernel_width
-        assert stride_height == stride_width
         assert pad == 0
 
         if kernel_height >= stride_height:

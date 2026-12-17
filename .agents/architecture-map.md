@@ -72,10 +72,12 @@ compare it exactly. Read such settings with `layer.get_attr()`, not from the con
 
 - A `Flow` (`model/flow/flow.py`) is a named list of pass names plus a `requires` list of other flows.
   `apply_flow` walks requirements depth first and skips flows already applied.
-- Three flows are registered by the core, without a backend prefix, in `model/optimizer/__init__.py`:
-  `parse_qonnx`, `convert` (frontend cleanups, ending with `infer_precision_types`), and `optimize`. Every
-  backend's `init_layers` requires the core `optimize`. Note the name collision: an unprefixed `optimize` in a
-  `requires` list is the core flow, while `vivado:optimize` is a different, backend-owned flow.
+- Four flows are registered by the core, without a backend prefix, in `model/optimizer/__init__.py`:
+  `parse_qonnx`, `convert` (frontend cleanups, ending with `infer_precision_types`), `optimize`, and
+  `check_support`, which checks the model against the backend's `supported_features.yaml` (see
+  [**optimizer passes**](optimizer-passes.md)). Every backend's `init_layers` requires `check_support`, which
+  requires the core `optimize`. Note the name collision: an unprefixed `optimize` in a `requires` list is the
+  core flow, while `vivado:optimize` is a different, backend-owned flow.
 - Passes are registered globally in `optimizer_map`, prefixed with the backend name:
   `vivado:distributed_arithmetic_codegen`. Backends discover them automatically — `Backend._init_file_optimizers`
   (`backends/backend.py`) scans the `passes/` directory of **`[*self.__class__.__bases__, self.__class__]`**,

@@ -173,10 +173,9 @@ class Layer(Serializable):
             exp_attr = all_attributes.pop(attr_name, None)
             if exp_attr is not None:
                 if not exp_attr.validate_value(attr_value):
-                    expected = f'one of {exp_attr.choices}' if isinstance(exp_attr, ChoiceAttribute) else exp_attr.value_type
                     raise Exception(
                         'Unexpected value of attribute "{}" of layer "{}" ({}). Expected {}, got {} ({})'.format(
-                            attr_name, self.name, self.class_name, expected, type(attr_value), attr_value
+                            attr_name, self.name, self.class_name, exp_attr.describe_expected(), type(attr_value), attr_value
                         )
                     )
                 if isinstance(exp_attr, ChoiceAttribute):
@@ -316,6 +315,12 @@ class Layer(Serializable):
             name='bias', var_name='b{index}', type_name=type_name, precision=precision, data=data, quantizer=quantizer
         )
 
+    def _get_po2_bias_precision(self, po2_precision, data):
+        if 'bias' in (self.get_attr('external_parameters') or ()):
+            # Other values can be loaded later
+            return po2_precision.range_precision()
+        return po2_precision.value_precision(data)
+
     def add_weights_variable(self, name, var_name=None, type_name=None, precision=None, data=None, quantizer=None):
         if var_name is None:
             var_name = name + '{index}'
@@ -341,8 +346,8 @@ class Layer(Serializable):
             precision = quantizer.hls_type
             type_name = name + '{index}_t'
             data = quantizer(data)
-            if isinstance(quantizer.hls_type, ExponentPrecisionType) and name == 'bias':
-                precision = quantizer.hls_type.value_precision(data)
+            if isinstance(quantizer.hls_type, ExponentPrecisionType) and 'bias' in name:
+                precision = self._get_po2_bias_precision(quantizer.hls_type, data)
             elif isinstance(quantizer.hls_type, ExponentPrecisionType):
                 exponent_type = True
 
@@ -497,6 +502,9 @@ class Dense(Layer):
         WeightAttribute('bias'),
         TypeAttribute('weight'),
         TypeAttribute('bias'),
+        ConfigurableAttribute(
+            'external_parameters', value_type=typing.Sequence, default=(), description=descriptions.external_parameters
+        ),
     ]
 
     def initialize(self):
@@ -539,6 +547,9 @@ class Conv1D(Layer):
         WeightAttribute('bias'),
         TypeAttribute('weight'),
         TypeAttribute('bias'),
+        ConfigurableAttribute(
+            'external_parameters', value_type=typing.Sequence, default=(), description=descriptions.external_parameters
+        ),
     ]
 
     def initialize(self):
@@ -644,6 +655,9 @@ class Conv2D(Layer):
         WeightAttribute('bias'),
         TypeAttribute('weight'),
         TypeAttribute('bias'),
+        ConfigurableAttribute(
+            'external_parameters', value_type=typing.Sequence, default=(), description=descriptions.external_parameters
+        ),
     ]
 
     def initialize(self):
@@ -709,7 +723,9 @@ class Conv2DBatchnorm(Conv2D):
         if bias_q is not None:
             self.weights['bias'].data = bias_q(folded_bias)
             if isinstance(bias_q.hls_type, ExponentPrecisionType):
-                self.weights['bias'].update_precision(bias_q.hls_type.value_precision(self.weights['bias'].data))
+                self.weights['bias'].update_precision(
+                    self._get_po2_bias_precision(bias_q.hls_type, self.weights['bias'].data)
+                )
         else:
             self.weights['bias'].data = folded_bias
 
@@ -1582,13 +1598,15 @@ class SimpleRNN(Layer):
             )
 
         # weights
-        self.add_weights()
+        self.add_weights(quantizer=self.get_attr('weight_quantizer'))
 
         # recurrent weights
-        self.add_weights_variable(name='recurrent_weight', var_name='wr{index}')
+        self.add_weights_variable(
+            name='recurrent_weight', var_name='wr{index}', quantizer=self.get_attr('recurrent_weight_quantizer')
+        )
 
         # biases
-        self.add_weights_variable(name='bias', var_name='b{index}')
+        self.add_weights_variable(name='bias', var_name='b{index}', quantizer=self.get_attr('bias_quantizer'))
         if 'pytorch' in self.attributes.keys():
             self.add_weights_variable(name='recurrent_bias', var_name='br{index}')
 
@@ -1631,14 +1649,19 @@ class LSTM(Layer):
             )
 
         # weights
-        self.add_weights()
+        self.add_weights(quantizer=self.get_attr('weight_quantizer'))
 
         # recurrent weights
         recurrent_weight = self.get_attr('recurrent_weight_data')
-        self.add_weights_variable(name='recurrent_weight', var_name='wr{index}', data=recurrent_weight)
+        self.add_weights_variable(
+            name='recurrent_weight',
+            var_name='wr{index}',
+            data=recurrent_weight,
+            quantizer=self.get_attr('recurrent_weight_quantizer'),
+        )
 
         # biases
-        self.add_weights_variable(name='bias', var_name='b{index}')
+        self.add_weights_variable(name='bias', var_name='b{index}', quantizer=self.get_attr('bias_quantizer'))
 
         if 'pytorch' in self.attributes.keys():
             self.add_weights_variable(name='recurrent_bias', var_name='br{index}')
@@ -1686,14 +1709,16 @@ class GRU(Layer):
             )
 
         # weights
-        self.add_weights()
+        self.add_weights(quantizer=self.get_attr('weight_quantizer'))
 
         # recurrent weights
-        self.add_weights_variable(name='recurrent_weight', var_name='wr{index}')
+        self.add_weights_variable(
+            name='recurrent_weight', var_name='wr{index}', quantizer=self.get_attr('recurrent_weight_quantizer')
+        )
 
         # biases
-        self.add_weights_variable(name='bias', var_name='b{index}')
-        self.add_weights_variable(name='recurrent_bias', var_name='br{index}')
+        self.add_weights_variable(name='bias', var_name='b{index}', quantizer=self.get_attr('bias_quantizer'))
+        self.add_weights_variable(name='recurrent_bias', var_name='br{index}', quantizer=self.get_attr('bias_quantizer'))
 
 
 class TimeDistributed(Layer):

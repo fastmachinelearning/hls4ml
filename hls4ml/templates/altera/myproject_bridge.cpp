@@ -16,6 +16,7 @@ std::map<std::string, void *> *trace_outputs = NULL;
 } // namespace nnet
 
 extern "C" {
+// hls-fpga-machine-learning insert external parameters
 
 struct trace_data {
     const char *name;

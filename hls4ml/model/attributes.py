@@ -49,6 +49,10 @@ class Attribute:
         else:
             return True  # Meaning we don't care
 
+    def describe_expected(self):
+        """Returns a description of the accepted values, used in the error raised by a failed validation."""
+        return str(self.value_type)
+
     @property
     def config_name(self):
         """Returns the name of the attribute as it will appear in the ``attribute`` dict of the layer instance.
@@ -122,6 +126,9 @@ class ChoiceAttribute(Attribute):
             if value == choice or (isinstance(value, str) and isinstance(choice, str) and value.lower() == choice.lower()):
                 return choice
         return None
+
+    def describe_expected(self):
+        return f'one of {self.choices}'
 
     def __eq__(self, other: object) -> bool:
         base_eq = super().__eq__(other)
