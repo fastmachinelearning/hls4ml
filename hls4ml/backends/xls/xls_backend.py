@@ -21,7 +21,8 @@ import numpy as np
 
 from hls4ml.backends import FPGABackend
 from hls4ml.model.flow import register_flow
-from hls4ml.model.optimizer import get_backend_passes
+from hls4ml.model.layers import Softmax
+from hls4ml.model.optimizer import get_backend_passes, layer_optimizer
 
 
 class XLSBackend(FPGABackend):
@@ -122,6 +123,10 @@ class XLSBackend(FPGABackend):
         ]
 
         self._default_flow = register_flow('ip', None, requires=ip_flow_requirements, backend=self.name)
+
+    @layer_optimizer(Softmax)
+    def init_softmax(self, layer):
+        self.validate_softmax_axis(layer, last_axis_only=True)
 
     def get_default_flow(self) -> str:
         return self._default_flow
