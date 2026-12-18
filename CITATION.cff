@@ -4,9 +4,9 @@ type: software
 authors:
 - given-names: "FastML Team"
 title: "hls4ml"
-version: "v1.3.1"
-date-released: "2026-11-23"
-doi: 10.5281/zenodo.24467770
+version: "v1.4.0"
+date-released: "YYYY-MM-DD"
+doi: 10.5281/zenodo.NNNNNNNN
 repository-code: "https://github.com/fastmachinelearning/hls4ml"
 url: "https://fastmachinelearning.org/hls4ml"
 keywords:
