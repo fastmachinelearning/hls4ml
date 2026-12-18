@@ -54,10 +54,10 @@ hls4ml.utils.fetch_example_list()
 ```
 
 ### Building a project
-We will build the project using Xilinx Vivado HLS, which can be downloaded and installed from [here](https://www.xilinx.com/products/design-tools/vivado/integration/esl-design.html). Alongside Vivado HLS, hls4ml also supports Vitis HLS, Intel HLS, Catapult HLS and Altera HLS IP Gen. The target backend can be changed using the `backend` argument when building the model.
+We will build the project with the default Vitis backend, which uses AMD Vitis HLS. Vitis can be downloaded and installed from [here](https://www.xilinx.com/support/download/index.html/content/xilinx/en/downloadNav/vitis.html). Alongside Vitis HLS, hls4ml also supports Catapult HLS, Altera HLS IP Gen and the deprecated Vivado HLS. The target backend can be changed using the `backend` argument when converting the model.
 
 ```Python
-# Use Vivado HLS to synthesize the model
+# Use Vitis HLS to synthesize the model
 # This might take several minutes
 hls_model.build()
 

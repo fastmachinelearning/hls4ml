@@ -30,11 +30,11 @@ class HLSConfig(Serializable):
 
     def __init__(self, config):
         self.config = config
-        self.backend = get_backend(self.config.get('Backend', 'Vivado'))
+        self.backend = get_backend(self.config.get('Backend', 'Vitis'))
         if self.backend.name == 'Vivado':
             warnings.warn(
                 'The Vivado backend is deprecated and will be removed after hls4ml 1.4.0. Use the Vitis backend instead '
-                "(backend='Vitis'). Vivado is also the backend used when none is given.",
+                "(backend='Vitis').",
                 FutureWarning,
                 stacklevel=2,
             )

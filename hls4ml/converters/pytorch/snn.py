@@ -197,7 +197,7 @@ def parse_streaming_snn_layer(operation, layer_name, input_names, input_shapes, 
     assert operation == 'StreamingSNN'
 
     # Checked here, since other backends would silently skip the layer. The config helpers parse without a backend.
-    backend = config.get('Backend', 'Vivado' if 'HLSConfig' in config else 'Vitis')
+    backend = config.get('Backend', 'Vitis')
     io_type = config.get('IOType', 'io_parallel')
     if str(backend).lower() != 'vitis' or io_type != 'io_parallel':
         raise NotImplementedError(

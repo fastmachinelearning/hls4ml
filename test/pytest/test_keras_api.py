@@ -664,3 +664,12 @@ def test_vivado_backend_deprecation_warning(test_case_id, backend):
         hls4ml.converters.convert_from_keras_model(model, backend=backend, output_dir=str(test_root_path / test_case_id))
     vivado_warnings = [w for w in caught if w.category is FutureWarning and 'Vivado backend is deprecated' in str(w.message)]
     assert bool(vivado_warnings) == (backend == 'Vivado')
+
+
+def test_default_backend_is_vitis(test_case_id):
+    model = tf.keras.models.Sequential([Dense(4, input_shape=(8,))])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        hls_model = hls4ml.converters.convert_from_keras_model(model, output_dir=str(test_root_path / test_case_id))
+    assert hls_model.config.get_config_value('Backend') == 'Vitis'
+    assert not [w for w in caught if 'Vivado backend is deprecated' in str(w.message)]
