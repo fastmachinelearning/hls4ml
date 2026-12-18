@@ -745,7 +745,7 @@ def test_random_crop_same_shape_is_noop(test_case_id):
         ((-1, -2), (3, 4), (4, 5)),
     ],
 )
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
 @pytest.mark.parametrize('io_type', ['io_parallel'])
 def test_dot_2d(test_case_id, axes, s0, s1, backend, io_type):
     inp1 = keras.layers.Input(s0)
@@ -768,7 +768,7 @@ def test_dot_2d(test_case_id, axes, s0, s1, backend, io_type):
     np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0, atol=0.02)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
 @pytest.mark.parametrize('io_type', ['io_parallel'])
 def test_dot_2d_then_dense(test_case_id, backend, io_type):
     inp1 = keras.layers.Input((3, 4))
