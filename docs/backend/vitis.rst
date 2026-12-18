@@ -10,6 +10,9 @@ backend can be easily incorporated into a Vitis kernel.
 Users should generally use the **Vitis** backend for new designs that target AMD/Xilinx FPGAs; new ``hls4ml`` developments will not necessarily be backported to
 the **Vivado** backend.
 
+.. warning::
+    The **Vivado** backend is deprecated and will be removed after ``hls4ml`` 1.4.0. Use the **Vitis** backend instead.
+
 Known issues
 ============
 

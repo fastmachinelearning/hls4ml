@@ -7,6 +7,7 @@ import platform
 import shutil
 import threading
 import uuid
+import warnings
 from collections import OrderedDict
 
 import numpy as np
@@ -30,6 +31,13 @@ class HLSConfig(Serializable):
     def __init__(self, config):
         self.config = config
         self.backend = get_backend(self.config.get('Backend', 'Vivado'))
+        if self.backend.name == 'Vivado':
+            warnings.warn(
+                'The Vivado backend is deprecated and will be removed after hls4ml 1.4.0. Use the Vitis backend instead '
+                "(backend='Vitis'). Vivado is also the backend used when none is given.",
+                FutureWarning,
+                stacklevel=2,
+            )
 
         self.model_precision = {}
         self.layer_type_precision = {}
