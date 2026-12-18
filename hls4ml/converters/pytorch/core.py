@@ -214,6 +214,13 @@ def parse_layernorm_layer(operation, layer_name, input_names, input_shapes, node
         )
     layer['seq_len'] = input_shapes[0][-2]
 
+    # only the last dimension can be normalized; a longer normalized_shape would be silently reduced to it
+    if tuple(class_object.normalized_shape) != (input_shapes[0][-1],):
+        raise NotImplementedError(
+            f'Layer {layer_name}: LayerNorm with normalized_shape={tuple(class_object.normalized_shape)} is not supported; '
+            f'only normalization over the last dimension ({input_shapes[0][-1]},) is supported.'
+        )
+
     layer['axis'] = 2
 
     # with elementwise_affine=False (or bias=False) the weights do not exist; substitute identity values
