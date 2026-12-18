@@ -82,3 +82,27 @@ def test_activations(test_case_id, backend, activation, name, shape, io_type):
     hls_prediction = hls_model.predict(X).reshape(keras_prediction.shape)
 
     np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=2e-2, atol=2e-2)
+
+
+@pytest.mark.parametrize('precision', ['fixed<16,6>', 'fixed<24,10>'])
+@pytest.mark.parametrize('activation', ['softsign', 'softplus'])
+def test_activation_table_wide_input(test_case_id, activation, precision):
+    # The XLS lookup tables of these functions must stay accurate with a wide input type
+    X = np.random.default_rng(0).uniform(-16, 16, (1000, 8))
+
+    input = Input(shape=(8,))
+    keras_model = Model(inputs=input, outputs=Activation(activation)(input))
+
+    hls_config = hls4ml.utils.config_from_keras_model(
+        keras_model, granularity='name', default_precision=precision, backend='XLS'
+    )
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        keras_model, hls_config=hls_config, output_dir=output_dir, backend='XLS'
+    )
+    hls_model.compile()
+
+    keras_prediction = keras_model.predict(X)
+    hls_prediction = hls_model.predict(X).reshape(keras_prediction.shape)
+
+    np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0, atol=4e-2)
