@@ -42,7 +42,7 @@ def main():
     config_parser.add_argument('-d', '--dir', help='Project output directory', default='my-hls-test')
     config_parser.add_argument('-f', '--fpga', help='FPGA part', default='xcvu13p-flga2577-2-e')
     config_parser.add_argument('-bo', '--board', help='Board used.', default='pynq-z2')
-    config_parser.add_argument('-ba', '--backend', help='Backend to use (Vivado, VivadoAccelerator)', default='Vivado')
+    config_parser.add_argument('-ba', '--backend', help='Backend to use (e.g. Vitis, VivadoAccelerator)', default='Vitis')
     config_parser.add_argument('-c', '--clock', help='Clock frequency (ns)', type=int, default=5)
     config_parser.add_argument(
         '-g', '--granularity', help='Granularity of configuration. One of "model", "type" or "name"', default='model'

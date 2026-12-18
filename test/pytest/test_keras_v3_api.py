@@ -1,4 +1,5 @@
 import math
+import warnings
 from pathlib import Path
 
 import keras
@@ -808,3 +809,12 @@ def test_dot_rejects_batch_axis(test_case_id):
     model = keras.Model([inp1, inp2], out)
     with pytest.raises(NotImplementedError, match='batch axis'):
         _convert_parse_only(model, test_case_id)
+
+
+def test_keras3_no_keras2_deprecation_warning(test_case_id):
+    """Keras 3 models do not use the deprecated Keras 2 frontend, although its layer handlers serve as a fallback."""
+    model = keras.Sequential([keras.layers.Input((8,)), keras.layers.Dense(4)])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        hls4ml.converters.convert_from_keras_model(model, backend='Vitis', output_dir=str(test_root_path / test_case_id))
+    assert not [w for w in caught if 'Keras 2 frontend is deprecated' in str(w.message)]

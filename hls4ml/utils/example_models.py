@@ -100,7 +100,7 @@ def _load_example_config(model_name):
     return config
 
 
-def fetch_example_model(model_name, backend='Vivado'):
+def fetch_example_model(model_name, backend='Vitis'):
     """
     Download an example model (and example data & configuration if available) from github repo to working directory,
     and return the corresponding configuration:
