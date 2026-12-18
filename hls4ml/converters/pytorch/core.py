@@ -3,7 +3,7 @@ import math
 import numpy as np
 
 from hls4ml.converters.pytorch_to_hls import get_call_arg, pytorch_handler
-from hls4ml.utils.einsum_utils import _validate_einsum_expr
+from hls4ml.utils.einsum_utils import _validate_einsum_expr, strip_batch_dim
 
 
 @pytorch_handler('Constant')
@@ -250,15 +250,39 @@ def parse_einsum_layer(operation, layer_name, input_names, input_shapes, node, c
     layer['name'] = layer_name
     layer['inputs'] = input_names
 
-    # Need to set batch size to a real value instead of 'None'. Using '1' as dummy value
-    import copy
+    # The batch dimension is not part of the layer, so drop it from the equation and the shapes
+    equation = strip_batch_dim(node.args[0].replace(' ', ''), einsum_dense=False)
+    layer['inp0_shape'] = tuple(input_shapes[0][1:])
+    layer['inp1_shape'] = tuple(input_shapes[1][1:])
 
-    input_shapes_tmp = copy.deepcopy(input_shapes)
-    input_shapes_tmp[0][0] = 1
-    input_shapes_tmp[1][0] = 1
-    layer['inp0_shape'] = tuple(input_shapes_tmp[0])
-    layer['inp1_shape'] = tuple(input_shapes_tmp[1])
+    layer['equation'], out_shape = _validate_einsum_expr(equation, layer['inp0_shape'], layer['inp1_shape'])
+    layer['out_shape'] = out_shape if out_shape else (1,)  # Scalar output
 
-    layer['equation'], layer['out_shape'] = _validate_einsum_expr(node.args[0], layer['inp0_shape'], layer['inp1_shape'])
+    return layer, [input_shapes[0][0], *layer['out_shape']]
 
-    return layer, [shape for shape in input_shapes[0]]
+
+@pytorch_handler('matmul', 'bmm')
+def parse_matmul_layer(operation, layer_name, input_names, input_shapes, node, class_object, data_reader, config):
+    if any(n.op == 'get_attr' for n in node.all_input_nodes):
+        raise ValueError(f'{operation} with a parameter or constant operand is not supported')
+    if len(input_names) == 1:
+        input_names = input_names + input_names
+        input_shapes = input_shapes + input_shapes
+    if len(input_names) != 2 or len(input_shapes) != 2:
+        raise ValueError(f'{operation} requires two non-constant inputs, got {len(input_names)}')
+    s0, s1 = input_shapes[0], input_shapes[1]
+    if len(s0) != 3 or len(s1) != 3:
+        raise ValueError(f'{operation} only supports rank-3 inputs (including batch), got {s0} and {s1}')
+    if s0[0] != s1[0] or s0[2] != s1[1]:
+        raise ValueError(f'{operation} shape mismatch: {s0} and {s1}')
+
+    equation = strip_batch_dim('bij,bjk->bik', einsum_dense=False)
+    layer = {
+        'class_name': 'Einsum',
+        'name': layer_name,
+        'inputs': input_names,
+        'inp0_shape': tuple(s0[1:]),
+        'inp1_shape': tuple(s1[1:]),
+    }
+    layer['equation'], layer['out_shape'] = _validate_einsum_expr(equation, layer['inp0_shape'], layer['inp1_shape'])
+    return layer, [s0[0], *layer['out_shape']]
