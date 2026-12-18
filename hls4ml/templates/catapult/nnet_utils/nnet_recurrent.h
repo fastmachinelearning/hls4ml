@@ -220,9 +220,9 @@ void lstm_stack(data_T data[CONFIG_T::n_sequence * CONFIG_T::n_in], res_T res[CO
             nnet::lstm<data_T, res_T, CONFIG_T>(reset_state, data_in, h_newstate, s_newstate, param, param_r, param_b,
                                                 param_br);
         if (CONFIG_T::n_sequence_out > 1)
-            for (int i = CONFIG_T::n_state * iloop, j = 0; i < (CONFIG_T::n_state * (iloop + 1)); i++, j++) {
-                //#pragma HLS UNROLL
-                res[i] = h_newstate[j];
+            for (int j = 0; j < CONFIG_T::n_state; j++) {
+                #pragma HLS UNROLL
+                res[CONFIG_T::n_state * iloop + j] = h_newstate[j];
             }
         reset_state = false;
     }
@@ -495,9 +495,9 @@ void gru_stack(data_T data[CONFIG_T::n_sequence * CONFIG_T::n_in], res_T res[CON
         else
             nnet::gru<data_T, res_T, CONFIG_T>(reset_state, data_in, h_state, param, param_zr, param_b, param_br);
         if (CONFIG_T::n_sequence_out > 1)
-            for (int i = CONFIG_T::n_state * iloop, j = 0; i < (CONFIG_T::n_state * (iloop + 1)); i++, j++) {
-                //#pragma HLS UNROLL
-                res[i] = h_state[j];
+            for (int j = 0; j < CONFIG_T::n_state; j++) {
+                #pragma HLS UNROLL
+                res[CONFIG_T::n_state * iloop + j] = h_state[j];
             }
         reset_state = false;
     }
