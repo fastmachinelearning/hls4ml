@@ -655,15 +655,20 @@ def test_keras2_frontend_deprecation_warning(test_case_id):
         hls4ml.converters.convert_from_keras_model(model, backend='Vitis', output_dir=str(test_root_path / test_case_id))
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'VivadoAccelerator'])
+@pytest.mark.parametrize('backend', ['Vivado', 'VivadoAccelerator', 'Vitis'])
 def test_vivado_backend_deprecation_warning(test_case_id, backend):
-    """Only the Vivado backend warns, not the backends derived from it."""
+    """Vivado and VivadoAccelerator warn, Vitis, which is also derived from the Vivado backend, does not."""
     model = tf.keras.models.Sequential([Dense(4, input_shape=(8,))])
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
         hls4ml.converters.convert_from_keras_model(model, backend=backend, output_dir=str(test_root_path / test_case_id))
-    vivado_warnings = [w for w in caught if w.category is FutureWarning and 'Vivado backend is deprecated' in str(w.message)]
-    assert bool(vivado_warnings) == (backend == 'Vivado')
+    backend_warnings = [
+        str(w.message) for w in caught if w.category is FutureWarning and 'backend is deprecated' in str(w.message)
+    ]
+    if backend == 'Vitis':
+        assert not backend_warnings
+    else:
+        assert backend_warnings and all(m.startswith(f'The {backend} backend is deprecated') for m in backend_warnings)
 
 
 def test_default_backend_is_vitis(test_case_id):

@@ -2,6 +2,11 @@
 VivadoAccelerator
 =================
 
+.. warning::
+    The **VivadoAccelerator** backend is deprecated and will be removed after ``hls4ml`` 1.4.0, together with the
+    **Vivado** backend it builds on. The :doc:`VitisUnified <vitis_unified>` backend supports its boards except pynq-z2,
+    for models with ``io_stream``.
+
 The **VivadoAccelerator** backend of ``hls4ml`` leverages the `PYNQ <http://pynq.io/>`_ software stack to easily deploy models on supported devices.
 Currently ``hls4ml`` supports the following boards:
 

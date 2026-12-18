@@ -20,6 +20,15 @@ from hls4ml.model.optimizer import optimize_model
 from hls4ml.model.types import Serializable
 from hls4ml.utils.string_utils import convert_to_snake_case
 
+# Backends that will be removed after 1.4.0, with what to use instead
+_deprecated_backends = {
+    'Vivado': "Use the Vitis backend instead (backend='Vitis').",
+    'VivadoAccelerator': (
+        "Use the VitisUnified backend instead (backend='VitisUnified'), which supports its boards except pynq-z2, "
+        'with io_stream.'
+    ),
+}
+
 
 class HLSConfig(Serializable):
     """The configuration class as stored in the ModelGraph.
@@ -31,10 +40,10 @@ class HLSConfig(Serializable):
     def __init__(self, config):
         self.config = config
         self.backend = get_backend(self.config.get('Backend', 'Vitis'))
-        if self.backend.name == 'Vivado':
+        if self.backend.name in _deprecated_backends:
             warnings.warn(
-                'The Vivado backend is deprecated and will be removed after hls4ml 1.4.0. Use the Vitis backend instead '
-                "(backend='Vitis').",
+                f'The {self.backend.name} backend is deprecated and will be removed after hls4ml 1.4.0. '
+                + _deprecated_backends[self.backend.name],
                 FutureWarning,
                 stacklevel=2,
             )
