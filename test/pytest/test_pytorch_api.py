@@ -1466,6 +1466,35 @@ def test_flatten_kwargs(test_case_id, flatten_fn, expected_shape):
     assert reshape_layer.attributes['target_shape'] == expected_shape
 
 
+@pytest.mark.parametrize(
+    'flatten_fn',
+    [
+        lambda x: torch.flatten(x),
+        lambda x: x.flatten(),
+        lambda x: torch.flatten(x, start_dim=0),
+        lambda x: torch.flatten(x, start_dim=-4),
+    ],
+    ids=['func_default', 'method_default', 'func_start_dim_0', 'func_start_dim_minus_rank'],
+)
+def test_flatten_batch_dimension_rejected(test_case_id, flatten_fn):
+    """Flattening the batch dimension is not supported and fails with a clear error."""
+
+    class FlattenBatchModel(nn.Module):
+        def forward(self, x):
+            return torch.relu(flatten_fn(x))
+
+    with pytest.raises(NotImplementedError, match='batch dimension'):
+        _convert_parse_only(FlattenBatchModel().eval(), test_case_id, (2, 3, 4))
+
+
+def test_flatten_module_batch_dimension_rejected(test_case_id):
+    """nn.Flatten(start_dim=0) flattens the batch dimension and fails with a clear error."""
+    model = nn.Sequential(nn.Flatten(start_dim=0), nn.ReLU()).eval()
+
+    with pytest.raises(NotImplementedError, match='batch dimension'):
+        _convert_parse_only(model, test_case_id, (2, 3, 4))
+
+
 @pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 @pytest.mark.parametrize('layout', ['inference', 'full', 'off'])

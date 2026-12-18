@@ -136,6 +136,9 @@ def parse_flatten_layer(operation, layer_name, input_names, input_shapes, node, 
         start_dim = get_call_arg(node, 1, 'start_dim', 0)
         end_dim = get_call_arg(node, 2, 'end_dim', -1)
 
+    if start_dim % len(input_shapes[0]) == 0:
+        raise NotImplementedError(f'Layer {layer_name}: {operation} over the batch dimension is not supported.')
+
     if end_dim + 1 == 0 or end_dim + 1 > len(input_shapes[0]):
         end_dim = len(input_shapes[0])
     else:
