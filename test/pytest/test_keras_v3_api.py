@@ -821,6 +821,7 @@ def test_catapult_rnn_name_granularity(test_case_id, layer_cls, io_type):
     keras_prediction = model.predict(X_input, verbose=0)  # type: ignore
 
     config = hls4ml.utils.config_from_keras_model(model, granularity='name', default_precision='fixed<32,16>')
+    config['LayerName'][model.layers[0].name]['Precision']['result'] = 'fixed<24,12>'
     output_dir = str(test_root_path / test_case_id)
     hls_model = hls4ml.converters.convert_from_keras_model(
         model, hls_config=config, output_dir=output_dir, backend='Catapult', io_type=io_type
