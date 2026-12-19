@@ -181,3 +181,39 @@ def test_merge_broadcast_rejected(test_case_id):
         hls4ml.converters.convert_from_pytorch_model(
             model, hls_config=config, output_dir=output_dir, io_type='io_parallel', backend='Vivado'
         )
+
+
+class RepeatedOperandModel(nn.Module):
+    def __init__(self, merge_op):
+        super().__init__()
+        self.linear = nn.Linear(6, 4)
+        self.merge_op = merge_op
+
+    def forward(self, x):
+        y = self.linear(x)
+        if self.merge_op == 'mul':
+            return y * y
+        if self.merge_op == 'add':
+            return torch.add(input=y, other=y)
+        return torch.cat([y, y], dim=1)
+
+
+@pytest.mark.parametrize('merge_op', ['mul', 'add', 'cat'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+def test_merge_repeated_operand(test_case_id, merge_op, io_type, backend):
+    """The same tensor used as both operands has to reach the layer twice."""
+    model = RepeatedOperandModel(merge_op).eval()
+
+    config = hls4ml.utils.config_from_pytorch_model(
+        model, (6,), granularity='name', backend=backend, default_precision='ap_fixed<32,16>'
+    )
+    hls_model = hls4ml.converters.convert_from_pytorch_model(
+        model, hls_config=config, output_dir=str(test_root_path / test_case_id), io_type=io_type, backend=backend
+    )
+    hls_model.compile()
+
+    X = np.random.rand(20, 6).astype(np.float32)
+    pytorch_prediction = model(torch.Tensor(X)).detach().numpy()
+    hls_prediction = hls_model.predict(X).reshape(pytorch_prediction.shape)
+    np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=0, atol=1e-3)
