@@ -1,11 +1,9 @@
 #!/usr/bin/env python
 
 import argparse
-import json
 import os
 import sys
 
-import h5py
 import yaml
 
 import hls4ml
@@ -93,38 +91,33 @@ def _config(args, extra_args):
     )
 
     if args.model.endswith('.h5'):
+        import keras
+
         config['KerasH5'] = args.model
-
-        with h5py.File(args.model, mode='r') as h5file:
-            # Load the configuration from h5 using json's decode
-            model_arch = h5file.attrs.get('model_config')
-            if model_arch is None:
-                print('No model found in the provided h5 file.')
-                sys.exit(1)
-            else:
-                model_arch = json.loads(model_arch.decode('utf-8'))
-
-            config['HLSConfig'] = hls4ml.utils.config_from_keras_model(
-                model_arch,
-                granularity=args.granularity,
-                default_precision=args.precision,
-                default_reuse_factor=args.reuse_factor,
-            )
+        keras_model = keras.models.load_model(args.model)
+        config['HLSConfig'] = hls4ml.utils.config_from_keras_model(
+            keras_model,
+            granularity=args.granularity,
+            default_precision=args.precision,
+            default_reuse_factor=args.reuse_factor,
+        )
     elif args.model.endswith('.json'):
         if args.weights is None:
             print('Weights file (-w or --weights) must be provided when parsing from JSON file.')
             sys.exit(1)
+        import keras
+
         config['KerasJson'] = args.model
         config['KerasH5'] = args.weights
-
         with open(args.model) as json_file:
-            model_arch = json.load(json_file)
-            config['HLSConfig'] = hls4ml.utils.config_from_keras_model(
-                model_arch,
-                granularity=args.granularity,
-                default_precision=args.precision,
-                default_reuse_factor=args.reuse_factor,
-            )
+            keras_model = keras.models.model_from_json(json_file.read())
+        keras_model.load_weights(args.weights)
+        config['HLSConfig'] = hls4ml.utils.config_from_keras_model(
+            keras_model,
+            granularity=args.granularity,
+            default_precision=args.precision,
+            default_reuse_factor=args.reuse_factor,
+        )
     elif args.model.endswith('.onnx'):
         print('Creating configuration for ONNX models is not supported yet.')
         sys.exit(1)
