@@ -1,4 +1,9 @@
-from hls4ml.backends.altera.altera_template import ParameterConfigTemplate, StreamFunctionCallTemplate, TaskSequenceTemplate
+from hls4ml.backends.altera.altera_template import (
+    ParameterConfigTemplate,
+    StreamFunctionCallTemplate,
+    TaskSequenceTemplate,
+    constant_parameters_cpp,
+)
 from hls4ml.backends.altera.passes.external_parameters import get_parameter_types, has_external_parameters
 from hls4ml.backends.backend import get_backend
 from hls4ml.backends.template import FunctionCallTemplate, LayerConfigTemplate
@@ -39,20 +44,24 @@ dense_config_template = """struct config{index} : nnet::dense_config {{
     typedef {bias_t.name} bias_t;
     typedef {weight_t.name} weight_t;
     typedef {index_t.name} index_t;
-
+{constant_parameters}
     template<class x_T, class y_T>
     using product = nnet::product::{product_type}<x_T, y_T>;
 }};\n"""
 
 dense_function_template = 'nnet::dense_{strategy}<{input_t}, {output_t}, {config}>({input}, {output}, {w}, {b});'
-dense_task_sequence_template = 'task_sequence<nnet::dense_{strategy}_stream<{input_pipe}, {output_pipe}, {config}>> {name};'
-dense_stream_function_template = '{name}.async({w}, {b});'
+dense_task_sequence_template = (
+    'task_sequence<nnet::constant_parameter_task<nnet::dense_{strategy}_stream<{input_pipe}, {output_pipe}, {config}>, '
+    '{config}::weights, {config}::biases>> {name};'
+)
+dense_stream_function_template = '{name}.async();'
 dense_external_task_sequence_template = (
     'task_sequence<nnet::external_parameter_task<nnet::dense_{strategy}_stream<{input_pipe}, {output_pipe}, {config}>, '
     '{param_types}>> {name};'
 )
 dense_external_stream_function_template = '{name}.async(mode, {w}, {b});'
 dense_include_list = ['nnet_utils/nnet_dense.h', 'nnet_utils/nnet_dense_stream.h']
+dense_constant_parameters = {'weights': 'weight', 'biases': 'bias'}
 
 
 class DenseConfigTemplate(ParameterConfigTemplate):
@@ -67,6 +76,7 @@ class DenseConfigTemplate(ParameterConfigTemplate):
         params['product_type'] = get_backend('Altera').product_type(
             node.get_input_variable().type.precision, node.get_weights('weight').type.precision
         )
+        params['constant_parameters'] = constant_parameters_cpp(node, dense_constant_parameters)
 
         return self.template.format(**params)
 
@@ -122,20 +132,24 @@ batchnorm_config_template = """struct config{index} : nnet::batchnorm_config {{
     static constexpr unsigned reuse_factor = {reuse};
     static constexpr bool store_weights_in_bram = false;
     typedef {bias_t.name} bias_t;
-    typedef {scale_t.name} scale_t;
+    typedef {scale_t.name} scale_t;{constant_parameters}
     template<class x_T, class y_T>
     using product = nnet::product::{product_type}<x_T, y_T>;
 }};\n"""
 
 batchnorm_function_template = 'nnet::normalize<{input_t}, {output_t}, {config}>({input}, {output}, {scale}, {bias});'
-batchnorm_task_sequence_template = 'task_sequence<nnet::normalize_stream<{input_pipe}, {output_pipe}, {config}>> {name};'
-batchnorm_stream_function_template = '{name}.async({scale}, {bias});'
+batchnorm_task_sequence_template = (
+    'task_sequence<nnet::constant_parameter_task<nnet::normalize_stream<{input_pipe}, {output_pipe}, {config}>, '
+    '{config}::scale, {config}::bias>> {name};'
+)
+batchnorm_stream_function_template = '{name}.async();'
 batchnorm_external_task_sequence_template = (
     'task_sequence<nnet::external_parameter_task<nnet::normalize_stream<{input_pipe}, {output_pipe}, {config}>, '
     '{param_types}>> {name};'
 )
 batchnorm_external_stream_function_template = '{name}.async(mode, {scale}, {bias});'
 batchnorm_include_list = ['nnet_utils/nnet_batchnorm.h', 'nnet_utils/nnet_batchnorm_stream.h']
+batchnorm_constant_parameters = {'scale': 'scale', 'bias': 'bias'}
 
 
 class BatchNormalizationConfigTemplate(ParameterConfigTemplate):
@@ -149,6 +163,7 @@ class BatchNormalizationConfigTemplate(ParameterConfigTemplate):
         params['product_type'] = get_backend('Altera').product_type(
             node.get_input_variable().type.precision, node.get_weights('scale').type.precision
         )
+        params['constant_parameters'] = constant_parameters_cpp(node, batchnorm_constant_parameters)
 
         return self.template.format(**params)
 

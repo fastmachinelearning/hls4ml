@@ -71,6 +71,10 @@ template <class T> class Op_max {
     T operator()(T a, T b) { return a >= b ? a : b; }
 };
 
+// Task function for a layer in io_stream whose parameters are constants of its config: the kernel gets them inside
+// the task, where the compiler knows their values, instead of as task arguments, which are only known at run time
+template <auto layer_func, auto &...params> void constant_parameter_task() { layer_func(params...); }
+
 } // namespace nnet
 
 #endif

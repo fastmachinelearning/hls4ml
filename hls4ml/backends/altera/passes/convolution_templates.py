@@ -1,4 +1,9 @@
-from hls4ml.backends.altera.altera_template import ParameterConfigTemplate, StreamFunctionCallTemplate, TaskSequenceTemplate
+from hls4ml.backends.altera.altera_template import (
+    ParameterConfigTemplate,
+    StreamFunctionCallTemplate,
+    TaskSequenceTemplate,
+    constant_parameters_cpp,
+)
 from hls4ml.backends.altera.passes.external_parameters import get_parameter_types, has_external_parameters
 from hls4ml.backends.backend import get_backend
 from hls4ml.backends.template import FunctionCallTemplate
@@ -57,20 +62,22 @@ conv1d_config_template = """struct config{index} : nnet::conv1d_config {{
     typedef {bias_t.name} bias_t;
     typedef {weight_t.name} weight_t;
     typedef {config_t} mult_config;
-}};
+{constant_parameters}}};
 """
 
 conv1d_function_template = 'nnet::conv_1d_{data_format}<{input_t}, {output_t}, {config}>({input}, {output}, {w}, {b});'
 
 conv1d_task_sequence_template = (
-    'task_sequence<nnet::conv_1d_{data_format}_stream<{input_pipe}, {output_pipe}, {config}>> {name};'
+    'task_sequence<nnet::constant_parameter_task<nnet::conv_1d_{data_format}_stream<{input_pipe}, {output_pipe}, '
+    '{config}>, {config}::weights, {config}::biases>> {name};'
 )
 conv1d_external_task_sequence_template = (
     'task_sequence<nnet::external_parameter_task<nnet::conv_1d_{data_format}_stream<{input_pipe}, {output_pipe}, '
     '{config}>, {param_types}>> {name};'
 )
 
-conv_stream_function_template = '{name}.async({w}, {b});'
+conv_stream_function_template = '{name}.async();'
+conv_constant_parameters = {'weights': 'weight', 'biases': 'bias'}
 conv_external_stream_function_template = '{name}.async(mode, {w}, {b});'
 
 conv1d_include_list = ['nnet_utils/nnet_conv1d.h', 'nnet_utils/nnet_conv1d_stream.h']
@@ -98,6 +105,7 @@ class Conv1DConfigTemplate(ParameterConfigTemplate):
         conv_params['dilation'] = node.get_attr('dilation', 1)
         conv_params['implementation'] = node.get_attr('conv_implementation')
         conv_params['config_t'] = f'config{node.index}_mult'
+        conv_params['constant_parameters'] = constant_parameters_cpp(node, conv_constant_parameters)
         conv_config = self.template.format(**conv_params)
 
         mult_params = self._default_config_params(node)
@@ -195,12 +203,13 @@ conv2d_config_template = """struct config{index} : nnet::conv2d_config {{
     typedef {bias_t.name} bias_t;
     typedef {weight_t.name} weight_t;
     typedef {config_t} mult_config;
-}};\n"""
+{constant_parameters}}};\n"""
 
 conv2d_function_template = 'nnet::conv_2d_{data_format}<{input_t}, {output_t}, {config}>({input}, {output}, {w}, {b});'
 
 conv2d_task_sequence_template = (
-    'task_sequence<nnet::conv_2d_{data_format}_stream<{input_pipe}, {output_pipe}, {config}>> {name};'
+    'task_sequence<nnet::constant_parameter_task<nnet::conv_2d_{data_format}_stream<{input_pipe}, {output_pipe}, '
+    '{config}>, {config}::weights, {config}::biases>> {name};'
 )
 conv2d_external_task_sequence_template = (
     'task_sequence<nnet::external_parameter_task<nnet::conv_2d_{data_format}_stream<{input_pipe}, {output_pipe}, '
@@ -221,6 +230,7 @@ class Conv2DConfigTemplate(ParameterConfigTemplate):
         conv_params['dilation'] = node.get_attr('dilation', 1)
         conv_params['implementation'] = node.get_attr('conv_implementation')
         conv_params['config_t'] = f'config{node.index}_mult'
+        conv_params['constant_parameters'] = constant_parameters_cpp(node, conv_constant_parameters)
         conv_config = self.template.format(**conv_params)
 
         mult_params = self._default_config_params(node)
