@@ -2,7 +2,7 @@ import numpy as np
 
 from hls4ml.model.layers import ApplyAlpha, Conv1DTranspose, Conv2DTranspose
 from hls4ml.model.optimizer import ConfigurableOptimizerPass, OptimizerPass, register_pass
-from hls4ml.model.quantizers import QKerasPO2Quantizer
+from hls4ml.model.quantizers import QKerasPO2Quantizer, _to_numpy
 from hls4ml.model.types import (
     ExponentPrecisionType,
     ExponentWeightVariable,
@@ -131,11 +131,10 @@ class QKerasFactorizeAlpha(OptimizerPass):
     def transform(self, model, node):
         # The quantizer has to be applied to set the scale attribute
         # This must be applied to the _unquantized_ weights to obtain the correct scale
-        import tensorflow as tf
 
         quantizer = node.weights['weight'].quantizer.quantizer_fn  # get QKeras quantizer
         weights = node.weights['weight'].data_unquantized  # get weights
-        qweights = quantizer(tf.convert_to_tensor(weights))
+        qweights = _to_numpy(quantizer(np.asarray(weights, dtype='float32')))
         if isinstance(node, (Conv1DTranspose, Conv2DTranspose)):
             # The last axis of a transposed convolution kernel is the input channels, which QKeras scales by default
             scale_shape = np.shape(quantizer.scale)
@@ -144,7 +143,7 @@ class QKerasFactorizeAlpha(OptimizerPass):
         if isinstance(quantizer.scale, (int, float)):
             scale = np.ones(shape=node.get_output_variable().shape[-1]) * quantizer.scale
         else:
-            scale = quantizer.scale.numpy()
+            scale = _to_numpy(quantizer.scale)
         unscale = 1.0 / scale
 
         new_weights = unscale * qweights  # use the quantized weights for safety
@@ -161,7 +160,7 @@ class QKerasFactorizeAlpha(OptimizerPass):
 
         # update the weights also applying the hls4ml quantizer
         # this is only needed for the binary layers which encode -1 as 0
-        quantized_new_weights = node.weights['weight'].quantizer(new_weights.numpy())
+        quantized_new_weights = node.weights['weight'].quantizer(_to_numpy(new_weights))
         node.weights['weight'].data = quantized_new_weights
 
         # Move the biases from the Dense layer to the ApplyAlpha layer
@@ -229,15 +228,15 @@ class QKerasFactorizeAlpha(OptimizerPass):
     def _factorize_input_alpha(self, model, node, quantizer, qweights):
         # Scaling an input channel is the same as scaling its weights, so the scale is applied to the input of the layer.
         # The bias is added after the multiplication, so it stays in the layer.
-        scale = np.reshape(quantizer.scale, -1)
-        new_weights = (1.0 / quantizer.scale) * qweights
+        scale = np.reshape(_to_numpy(quantizer.scale), -1)
+        new_weights = (1.0 / _to_numpy(quantizer.scale)) * qweights
 
         qcfg = quantizer.get_config()
         alpha = qcfg['alpha']
         # Set the alpha to 1 to avoid hitting this pass again
         qcfg['alpha'] = 1
         node.weights['weight'].quantizer.quantizer_fn = quantizer.from_config(qcfg)
-        node.weights['weight'].data = node.weights['weight'].quantizer(new_weights.numpy())
+        node.weights['weight'].data = node.weights['weight'].quantizer(_to_numpy(new_weights))
         node.attributes['weight_quantizer'].alpha = 1
         if node.get_attr('bias_quantizer') is not None:
             node.attributes['bias_quantizer'].alpha = 1
