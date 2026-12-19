@@ -61,6 +61,7 @@ optional-dependencies.sr = [ "sympy>=1.13.1" ]
 optional-dependencies.testing = [
   "calmjs-parse",
   "onnx>=1.4",
+  "pyarrow",
   "pytest",
   "pytest-cov",
   "pytest-randomly",
@@ -78,13 +79,15 @@ optional-dependencies.testing-keras2 = [
 optional-dependencies.testing-keras3 = [
   "alkaid>=0.8.1,<1",
   "hgq2>=0.2",
-  "keras>=3.10",
+  # hgq2 0.2.0 imports keras.src.backend.standardize_dtype, which keras 3.16 removed
+  "keras>=3.10,<3.16",
   "pquant-ml",
   "sparsepixels>=0.3",
   "tensorflow>=2.15",
 ]
 optional-dependencies.testing-qkeras-v3 = [
   "keras==3.14.1",
+  "pyarrow",
   "qkeras-v3>=1.3",
   "tensorflow>=2.21",
 ]
@@ -116,7 +119,6 @@ git_describe_command = [
 write_to = "hls4ml/_version.py"
 
 [tool.ruff]
-target-version = "py310"
 line-length = 125
 indent-width = 4
 include = [ "hls4ml/**/*.py", "test/**/*.py" ]
@@ -187,3 +189,10 @@ ignore = [
   "docs/**",
   "hls4ml/_version.py",
 ]
+
+[tool.pytest]
+ini_options.minversion = "6.0"
+ini_options.testpaths = [ "test/pytest" ]
+ini_options.addopts = [ "-ra", "--strict-config", "--strict-markers" ]
+ini_options.xfail_strict = true
+ini_options.log_level = "INFO"

@@ -2,6 +2,7 @@ import numpy as np
 
 from hls4ml.converters.utils import is_depthwise_conv
 from hls4ml.model import ModelGraph
+from hls4ml.utils.config import resolve_pytorch_layout_config
 from hls4ml.utils.dependency import requires
 
 
@@ -484,21 +485,27 @@ def parse_pytorch_model(config, verbose=True):
     if len(input_layers) == 0:
         input_layers = None
 
-    for layer in layer_list:
-        if layer['class_name'] == 'InputLayer':
-            continue
-        is_input = False
-        for lay in layer_list:
-            if 'inputs' not in lay.keys():
-                continue
-            if layer['name'] in lay['inputs']:
-                is_input = True
-        if not is_input:
-            output_layers.append(layer['name'])
+    # The outputs of the model are what forward() returns (flattened, in return order).
+    # A tensor returned more than once becomes a single output.
+    output_node = next(node for node in traced_model.nodes if node.op == 'output')
+    returned = []
+    torch.fx.node.map_arg(output_node.args[0], returned.append)  # flattens nested tuples/lists/dicts
+    input_names = {layer['name'] for layer in layer_list if layer['class_name'] == 'InputLayer'}
+    layer_names = {layer['name'] for layer in layer_list if layer['class_name'] != 'InputLayer'}
+    for ret in returned:
+        src = resolve_getitem_source(ret.name) if 'getitem' in ret.name else ret
+        name = inputs_map.get(str(src), str(src))
+        if name in input_names:
+            raise Exception(f'Model output {ret.name} is a model input, which is not supported as an output')
+        if name not in layer_names:
+            raise Exception(f'Model output {ret.name} does not map to an hls4ml layer')
+        if name not in output_layers:
+            output_layers.append(name)
     return layer_list, input_layers, output_layers
 
 
 @requires('_torch')
 def pytorch_to_hls(config):
+    resolve_pytorch_layout_config(config['HLSConfig'].setdefault('Model', {}))
     layer_list, input_layers, output_layers = parse_pytorch_model(config)
     return ModelGraph.from_layer_list(config, layer_list, inputs=input_layers, outputs=output_layers)

@@ -13,6 +13,9 @@ class Clone(Layer):
         for i, out_name in enumerate(self.outputs):
             self.add_output_variable(inp.shape, out_name=out_name, var_name='layer{index}_cpy' + str(i + 1))
 
+        # The outputs are copies of the input, which is already traced as the output of the previous layer
+        self.set_attr('trace', False)
+
 
 clone_include_list = ['nnet_utils/nnet_stream.h']
 
@@ -42,8 +45,8 @@ def register_clone(backend):
     # Register the optimization passes
     backend.register_pass('clone_output', CloneOutput)
 
-    # Register template passes
-    backend.register_template(CloneFunctionTemplate)
+    # Declare the layer as supported and register its templates
+    backend.register_feature(Clone, templates=[CloneFunctionTemplate])
 
 
 class CloneOutput(OptimizerPass):

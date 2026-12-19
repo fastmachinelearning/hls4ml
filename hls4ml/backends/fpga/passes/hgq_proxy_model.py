@@ -1,6 +1,5 @@
 import numpy as np
 
-from hls4ml.backends import Backend
 from hls4ml.backends.template import FunctionCallTemplate
 from hls4ml.model.layers import Layer
 from hls4ml.model.optimizer import OptimizerPass
@@ -36,14 +35,16 @@ def generate_mask_fn(
 ) -> str:
     """Generate heterogeneous quantization mask function, ONLY works for IOType=io_parallel"""
     assert k.shape[0] == b.shape[0] == i.shape[0] == 1
-    assert backend.lower() in ('altera', 'vivado', 'vitis'), f'Backend {backend} not tested'
+    if backend.lower() not in ('altera', 'vivado', 'vitis', 'vivadoaccelerator', 'coyote'):
+        raise NotImplementedError(f'The {backend} backend does not support heterogeneous quantization (layer {name})')
     Ks, Bs, Is = k[0], b[0], i[0]
     Ks, Bs, Is = np.broadcast_to(Ks, shape), np.broadcast_to(Bs, shape), np.broadcast_to(Is, shape)
     Ks, Bs, Is = Ks.ravel(), Bs.ravel(), Is.ravel()
     masks = []
     to_fixed = to_acfixed if backend.lower() == 'altera' else to_apfixed
     for idx, (k, b, i) in enumerate(zip(Ks, Bs, Is)):
-        if b == 0:
+        if b <= 0:
+            # b <= 0 means nothing is representable: the channel is a constant zero
             fn = f'out[{idx}] = 0;'
         elif b == 1 and to_fixed is to_acfixed:
             fn = acfixed_1bit_mask(idx, k, i, RND, SAT)
@@ -68,9 +69,6 @@ class ProcessFixedPointQuantizerLayer(OptimizerPass):
         return isinstance(node, FixedPointQuantizer)
 
     def transform(self, model, node: FixedPointQuantizer):
-        if model.config.config['IOType'] != 'io_parallel':
-            raise NotImplementedError('Heterogenous quantization for activations is only supported with IOType=io_parallel')
-
         backend = model.config.config['Backend']
 
         name = node.name
@@ -112,9 +110,3 @@ class ProcessUnaryLUTCall(FunctionCallTemplate):
         params['table'] = node.get_weights('table').name
 
         return self.template.format(**params)
-
-
-def register_hgq_proxy_model(backend: Backend):
-    backend.register_pass('process_fixed_point_quantizer_layer', ProcessFixedPointQuantizerLayer)
-    backend.register_template(ProcessFixedPointQuantizerCall)
-    backend.register_template(ProcessUnaryLUTCall)

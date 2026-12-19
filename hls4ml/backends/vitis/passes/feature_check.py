@@ -1,19 +1,18 @@
-from hls4ml.model.layers import Dense
 from hls4ml.model.optimizer import OptimizerPass
 from hls4ml.model.types import StandardFloatPrecisionType
 
 
 class ValidateConvImplementation(OptimizerPass):
     def match(self, node):
-        return 'Conv' in node.class_name
+        return node.get_attr('conv_implementation') is not None
 
     def transform(self, model, node):
-        if node.get_attr('implementation', 'linebuffer') == 'encoded':
+        if node.get_attr('conv_implementation') == 'Encoded':
             print(
                 f'WARNING: "Encoded" implementation in "{node.name}" ({node.class_name}) is not supported in Vitis backend. '
                 'Switching to "LineBuffer" implementation.'
             )
-            node.set_attr('implementation', 'linebuffer')
+            node.set_attr('conv_implementation', 'LineBuffer')
 
 
 class ValidateResourceStrategy(OptimizerPass):
@@ -50,21 +49,6 @@ class ValidateResourceUnrolledStrategy(OptimizerPass):
         print(
             f'WARNING: "ResourceUnrolled" strategy in "{node.name}" ({node.class_name}) may have unexpected II in'
             'Vitis backend.\nVerify that the final design satisfies the latency/II constraints.'
-        )
-
-
-class ValidateFusedIoType(OptimizerPass):
-    def match(self, node):
-        return (
-            isinstance(node, Dense)
-            and str(node.model.config.get_strategy(node)).lower() == 'fused'
-            and node.model.config.get_config_value('IOType') != 'io_parallel'
-        )
-
-    def transform(self, model, node):
-        raise Exception(
-            f'Layer "{node.name}" ({node.class_name}) has strategy "fused", which needs io_type "io_parallel"; '
-            f'this model uses "{model.config.get_config_value("IOType")}".'
         )
 
 

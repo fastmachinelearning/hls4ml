@@ -175,14 +175,7 @@ class LiberoWriter(Writer):
 
                         for layer in model.get_layers():
                             for w in layer.get_weights():
-                                if w.weight_class == 'CompressedWeightVariable':
-                                    newline += (
-                                        indent
-                                        + '    nnet::load_compressed_weights_from_txt<{}, {}>({}, "{}.txt");\n'.format(
-                                            w.type.name, w.nonzeros, w.name, w.name
-                                        )
-                                    )
-                                elif w.weight_class == 'ExponentWeightVariable':
+                                if w.weight_class == 'ExponentWeightVariable':
                                     newline += (
                                         indent
                                         + '    nnet::load_exponent_weights_from_txt<{}, {}>({}, "{}.txt");\n'.format(
@@ -247,7 +240,7 @@ class LiberoWriter(Writer):
                     for o in model_outputs:
                         tmp_struct_var_name = f'{o.name}_struct'
                         newline += f'    {o.struct_name} {tmp_struct_var_name};\n'
-                        newline += f'    for (unsigned i = 0; i < {i.size_cpp()}; i++) {{\n'
+                        newline += f'    for (unsigned i = 0; i < {o.size_cpp()}; i++) {{\n'
                         newline += f'        {tmp_struct_var_name}.data[i] = {o.name}[i];\n'
                         newline += '    }\n'
                         newline += f'    {o.name}_fifo.write({tmp_struct_var_name});\n'

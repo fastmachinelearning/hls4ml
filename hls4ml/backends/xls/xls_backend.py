@@ -38,7 +38,7 @@ class XLSBackend(FPGABackend):
 
     def _register_flows(self) -> None:
         initializers: list = self._get_layer_initializers()
-        init_flow: str = register_flow('init_layers', initializers, requires=['optimize'], backend=self.name)
+        init_flow: str = register_flow('init_layers', initializers, requires=['check_support'], backend=self.name)
 
         quantization_passes = [
             # 'xls:merge_batch_norm_quantized_tanh',
@@ -219,10 +219,6 @@ class XLSBackend(FPGABackend):
     @requires('xls')
     def compile(self, model: ModelGraph) -> None:
         import xls
-
-        io_type = model.config.get_config_value('IOType')
-        if io_type != 'io_parallel':
-            raise NotImplementedError(f'XLS backend only supports IOType: io_parallel, but got: {io_type}')
 
         kernel_name = model.config.get_project_name()
         firmware_dir = Path(f'{model.config.get_output_dir()}') / 'firmware'

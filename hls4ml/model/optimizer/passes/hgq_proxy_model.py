@@ -49,6 +49,12 @@ class UnaryLUT(Layer):
 
 def userconf_ifdef(key: str, layer_name: str, model):
     hls_config: dict = model.config.config['HLSConfig']
+    if key == 'parallelization_factor':
+        # A parallelization factor set for the layer type also overrides the proxy model. Other keys are not looked up
+        # there, because configurations made with granularity='type' give every layer type a precision.
+        type_conf = hls_config.get('LayerType', {}).get(model.graph[layer_name].class_name, None)
+        if type_conf and 'ParallelizationFactor' in type_conf:
+            return True
     layer_confs: dict = hls_config.get('LayerName', None)
     if not layer_confs:
         return False
@@ -82,6 +88,10 @@ class FuseFixedPointQuantizer(OptimizerPass):
 
         if isinstance(node, FixedPointQuantizer):
             if not all(np.unique(x).size == 1 for x in node.mask_kbi):
+                return False
+            if int(node.mask_kbi[1].ravel()[0]) <= 0:
+                # No bits left: the output is constant zero, which no fixed-point type can carry, so keep the
+                # quantizer, which writes the zeros itself
                 return False
             config = node.model.config.config
             if (

@@ -15,7 +15,7 @@ import numpy.ctypeslib as npc
 from hls4ml.backends import get_backend
 from hls4ml.model.flow import get_flow
 from hls4ml.model.layers import Layer, layer_map
-from hls4ml.model.optimizer import get_available_passes, optimize_model
+from hls4ml.model.optimizer import optimize_model
 from hls4ml.model.types import Serializable
 from hls4ml.utils.string_utils import convert_to_snake_case
 
@@ -47,15 +47,7 @@ class HLSConfig(Serializable):
         self.layer_type_strategy = {}
         self.layer_name_strategy = {}
 
-        self.model_conv_implementation = 'LineBuffer'
-        self.layer_type_conv_implementation = {}
-        self.layer_name_conv_implementation = {}
-
-        self.model_compression = False
-        self.layer_type_compression = {}
-        self.layer_name_compression = {}
-
-        self.trace_output = self.get_config_value('TraceOutput', False)
+        self.trace_output = False
 
         self.pipeline_style = 'auto'
         self.pipeline_ii = None
@@ -86,23 +78,6 @@ class HLSConfig(Serializable):
 
     def get_output_dir(self):
         return self.get_config_value('OutputDir')
-
-    def get_layer_config_value(self, layer, key, default=None):
-        hls_config = self.config['HLSConfig']
-
-        name_config = hls_config.get('LayerName', {}).get(layer.name, None)
-        if name_config is not None:
-            return name_config.get(key, default)
-
-        type_config = hls_config.get('LayerType', {}).get(layer.class_name, None)
-        if type_config is not None:
-            return type_config.get(key, default)
-
-        model_config = hls_config.get('Model', None)
-        if model_config is not None:
-            return model_config.get(key, default)
-
-        return default
 
     def get_layer_config(self, layer):
         hls_config = self.config['HLSConfig']
@@ -172,7 +147,7 @@ class HLSConfig(Serializable):
     def get_target_cycles(self, layer):
         targ_cycles = self.layer_name_targ_cycles.get(layer.name.lower())
         if targ_cycles is None:
-            targ_cycles = self.layer_name_targ_cycles.get(layer.__class__.__name__.lower())
+            targ_cycles = self.layer_type_targ_cycles.get(layer.class_name.lower())
         if targ_cycles is None:
             targ_cycles = self.model_targ_cycles
 
@@ -187,26 +162,8 @@ class HLSConfig(Serializable):
 
         return strategy
 
-    def get_conv_implementation(self, layer):
-        conv_implementation = self.layer_name_conv_implementation.get(layer.name.lower())
-        if conv_implementation is None:
-            conv_implementation = self.layer_type_conv_implementation.get(layer.__class__.__name__.lower())
-        if conv_implementation is None:
-            conv_implementation = self.model_conv_implementation
-
-        return conv_implementation
-
     def is_resource_strategy(self, layer):
         return self.get_strategy(layer).lower() == 'resource'
-
-    def get_compression(self, layer):
-        compression = self.layer_name_compression.get(layer.name.lower())
-        if compression is None:
-            compression = self.layer_type_compression.get(layer.class_name.lower())
-        if compression is None:
-            compression = self.model_compression
-
-        return compression
 
     def parse_name_config(self, layer_name, layer_cfg):
         """This is used by _parse_hls_config below, but also in optimizers when a new layer config is created"""
@@ -229,14 +186,6 @@ class HLSConfig(Serializable):
         if strategy is not None:
             self.layer_name_strategy[layer_name.lower()] = convert_to_snake_case(strategy)
 
-        conv_implementation = layer_cfg.get('ConvImplementation')
-        if conv_implementation is not None:
-            self.layer_name_conv_implementation[layer_name.lower()] = conv_implementation
-
-        compression = layer_cfg.get('Compression')
-        if compression is not None:
-            self.layer_name_compression[layer_name.lower()] = bool(compression)
-
     def get_writer_config(self):
         return self.writer_config
 
@@ -246,20 +195,6 @@ class HLSConfig(Serializable):
         self.flows = hls_config.get('Flows')
         if self.flows is None:
             self.flows = [self.backend.get_default_flow()]
-
-        # TODO this is now effectively broken
-        self.optimizers = hls_config.get('Optimizers')
-        if 'SkipOptimizers' in hls_config:
-            if self.optimizers is not None:
-                raise Exception('Invalid optimizer configuration, please use either "Optimizers" or "SkipOptimizers".')
-            skip_optimizers = hls_config.get('SkipOptimizers')
-            selected_optimizers = get_available_passes()
-            for opt in skip_optimizers:
-                try:
-                    selected_optimizers.remove(opt)
-                except ValueError:
-                    pass
-            self.optimizers = selected_optimizers
 
         model_cfg = hls_config.get('Model')
         if model_cfg is not None:
@@ -274,9 +209,7 @@ class HLSConfig(Serializable):
             self.model_bf = model_cfg.get('BramFactor', np.inf)  # Weight threshold to be external BRAM
             self.model_rf = model_cfg.get('ReuseFactor')
             self.model_targ_cycles = model_cfg.get('TargetCycles')
-            self.model_conv_implementation = model_cfg.get('ConvImplementation', 'LineBuffer')
             self.model_strategy = convert_to_snake_case(model_cfg.get('Strategy', 'Latency'))
-            self.model_compression = bool(model_cfg.get('Compression', 0))
             self.pipeline_style = model_cfg.get('PipelineStyle', 'auto')
             self.pipeline_ii = model_cfg.get('PipelineInterval', None)
 
@@ -301,14 +234,6 @@ class HLSConfig(Serializable):
                 strategy = layer_cfg.get('Strategy')
                 if strategy is not None:
                     self.layer_type_strategy[layer_type.lower()] = convert_to_snake_case(strategy)
-
-                conv_implementation = layer_cfg.get('ConvImplementation')
-                if conv_implementation is not None:
-                    self.layer_type_conv_implementation[layer_type.lower()] = conv_implementation
-
-                compression = layer_cfg.get('Compression')
-                if compression is not None:
-                    self.layer_type_compression[layer_type.lower()] = bool(compression)
 
         layer_name_cfg = hls_config.get('LayerName')
         if layer_name_cfg is not None:
@@ -341,20 +266,11 @@ class HLSConfig(Serializable):
         state['layer_type_strategy'] = self.layer_type_strategy.copy()
         state['layer_name_strategy'] = self.layer_name_strategy.copy()
 
-        state['model_conv_implementation'] = self.model_conv_implementation
-        state['layer_type_conv_implementation'] = self.layer_type_conv_implementation.copy()
-        state['layer_name_conv_implementation'] = self.layer_name_conv_implementation.copy()
-
-        state['model_compression'] = self.model_compression
-        state['layer_type_compression'] = self.layer_type_compression.copy()
-        state['layer_name_compression'] = self.layer_name_compression.copy()
-
         state['trace_output'] = self.trace_output
         state['pipeline_style'] = self.pipeline_style
         state['pipeline_ii'] = self.pipeline_ii
         state['writer_config'] = self.writer_config.copy()
         state['flows'] = self.flows.copy()
-        state['optimizers'] = self.optimizers.copy() if self.optimizers is not None else None
         state['model_bf'] = self.model_bf
 
         return state
@@ -379,20 +295,11 @@ class HLSConfig(Serializable):
         config.layer_type_strategy = state['layer_type_strategy']
         config.layer_name_strategy = state['layer_name_strategy']
 
-        config.model_conv_implementation = state['model_conv_implementation']
-        config.layer_type_conv_implementation = state['layer_type_conv_implementation']
-        config.layer_name_conv_implementation = state['layer_name_conv_implementation']
-
-        config.model_compression = state['model_compression']
-        config.layer_type_compression = state['layer_type_compression']
-        config.layer_name_compression = state['layer_name_compression']
-
         config.trace_output = state['trace_output']
         config.pipeline_style = state['pipeline_style']
         config.pipeline_ii = state['pipeline_ii']
         config.writer_config = state['writer_config']
         config.flows = state['flows']
-        config.optimizers = state['optimizers']
         config.model_bf = state['model_bf']
 
         return config
@@ -416,6 +323,8 @@ class ModelGraph(Serializable):
         self._applied_flows = []  # keep track of the applied flows
         self.index = initial_index
         self.output_vars = {}
+        self.io_layouts = None
+        self.tensor_layouts = None
         self._top_function_lib = None
 
     @classmethod
@@ -464,6 +373,8 @@ class ModelGraph(Serializable):
         model = cls(config, graph_state_dict['inputs'], graph_state_dict['outputs'])
         model._applied_flows = graph_state_dict['applied_flows']
         model.index = graph_state_dict['index']
+        model.io_layouts = graph_state_dict.get('io_layouts')
+        model.tensor_layouts = graph_state_dict.get('tensor_layouts')
 
         return model
 
@@ -776,6 +687,34 @@ class ModelGraph(Serializable):
     def get_layer_output_variable(self, output_name):
         return self.output_vars.get(output_name, None)
 
+    def get_io_layouts(self):
+        """Layouts of the model inputs and outputs.
+
+        Each entry gives the tensor ``name``, its ``layout`` contract ('source' or 'native'), its ``source_shape`` in
+        the source framework's axis order, its ``stored_shape`` as hls4ml expects it, and ``perm``, the permutation
+        from source to stored order (``stored_shape[i] == source_shape[perm[i]]``). ``predict()`` takes inputs and
+        returns outputs in stored order; see ``hls4ml.utils.transpose_utils.to_native_layout``. Models whose
+        layouts were not inferred are reported as stored in source order.
+
+        Returns:
+            dict: Lists of entries under 'inputs' and 'outputs'.
+        """
+        if self.io_layouts is not None:
+            layouts = copy.deepcopy(self.io_layouts)
+        else:
+            layouts = {}
+            for key, names, variables in (
+                ('inputs', self.inputs, self.get_input_variables()),
+                ('outputs', self.outputs, self.get_output_variables()),
+            ):
+                layouts[key] = [
+                    {'name': n, 'layout': 'source', 'source_shape': list(v.shape), 'perm': list(range(len(v.shape)))}
+                    for n, v in zip(names, variables)
+                ]
+        for entry in layouts['inputs'] + layouts['outputs']:
+            entry['stored_shape'] = [entry['source_shape'][i] for i in entry['perm']]
+        return layouts
+
     def get_weight_variables(self):
         variables = []
         for layer in self.get_layers():
@@ -954,16 +893,13 @@ class ModelGraph(Serializable):
         free_func.argtypes = None
         free_func.restype = None
 
-        curr_dir = os.getcwd()
-        os.chdir(self.config.get_output_dir() + '/firmware')
-
         output = []
         if n_samples == 1 and n_inputs == 1:
             x = [x]
 
-        try:
-            alloc_func(ctypes.sizeof(ctype))
+        alloc_func(ctypes.sizeof(ctype))
 
+        try:
             for i in range(n_samples):
                 predictions = [np.zeros(yj.size(), dtype=ctype) for yj in self.get_output_variables()]
                 if n_inputs == 1:
@@ -981,18 +917,14 @@ class ModelGraph(Serializable):
                     layer_data = ctypes.cast(trace.data, ctypes.POINTER(ctype))
                     np_array = np.ctypeslib.as_array(layer_data, shape=layer_sizes[layer_name])
                     trace_output[layer_name].append(np.copy(np_array))
-
-            for key in trace_output.keys():
-                trace_output[key] = np.asarray(trace_output[key])
-
-            # Convert to list of numpy arrays (one for each output)
-            output = [
-                np.asarray([output[i_sample][i_output] for i_sample in range(n_samples)]) for i_output in range(n_outputs)
-            ]
-
-            free_func()
         finally:
-            os.chdir(curr_dir)
+            free_func()
+
+        for key in trace_output.keys():
+            trace_output[key] = np.asarray(trace_output[key])
+
+        # Convert to list of numpy arrays (one for each output)
+        output = [np.asarray([output[i_sample][i_output] for i_sample in range(n_samples)]) for i_output in range(n_outputs)]
 
         if n_samples == 1 and n_outputs == 1:
             return output[0][0], trace_output
@@ -1026,6 +958,8 @@ class ModelGraph(Serializable):
             'outputs': self.outputs.copy(),
             'index': self.index,
             'applied_flows': applied_flows,
+            'io_layouts': self.io_layouts,
+            'tensor_layouts': self.tensor_layouts,
         }
 
         return state
@@ -1072,6 +1006,8 @@ class MultiModelGraph:
         bounds = [0] + split_indices + [len(all_nodes)]
         node_slices: list[list] = [all_nodes[bounds[i] : bounds[i + 1]] for i in range(len(bounds) - 1)]
 
+        producer_inputs = {out: list(node.inputs) for node in all_nodes for out in node.outputs}
+
         base_input_layer = base_model.graph[base_model.inputs[0]]
         input_layer_kind = base_input_layer.attributes['class_name']
         next_index = max(n.index for n in all_nodes)
@@ -1087,6 +1023,7 @@ class MultiModelGraph:
             graph_dict: OrderedDict[str, Layer] = OrderedDict()
 
             if idx > 0:
+                boundary_tensor = slice_[0].inputs[0]
                 next_index += 1
                 input_layer = cls._create_input_node(subgraph, slice_[0], input_layer_kind, next_index)
                 graph_dict[input_layer.name] = input_layer
@@ -1104,6 +1041,20 @@ class MultiModelGraph:
             subgraph.inputs = input_layer.outputs if idx > 0 else base_model.inputs
             subgraph.outputs = slice_[-1].outputs if idx < len(node_slices) - 1 else base_model.outputs
             subgraph._applied_flows = base_model._applied_flows
+            if base_model.io_layouts is not None:
+                subgraph.tensor_layouts = base_model.tensor_layouts
+                subgraph.io_layouts = {
+                    'inputs': (
+                        copy.deepcopy(base_model.io_layouts['inputs'])
+                        if idx == 0
+                        else [cls._boundary_layout(base_model, producer_inputs, boundary_tensor, input_layer.name)]
+                    ),
+                    'outputs': (
+                        copy.deepcopy(base_model.io_layouts['outputs'])
+                        if idx == len(node_slices) - 1
+                        else [cls._boundary_layout(base_model, producer_inputs, name, name) for name in subgraph.outputs]
+                    ),
+                }
 
             # NOTE might need to examine other subgraph-related flows (i.e., fifo_optimizer)
             subgraph.apply_flow('vivado:specific_types')
@@ -1132,6 +1083,27 @@ class MultiModelGraph:
                 raise ValueError(f"Cannot split at layer '{name}' (multiple inputs detected).")
             if model.graph[node.inputs[0]].class_name == 'Reshape' or node.class_name == 'Reshape':
                 raise ValueError(f"Cannot split at '{name}': Reshape layer found in this or previous layer.")
+
+    @staticmethod
+    def _boundary_layout(base_model, producer_inputs, tensor, name):
+        """Layout entry for a tensor that the split turns into a subgraph input or output, which keeps the order
+        layout inference chose for it. Layers added after layout inference, such as zero padding in io_stream, have
+        no entry of their own and keep the order of their input."""
+        stored_shape = list(base_model.output_vars[tensor].shape)
+        tensor_layouts = base_model.tensor_layouts or {}
+        perm = tensor_layouts.get(tensor)
+        source = tensor
+        while perm is None and len(producer_inputs.get(source, [])) == 1:
+            source = producer_inputs[source][0]
+            if source not in base_model.output_vars or len(base_model.output_vars[source].shape) != len(stored_shape):
+                break
+            perm = tensor_layouts.get(source)
+        if perm is None or len(perm) != len(stored_shape):
+            perm = list(range(len(stored_shape)))
+        source_shape = [0] * len(perm)
+        for axis, source_axis in enumerate(perm):
+            source_shape[source_axis] = stored_shape[axis]
+        return {'name': name, 'layout': 'native', 'source_shape': source_shape, 'perm': list(perm)}
 
     @staticmethod
     def _create_input_node(model, next_node, kind, index):
@@ -1182,6 +1154,11 @@ class MultiModelGraph:
 
     def __getitem__(self, index):
         return self.graphs[index]
+
+    def get_io_layouts(self):
+        """Layouts of the inputs of the first subgraph and the outputs of the last; see
+        ``ModelGraph.get_io_layouts``."""
+        return {'inputs': self.graphs[0].get_io_layouts()['inputs'], 'outputs': self.graphs[-1].get_io_layouts()['outputs']}
 
     def parse_nn_config(self):
         nn_config = {'inputs': [], 'outputs': []}

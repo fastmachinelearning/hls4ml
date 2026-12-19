@@ -561,19 +561,19 @@ def _convert_parse_only(model, test_case_id, io_type='io_parallel'):
 
 
 @pytest.mark.parametrize('dim', ['1d', '2d'])
-def test_conv_dilation_parsed(test_case_id, dim):
+def test_conv_dilation_parsed(dim):
     # Dilation is ingested into the IR ('dilation' attribute, already a field of the conv
     # config structs) and the output shape follows the dilated kernel extent. No kernel
-    # computes dilation yet; the backends are responsible for rejecting it.
+    # computes dilation yet and the backends refuse it, so only the parser is run here
     if dim == '1d':
         model = keras.Sequential([keras.layers.Input((16, 3)), Conv1D(4, 3, dilation_rate=2)])
     else:
         model = keras.Sequential([keras.layers.Input((16, 16, 3)), Conv2D(4, 3, dilation_rate=2)])
-    # io_stream: the io_parallel im2col codegen does not handle the dilated output shape
-    hls_model = _convert_parse_only(model, test_case_id, io_type='io_stream')
-    conv_layer = [layer for layer in hls_model.get_layers() if 'Conv' in layer.class_name][0]
-    assert conv_layer.get_attr('dilation') == 2
-    assert list(hls_model.get_output_variables()[0].shape) == list(model.output_shape[1:])
+    layer_list, *_ = hls4ml.converters.parse_keras_v3_model(model)
+    conv_layer = [layer for layer in layer_list if 'Conv' in layer['class_name']][0]
+    assert conv_layer['dilation'] == 2
+    out_shape = [conv_layer[key] for key in ('out_height', 'out_width', 'n_filt') if key in conv_layer]
+    assert out_shape == list(model.output_shape[1:])
 
 
 def test_conv_rejects_asymmetric_dilation(test_case_id):
@@ -733,3 +733,78 @@ def test_random_crop_same_shape_is_noop(test_case_id):
     model = keras.Sequential([keras.layers.Input((16, 16, 3)), keras.layers.RandomCrop(16, 16)])
     hls_model = _convert_parse_only(model, test_case_id)
     assert hls_model is not None
+
+
+@pytest.mark.parametrize(
+    'axes,s0,s1',
+    [
+        ((2, 1), (3, 4), (4, 5)),
+        ((1, 2), (4, 3), (5, 4)),
+        (1, (4, 3), (4, 5)),
+        (-1, (3, 4), (5, 4)),
+        ((-1, -2), (3, 4), (4, 5)),
+    ],
+)
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('io_type', ['io_parallel'])
+def test_dot_2d(test_case_id, axes, s0, s1, backend, io_type):
+    inp1 = keras.layers.Input(s0)
+    inp2 = keras.layers.Input(s1)
+    out = keras.layers.Dot(axes=axes)([inp1, inp2])
+    model = keras.Model([inp1, inp2], out)
+
+    X1 = np.random.rand(2, *s0).astype('float32')
+    X2 = np.random.rand(2, *s1).astype('float32')
+    keras_prediction = model.predict([X1, X2], verbose=0)
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', default_precision='ap_fixed<16,6>')
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type
+    )
+    hls_model.compile()
+
+    hls_prediction = np.reshape(hls_model.predict([X1, X2]), keras_prediction.shape)
+    np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0, atol=0.02)
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('io_type', ['io_parallel'])
+def test_dot_2d_then_dense(test_case_id, backend, io_type):
+    inp1 = keras.layers.Input((3, 4))
+    inp2 = keras.layers.Input((4, 5))
+    dot = keras.layers.Dot(axes=(2, 1))([inp1, inp2])
+    out = Dense(2)(dot)
+    model = keras.Model([inp1, inp2], out)
+
+    X1 = np.random.rand(2, 3, 4).astype('float32')
+    X2 = np.random.rand(2, 4, 5).astype('float32')
+    keras_prediction = model.predict([X1, X2], verbose=0)
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', default_precision='ap_fixed<16,6>')
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type
+    )
+    hls_model.compile()
+
+    hls_prediction = np.reshape(hls_model.predict([X1, X2]), keras_prediction.shape)
+    np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0, atol=0.02)
+
+
+def test_dot_rejects_unsupported_rank(test_case_id):
+    inp1 = keras.layers.Input((2, 3, 4))
+    inp2 = keras.layers.Input((2, 4, 5))
+    out = keras.layers.Dot(axes=(3, 2))([inp1, inp2])
+    model = keras.Model([inp1, inp2], out)
+    with pytest.raises(NotImplementedError, match='rank-2 or rank-3'):
+        _convert_parse_only(model, test_case_id)
+
+
+def test_dot_rejects_batch_axis(test_case_id):
+    inp1 = keras.layers.Input((3, 4))
+    inp2 = keras.layers.Input((3, 4))
+    out = keras.layers.Dot(axes=0)([inp1, inp2])
+    model = keras.Model([inp1, inp2], out)
+    with pytest.raises(NotImplementedError, match='batch axis'):
+        _convert_parse_only(model, test_case_id)

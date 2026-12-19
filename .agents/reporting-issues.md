@@ -25,7 +25,9 @@ down belongs to whoever files it.
    behaviour.
 3. **Separate unsupported from broken.** Backends differ in what they implement. A layer that has no kernel
    for a given backend or `io_type` is a missing feature, not a defect; file it as a feature request and say
-   which backend.
+   which backend. A conversion refused with `The <backend> backend does not support this model`, naming a
+   rule such as `Vivado.Conv1D.dilation`, is such a case. A model the backend accepts that then fails to
+   compile, stops on an assert or gives a wrong result is a bug.
 4. **Search the tracker.** Add to an existing issue rather than opening a second one.
 5. **If you can fix it in a small, obvious change, send the pull request instead.** The contributing
    guidelines ask contributors to spend effort on real improvements rather than on issue volume.

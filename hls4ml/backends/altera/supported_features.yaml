@@ -1,0 +1,174 @@
+# Layers and settings supported by the Altera backend. A layer without an entry is not supported, a layer with an
+# empty entry is fully supported, and the limitations under a layer are the cases it does not support. The format is
+# described at https://fastmachinelearning.org/hls4ml/backend/supported_features.html
+
+layers:
+  Activation:
+    activation:
+      description: an activation function the backend does not implement
+      when:
+        activation: {not_in: [linear, relu, relu1, relu6, sigmoid, tanh, softplus, softsign, selu, elu, binary_tanh,
+                              ternary_tanh]}
+    clipped_relu_stream:
+      description: relu1 and relu6 with io_stream
+      when:
+        io_type: {in: [io_stream]}
+        activation: {in: [relu1, relu6]}
+  ApplyAlpha:
+  BatchNormalization:
+    channels_first:
+      description: data in the channels_first format with more than one dimension
+      when:
+        data_format: {in: [channels_first]}
+        n_filt: {not_in: [-1]}
+  Concatenate:
+  Conv1D:
+    dilation: &dilation
+      description: dilation other than 1
+      when:
+        dilation: {not_in: [1]}
+    channels_first: &channels_first
+      description: data in the channels_first format
+      when:
+        data_format: {in: [channels_first]}
+    winograd_kernel: &winograd_kernel_width
+      description: the Winograd implementation with a kernel width other than 3
+      when:
+        conv_implementation: {in: [winograd]}
+        filt_width: {not_in: [3]}
+    winograd_stride: &winograd_stride_width
+      description: the Winograd implementation with a stride width other than 1
+      when:
+        conv_implementation: {in: [winograd]}
+        stride_width: {not_in: [1]}
+    winograd_io_type: &winograd_io_type
+      description: the Winograd implementation with io types other than io_parallel
+      when:
+        conv_implementation: {in: [winograd]}
+        io_type: {not_in: [io_parallel]}
+  Conv2D:
+    dilation: *dilation
+    channels_first: *channels_first
+    winograd_kernel_height: &winograd_kernel_height
+      description: the Winograd implementation with a kernel height other than 3
+      when:
+        conv_implementation: {in: [winograd]}
+        filt_height: {not_in: [3]}
+    winograd_kernel_width: *winograd_kernel_width
+    winograd_stride_height: &winograd_stride_height
+      description: the Winograd implementation with a stride height other than 1
+      when:
+        conv_implementation: {in: [winograd]}
+        stride_height: {not_in: [1]}
+    winograd_stride_width: *winograd_stride_width
+    winograd_io_type: *winograd_io_type
+  Conv2DBatchnorm:
+    dilation: *dilation
+    channels_first: *channels_first
+    winograd_kernel_height: *winograd_kernel_height
+    winograd_kernel_width: *winograd_kernel_width
+    winograd_stride_height: *winograd_stride_height
+    winograd_stride_width: *winograd_stride_width
+    winograd_io_type: *winograd_io_type
+  Dense:
+  DepthwiseConv1D:
+    dilation: *dilation
+    channels_first: *channels_first
+    winograd_kernel: *winograd_kernel_width
+    winograd_stride: *winograd_stride_width
+    winograd_io_type: *winograd_io_type
+  DepthwiseConv2D:
+    dilation: *dilation
+    channels_first: *channels_first
+    winograd_kernel_height: *winograd_kernel_height
+    winograd_kernel_width: *winograd_kernel_width
+    winograd_stride_height: *winograd_stride_height
+    winograd_stride_width: *winograd_stride_width
+    winograd_io_type: *winograd_io_type
+  Dot:
+    io_type:
+      description: io_stream
+      when:
+        io_type: {in: [io_stream]}
+  Einsum:
+    io_type: &io_parallel_only
+      description: io types other than io_parallel
+      when:
+        io_type: {not_in: [io_parallel]}
+    resource: &einsum_resource
+      description: the Resource strategy
+      when:
+        strategy: {in: [resource]}
+  EinsumDense:
+    io_type: *io_parallel_only
+    resource: *einsum_resource
+  Embedding:
+  FixedPointQuantizer:
+    io_type: *io_parallel_only
+  GRU:
+  GlobalPooling1D:
+    channels_first: *channels_first
+  GlobalPooling2D:
+    channels_first: *channels_first
+  HardActivation:
+  Input:
+  LSTM:
+  Merge:
+  PReLU:
+  ParametrizedActivation:
+    clipped_relu:
+      description: ReLU with a maximum value
+      when:
+        activation: {in: [clippedrelu]}
+  Pooling1D:
+    channels_first: *channels_first
+    pool_width: &stream_pool_width
+      description: io_stream with a pool width different from the stride width
+      when:
+        io_type: {in: [io_stream]}
+        pool_width: {not_equal_to: stride_width}
+    pad_left: &pad_left
+      description: io_stream with padding on the left
+      when:
+        io_type: {in: [io_stream]}
+        pad_left: {not_in: [0]}
+    pad_right: &pad_right
+      description: io_stream with padding on the right
+      when:
+        io_type: {in: [io_stream]}
+        pad_right: {not_in: [0]}
+  Pooling2D:
+    channels_first: *channels_first
+    pool_height:
+      description: io_stream with a pool height different from the stride height
+      when:
+        io_type: {in: [io_stream]}
+        pool_height: {not_equal_to: stride_height}
+    pool_width: *stream_pool_width
+    pad_top:
+      description: io_stream with padding at the top
+      when:
+        io_type: {in: [io_stream]}
+        pad_top: {not_in: [0]}
+    pad_bottom:
+      description: io_stream with padding at the bottom
+      when:
+        io_type: {in: [io_stream]}
+        pad_bottom: {not_in: [0]}
+    pad_left: *pad_left
+    pad_right: *pad_right
+  Reshape:
+  Resize:
+    algorithm:
+      description: interpolation other than nearest
+      when:
+        algorithm: {not_in: [nearest]}
+    channels_first: *channels_first
+  SimpleRNN:
+  Softmax:
+  TernaryTanh:
+  Transpose:
+  ZeroPadding1D:
+    channels_first: *channels_first
+  ZeroPadding2D:
+    channels_first: *channels_first
