@@ -116,7 +116,6 @@ def convert_from_config(config):
     else:
         yamlConfig = config
 
-    model = None
     if 'OnnxModel' in yamlConfig:
         model = onnx_to_hls(yamlConfig)
     elif 'PytorchModel' in yamlConfig:
@@ -131,6 +130,9 @@ def convert_from_config(config):
             model = keras_v3_to_hls(yamlConfig, allow_da_fallback, allow_v2_fallback)
         else:
             model = keras_v2_to_hls(yamlConfig)
+    else:
+        # KerasJson and/or KerasH5 files
+        model = keras_v2_to_hls(yamlConfig)
 
     return model
 
