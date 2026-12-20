@@ -736,6 +736,57 @@ def test_squeeze(test_case_id, backend, io_type):
         assert list(hls_model.get_layers())[3].attributes['target_shape'] == [3]
 
 
+class SqueezeDimModel(nn.Module):
+    def __init__(self, dim):
+        super().__init__()
+        self.linear = nn.Linear(4, 4, bias=False)
+        nn.init.ones_(self.linear.weight)  # This test is not about precision, so put 1's here
+        self.dim = dim
+
+    def forward(self, x):
+        x = self.linear(x)
+        x = torch.squeeze(x, dim=self.dim)
+        return torch.relu(x)
+
+
+# The dimensions are counted with the batch dimension in front, so the model input shape starts at dim 1.
+# PyTorch only removes the listed dimensions that have size 1, and leaves the others alone.
+@pytest.mark.parametrize(
+    'input_shape, dim',
+    [
+        ((3, 4), 1),  # not of size 1, nothing is removed
+        ((1, 4), -2),  # negative dim
+        ((1, 1, 4), (1, 2)),  # two dimensions of size 1
+        ((1, 3, 4), (1, 2)),  # only the first of the two listed dimensions has size 1
+    ],
+)
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+def test_squeeze_dim(test_case_id, input_shape, dim, backend, io_type):
+    model = SqueezeDimModel(dim)
+    model.eval()
+
+    X_input = np.random.rand(1, *input_shape)
+
+    pytorch_prediction = model(torch.Tensor(X_input)).detach().numpy().flatten()
+
+    config = config_from_pytorch_model(model, input_shape)
+    output_dir = str(test_root_path / test_case_id)
+
+    hls_model = convert_from_pytorch_model(model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type)
+
+    hls_model.compile()
+
+    hls_prediction = hls_model.predict(X_input).flatten()
+
+    np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=1e-2, atol=0.01)
+
+    # The values alone do not show that the dimensions were squeezed in the same way
+    squeezed = torch.squeeze(model.linear(torch.Tensor(X_input)), dim=dim)
+    squeeze_layer = next(layer for layer in hls_model.get_layers() if 'squeeze' in layer.name)
+    assert tuple(squeeze_layer.get_output_variable().shape) == tuple(squeezed.shape[1:])
+
+
 class UnsqueezeModel(nn.Module):
     def __init__(self):
         super().__init__()
