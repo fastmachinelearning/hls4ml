@@ -808,3 +808,25 @@ def test_dot_rejects_batch_axis(test_case_id):
     model = keras.Model([inp1, inp2], out)
     with pytest.raises(NotImplementedError, match='batch axis'):
         _convert_parse_only(model, test_case_id)
+
+
+@pytest.mark.parametrize('layer_cls', [keras.layers.LSTM, keras.layers.GRU], ids=['LSTM', 'GRU'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+def test_catapult_rnn_name_granularity(test_case_id, layer_cls, io_type):
+    keras.utils.set_random_seed(0)
+    model = keras.Sequential([keras.layers.Input((5, 3)), layer_cls(4, return_sequences=True)])
+
+    rng = np.random.default_rng(0)
+    X_input = rng.random((2, 5, 3), dtype='float32')
+    keras_prediction = model.predict(X_input, verbose=0)  # type: ignore
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', default_precision='fixed<32,16>')
+    config['LayerName'][model.layers[0].name]['Precision']['result'] = 'fixed<24,12>'
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=output_dir, backend='Catapult', io_type=io_type
+    )
+    hls_model.compile()
+
+    hls_prediction = np.reshape(hls_model.predict(X_input), keras_prediction.shape)
+    np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0.0, atol=0.02)
