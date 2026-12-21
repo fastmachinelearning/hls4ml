@@ -33,15 +33,18 @@ dense_config_template = """struct config{index}_dense : nnet::dense_config {{
     typedef {accum_t.name} accum_t;
     typedef {bias_t.name} bias_t;
     typedef {weight_t.name} weight_t;
+{constant_parameters}
+    template<class x_T, class y_T>
+    using product = nnet::product::{product_type}<x_T, y_T>;
+}};\n"""
 
+# only the streamed kernel reads the weights from the config, io_parallel passes them as function arguments
+dense_constant_parameters_template = """
     // weights are stored as (I, L1, C) which is the row-major (n_out, n_in) layout dense_resource expects
     [[intel::fpga_memory, intel::numbanks(num_banks),
     intel::bankwidth(sizeof(weight_t::value_type))]] static constexpr weight_t weights = {w};
     static constexpr bias_t biases = {b};
-
-    template<class x_T, class y_T>
-    using product = nnet::product::{product_type}<x_T, y_T>;
-}};\n"""
+"""
 
 # EinsumDense template
 
@@ -103,8 +106,12 @@ class EinsumDenseConfigTemplate(LayerConfigTemplate):
     def dense_config(self, node: EinsumDense):
         dense_params = self._default_config_params(node)
 
-        dense_params['w'] = node.get_weights('weight').name
-        dense_params['b'] = node.get_weights('bias').name
+        if node.model.config.get_config_value('IOType') == 'io_stream':
+            dense_params['constant_parameters'] = dense_constant_parameters_template.format(
+                w=node.get_weights('weight').name, b=node.get_weights('bias').name
+            )
+        else:
+            dense_params['constant_parameters'] = ''
 
         dense_params['n_in'] = node.attributes['n_contract']
         dense_params['n_out'] = node.attributes['n_free_kernel']
