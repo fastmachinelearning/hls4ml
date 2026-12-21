@@ -171,6 +171,23 @@ template <class data_T, class res_T, int N> void repack_stream(ac_channel<data_T
 
             res.write(out_data);
         }
+    } else if (data_T::size % res_T::size != 0 && res_T::size % data_T::size != 0) {
+        // Retain the partially consumed input packet across output packets.
+        data_T in_data;
+        int in_index = 0;
+        for (int i = 0; i < N / res_T::size; i++) {
+            res_T out_data;
+            for (int j = 0; j < res_T::size; j++) {
+                if (in_index == 0) {
+                    in_data = data.read();
+                }
+                out_data[j] = in_data[in_index++];
+                if (in_index == data_T::size) {
+                    in_index = 0;
+                }
+            }
+            res.write(out_data);
+        }
     } else if (data_T::size > res_T::size) {
         constexpr unsigned pack_diff = data_T::size / res_T::size;
         for (int i = 0; i < N / data_T::size; i++) {

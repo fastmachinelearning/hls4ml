@@ -234,6 +234,23 @@ template <class data_pipe, class res_pipe, int N> void repack_stream() {
 
             res_pipe::write(out_data);
         }
+    } else if constexpr (datasize % ressize != 0 && ressize % datasize != 0) {
+        // Retain the partially consumed input packet across output packets.
+        data_T in_data;
+        int in_index = 0;
+        for (int i = 0; i < N / ressize; i++) {
+            res_T out_data;
+            for (int j = 0; j < ressize; j++) {
+                if (in_index == 0) {
+                    in_data = data_pipe::read();
+                }
+                out_data[j] = in_data[in_index++];
+                if (in_index == datasize) {
+                    in_index = 0;
+                }
+            }
+            res_pipe::write(out_data);
+        }
     } else if constexpr (datasize > ressize) {
         constexpr unsigned pack_diff = datasize / ressize;
 
