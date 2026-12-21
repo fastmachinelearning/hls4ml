@@ -1743,3 +1743,23 @@ def test_matmul_then_conv1d(test_case_id, backend, io_type):
 
     hls_prediction = np.reshape(hls_model.predict([X_input, Y_input]), pytorch_prediction.shape)
     np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=1e-2, atol=0.02)
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('num_parameters', [1, 2])
+def test_prelu_on_multi_element_input(test_case_id, backend, num_parameters):
+    # PReLU has one weight per channel (axis 1 of the input) or a single one; both have to apply to every element
+    prelu = nn.PReLU(num_parameters=num_parameters)
+    prelu.weight.data = torch.tensor([0.1, 0.6][:num_parameters])
+    model = nn.Sequential(nn.Conv1d(in_channels=2, out_channels=2, kernel_size=3, padding=1), prelu).eval()
+    X_input = np.random.rand(10, 2, 6) * 2 - 1
+    pytorch_prediction = model(torch.Tensor(X_input)).detach().numpy()
+
+    config = config_from_pytorch_model(model, (2, 6), default_precision='ap_fixed<16,6>')
+    output_dir = str(test_root_path / test_case_id)
+
+    hls_model = convert_from_pytorch_model(model, hls_config=config, output_dir=output_dir, backend=backend)
+    hls_model.compile()
+
+    hls_prediction = np.reshape(hls_model.predict(X_input), pytorch_prediction.shape)
+    np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=0, atol=0.05)
