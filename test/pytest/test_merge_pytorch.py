@@ -181,3 +181,49 @@ def test_merge_broadcast_rejected(test_case_id):
         hls4ml.converters.convert_from_pytorch_model(
             model, hls_config=config, output_dir=output_dir, io_type='io_parallel', backend='Vivado'
         )
+
+
+class AlphaModel(nn.Module):
+    def __init__(self, merge_op, alpha, as_method):
+        super().__init__()
+        self.merge_op = merge_op
+        self.alpha = alpha
+        self.as_method = as_method
+
+    def forward(self, x, y):
+        if self.as_method:
+            return getattr(x, self.merge_op)(y, alpha=self.alpha)
+        return getattr(torch, self.merge_op)(x, y, alpha=self.alpha)
+
+
+@pytest.mark.parametrize('as_method', [False, True])
+@pytest.mark.parametrize('merge_op', ['add', 'sub'])
+def test_merge_alpha_rejected(test_case_id, merge_op, as_method):
+    """torch.add and torch.sub scale the second operand by alpha, which the merge layers cannot do."""
+    model = AlphaModel(merge_op, 2, as_method).eval()
+
+    with pytest.raises(NotImplementedError, match='alpha'):
+        config = hls4ml.utils.config_from_pytorch_model(model, [(4,), (4,)], granularity='name', backend='Vivado')
+        hls4ml.converters.convert_from_pytorch_model(
+            model, hls_config=config, output_dir=str(test_root_path / test_case_id), io_type='io_parallel', backend='Vivado'
+        )
+
+
+@pytest.mark.parametrize('merge_op', ['add', 'sub'])
+def test_merge_default_alpha(test_case_id, merge_op):
+    """Passing the default alpha explicitly has no effect."""
+    model = AlphaModel(merge_op, 1, False).eval()
+
+    config = hls4ml.utils.config_from_pytorch_model(
+        model, [(4,), (4,)], granularity='name', backend='Vivado', default_precision='ap_fixed<32,16>'
+    )
+    hls_model = hls4ml.converters.convert_from_pytorch_model(
+        model, hls_config=config, output_dir=str(test_root_path / test_case_id), io_type='io_parallel', backend='Vivado'
+    )
+    hls_model.compile()
+
+    X = np.random.rand(20, 4).astype(np.float32)
+    Y = np.random.rand(20, 4).astype(np.float32)
+    pytorch_prediction = model(torch.Tensor(X), torch.Tensor(Y)).detach().numpy()
+    hls_prediction = hls_model.predict([X, Y]).reshape(pytorch_prediction.shape)
+    np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=0, atol=1e-3)
