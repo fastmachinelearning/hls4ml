@@ -293,7 +293,7 @@ These two templates determine how to populate the config template based on the l
 <p>Now, we need to tell hls4ml about the existence of this new layer by registering it.
 We also need to register the parser (a.k.a. the layer handler), and with the particular backend, the layer as a
 supported feature together with its template passes, and the HLS implementation source code.
-In this case, the HLS code is valid for the Vivado backend.</p>
+In this case, the HLS code is valid for the Vitis backend.</p>
 <div class="highlight-Python notranslate"><div class="highlight"><pre><span></span><span class="c1"># Register the converter for custom Keras layer</span>
 <span class="n">hls4ml</span><span class="o">.</span><span class="n">converters</span><span class="o">.</span><span class="n">register_keras_v2_layer_handler</span><span class="p">(</span><span class="s1">'KReverse'</span><span class="p">,</span> <span class="n">parse_reverse_layer</span><span class="p">)</span>
 <span class="c1"># For keras v3, use register on subclassed KerasV3LayerHandler from hls4ml.converters.keras_v3._base instead</span>
@@ -301,7 +301,7 @@ In this case, the HLS code is valid for the Vivado backend.</p>
 <span class="c1"># Register the hls4ml's IR layer</span>
 <span class="n">hls4ml</span><span class="o">.</span><span class="n">model</span><span class="o">.</span><span class="n">layers</span><span class="o">.</span><span class="n">register_layer</span><span class="p">(</span><span class="s1">'KReverse'</span><span class="p">,</span> <span class="n">HReverse</span><span class="p">)</span>
 
-<span class="n">backend</span> <span class="o">=</span> <span class="n">hls4ml</span><span class="o">.</span><span class="n">backends</span><span class="o">.</span><span class="n">get_backend</span><span class="p">(</span><span class="s1">'Vivado'</span><span class="p">)</span>
+<span class="n">backend</span> <span class="o">=</span> <span class="n">hls4ml</span><span class="o">.</span><span class="n">backends</span><span class="o">.</span><span class="n">get_backend</span><span class="p">(</span><span class="s1">'Vitis'</span><span class="p">)</span>
 
 <span class="c1"># Declare the layer as supported by the backend and register its template passes</span>
 <span class="n">backend</span><span class="o">.</span><span class="n">register_feature</span><span class="p">(</span><span class="n">HReverse</span><span class="p">,</span> <span class="n">templates</span><span class="o">=</span><span class="p">[</span><span class="n">HReverseConfigTemplate</span><span class="p">,</span> <span class="n">HReverseFunctionTemplate</span><span class="p">])</span>
@@ -350,8 +350,8 @@ template as fully supported.</p>
 
 <span class="n">hmodel</span> <span class="o">=</span> <span class="n">hls4ml</span><span class="o">.</span><span class="n">converters</span><span class="o">.</span><span class="n">convert_from_keras_model</span><span class="p">(</span>
     <span class="n">kmodel</span><span class="p">,</span>
-    <span class="n">output_dir</span><span class="o">=</span><span class="s1">'hls4mlprj_extensions_Vivado'</span><span class="p">,</span>
-    <span class="n">backend</span><span class="o">=</span><span class="s1">'Vivado'</span><span class="p">,</span>
+    <span class="n">output_dir</span><span class="o">=</span><span class="s1">'hls4mlprj_extensions_Vitis'</span><span class="p">,</span>
+    <span class="n">backend</span><span class="o">=</span><span class="s1">'Vitis'</span><span class="p">,</span>
     <span class="n">io_type</span><span class="o">=</span><span class="s1">'io_parallel'</span><span class="p">,</span>
     <span class="n">hls_config</span><span class="o">=</span><span class="p">{</span><span class="s1">'Model'</span><span class="p">:</span> <span class="p">{</span><span class="s1">'Precision'</span><span class="p">:</span> <span class="s1">'ap_int&lt;6&gt;'</span><span class="p">,</span> <span class="s1">'ReuseFactor'</span><span class="p">:</span> <span class="mi">1</span><span class="p">}},</span>
 <span class="p">)</span>

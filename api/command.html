@@ -149,8 +149,12 @@
              
   <section id="command-line-interface-deprecated">
 <h1>Command Line Interface (deprecated)<a class="headerlink" href="#command-line-interface-deprecated" title="Link to this heading"></a></h1>
-<p>The command line interface to <code class="docutils literal notranslate"><span class="pre">hls4ml</span></code> has been deprecated. Users are advised to use the python API. This page
-documents all the commands that <code class="docutils literal notranslate"><span class="pre">hls4ml</span></code> supports as a reference for those that have not migrated.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>The command line interface is deprecated and will be removed after <code class="docutils literal notranslate"><span class="pre">hls4ml</span></code> 1.4.0, together with the Keras v2
+frontend that <code class="docutils literal notranslate"><span class="pre">hls4ml</span> <span class="pre">config</span></code> reads and the Vivado backend. Use the Python API instead.</p>
+</div>
+<p>This page documents all the commands that <code class="docutils literal notranslate"><span class="pre">hls4ml</span></code> supports as a reference for those that have not migrated.</p>
 <hr class="docutils" />
 <section id="overview">
 <h2>Overview<a class="headerlink" href="#overview" title="Link to this heading"></a></h2>
@@ -217,7 +221,7 @@ documents all the commands that <code class="docutils literal notranslate"><span
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">hls4ml</span> <span class="n">build</span> <span class="p">[</span><span class="o">-</span><span class="n">h</span><span class="p">]</span> <span class="p">[</span><span class="o">-</span><span class="n">p</span> <span class="n">PROJECT</span><span class="p">]</span> <span class="p">[</span><span class="o">-</span><span class="n">l</span><span class="p">]</span> <span class="p">[</span><span class="o">-</span><span class="n">c</span><span class="p">]</span> <span class="p">[</span><span class="o">-</span><span class="n">s</span><span class="p">]</span> <span class="p">[</span><span class="o">-</span><span class="n">r</span><span class="p">]</span> <span class="p">[</span><span class="o">-</span><span class="n">v</span><span class="p">]</span> <span class="p">[</span><span class="o">-</span><span class="n">e</span><span class="p">]</span> <span class="p">[</span><span class="o">--</span><span class="n">vivado</span><span class="o">-</span><span class="n">synthesis</span><span class="p">]</span> <span class="p">[</span><span class="o">--</span><span class="n">pnr</span><span class="p">]</span> <span class="p">[</span><span class="o">-</span><span class="n">a</span><span class="p">]</span> <span class="p">[</span><span class="o">--</span><span class="n">reset</span><span class="p">]</span>
 </pre></div>
 </div>
-<p>Build your HLS project. If you have a project directory called <code class="docutils literal notranslate"><span class="pre">my-hls-test</span></code>, you can often do the following to build the whole project with all the steps described in the arguments section:</p>
+<p>Build your HLS project, for projects of the Vitis and Vivado backends. If you have a project directory called <code class="docutils literal notranslate"><span class="pre">my-hls-test</span></code>, you can often do the following to build the whole project with all the steps described in the arguments section:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">hls4ml</span> <span class="n">build</span> <span class="o">-</span><span class="n">p</span> <span class="n">my</span><span class="o">-</span><span class="n">hls</span><span class="o">-</span><span class="n">test</span> <span class="o">-</span><span class="n">a</span>
 </pre></div>
 </div>

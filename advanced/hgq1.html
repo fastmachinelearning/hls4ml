@@ -142,7 +142,7 @@
 <h1>High Granularity Quantization (HGQ)<a class="headerlink" href="#high-granularity-quantization-hgq" title="Link to this heading"></a></h1>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
-<p>While still supported and maintained, HGQ is deprecated in favor of <a class="reference external" href="./hgq.html">HGQ2</a>. New projects are strongly encouraged to use HGQ2 instead.</p>
+<p>HGQ is deprecated in favor of <a class="reference external" href="./hgq.html">HGQ2</a>. HGQ is based on Keras v2, and its support will be removed after <code class="docutils literal notranslate"><span class="pre">hls4ml</span></code> 1.4.0, together with the Keras v2 frontend. New projects are strongly encouraged to use HGQ2 instead.</p>
 </div>
 <a class="reference external image-reference" href="https://calad0i.github.io/HGQ/"><img alt="https://github.com/calad0i/HGQ/actions/workflows/sphinx-build.yml/badge.svg" src="https://github.com/calad0i/HGQ/actions/workflows/sphinx-build.yml/badge.svg" />
 </a>
@@ -177,7 +177,7 @@
 <span class="n">trace_minmax</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">x_train</span><span class="p">,</span> <span class="n">cover_factor</span><span class="o">=</span><span class="mf">1.0</span><span class="p">)</span>
 <span class="n">proxy</span> <span class="o">=</span> <span class="n">to_proxy_model</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">aggressive</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 
-<span class="n">model_hls</span> <span class="o">=</span> <span class="n">convert_from_keras_model</span><span class="p">(</span><span class="n">proxy</span><span class="p">,</span> <span class="n">backend</span><span class="o">=</span><span class="s1">'vivado'</span><span class="p">,</span> <span class="n">output_dir</span><span class="o">=...</span><span class="p">,</span> <span class="n">part</span><span class="o">=...</span><span class="p">)</span>
+<span class="n">model_hls</span> <span class="o">=</span> <span class="n">convert_from_keras_model</span><span class="p">(</span><span class="n">proxy</span><span class="p">,</span> <span class="n">backend</span><span class="o">=</span><span class="s1">'Vitis'</span><span class="p">,</span> <span class="n">output_dir</span><span class="o">=...</span><span class="p">,</span> <span class="n">part</span><span class="o">=...</span><span class="p">)</span>
 </pre></div>
 </div>
 <p>An interactive example of HGQ can be found in the <a class="reference external" href="https://www.kaggle.com/code/calad0i/small-jet-tagger-with-hgq-1">Kaggle notebook</a>. Full documentation can be found at <a class="reference external" href="https://calad0i.github.io/HGQ/">calad0i.github.io/HGQ</a>.</p>

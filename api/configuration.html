@@ -253,7 +253,8 @@ formats between pytorch and keras (hls4ml follows keras conventions internally).
 <span class="nt">InputData</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">keras/KERAS_3layer_input_features.dat</span>
 <span class="nt">OutputPredictions</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">keras/KERAS_3layer_predictions.dat</span>
 
-<span class="c1"># Backend section (Vivado backend)</span>
+<span class="c1"># Backend section (Vitis backend)</span>
+<span class="nt">Backend</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Vitis</span>
 <span class="nt">Part</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">xcvu13p-flga2577-2-e</span>
 <span class="nt">ClockPeriod</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5</span>
 <span class="nt">IOType</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">io_parallel</span><span class="w"> </span><span class="c1"># options: io_parallel/io_stream</span>
@@ -277,8 +278,8 @@ formats between pytorch and keras (hls4ml follows keras conventions internally).
 We also support keras model’s file obtained just from <code class="docutils literal notranslate"><span class="pre">model.save()</span></code>. In this case you can just supply the <code class="docutils literal notranslate"><span class="pre">h5</span></code> file in <code class="docutils literal notranslate"><span class="pre">KerasH5:</span></code> field.</p></li>
 <li><p><strong>InputData/OutputPredictions</strong>: path to your input/predictions of the model. If none is supplied, then hls4ml will create artificial data for simulation. The data used above in the example can be found <a class="reference external" href="https://cernbox.cern.ch/index.php/s/2LTJVVwCYFfkg59">here</a>. We also support <code class="docutils literal notranslate"><span class="pre">npy</span></code> data files. We welcome suggestions on more input data types to support.</p></li>
 </ul>
-<p>The backend-specific section of the configuration depends on the backend. You can get a starting point for the necessary settings using, for example, <code class="docutils literal notranslate"><span class="pre">hls4ml.backends.get_backend('Vivado').create_initial_config()</span></code>.
-For the Vivado backend, the options are:</p>
+<p>The backend-specific section of the configuration depends on the backend. You can get a starting point for the necessary settings using, for example, <code class="docutils literal notranslate"><span class="pre">hls4ml.backends.get_backend('Vitis').create_initial_config()</span></code>.
+For the Vitis backend, the options are:</p>
 <ul class="simple">
 <li><p><strong>Part</strong>: the particular FPGA part number that you are considering, here it’s a Xilinx Virtex UltraScale+ VU13P FPGA</p></li>
 <li><p><strong>ClockPeriod</strong>: the clock period, in ns, at which your algorithm runs

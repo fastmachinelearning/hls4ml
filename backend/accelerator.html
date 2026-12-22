@@ -80,7 +80,7 @@
 <li class="toctree-l1"><a class="reference internal" href="#coyote">Coyote</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="#coyoteoverlay">CoyoteOverlay</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#c-binary">C++ binary</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#id2">Example</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#id4">Example</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="altera.html">Altera</a></li>
@@ -151,6 +151,14 @@
              
   <section id="vivadoaccelerator">
 <h1>VivadoAccelerator<a class="headerlink" href="#vivadoaccelerator" title="Link to this heading"></a></h1>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>The <strong>VivadoAccelerator</strong> backend is deprecated and will be removed after <code class="docutils literal notranslate"><span class="pre">hls4ml</span></code> 1.4.0, together with the
+<strong>Vivado</strong> backend it builds on. Use the <a class="reference internal" href="vitis_unified.html"><span class="doc">VitisUnified</span></a> backend instead. It supports the boards
+below except pynq-z2 (<a class="reference external" href="https://github.com/fastmachinelearning/hls4ml/issues/1716">#1716</a>), for models with
+<code class="docutils literal notranslate"><span class="pre">io_stream</span></code>. It takes only <code class="docutils literal notranslate"><span class="pre">float</span></code> or <code class="docutils literal notranslate"><span class="pre">double</span></code> as <code class="docutils literal notranslate"><span class="pre">input_type</span></code> and <code class="docutils literal notranslate"><span class="pre">output_type</span></code>, so use <code class="docutils literal notranslate"><span class="pre">float</span></code> until it
+supports fixed-point types (<a class="reference external" href="https://github.com/fastmachinelearning/hls4ml/issues/1717">#1717</a>).</p>
+</div>
 <p>The <strong>VivadoAccelerator</strong> backend of <code class="docutils literal notranslate"><span class="pre">hls4ml</span></code> leverages the <a class="reference external" href="http://pynq.io/">PYNQ</a> software stack to easily deploy models on supported devices.
 Currently <code class="docutils literal notranslate"><span class="pre">hls4ml</span></code> supports the following boards:</p>
 <ul class="simple">
@@ -243,8 +251,8 @@ Additionally, a full Vivado/Vitis installation is required to synthesize the har
 The binary can be found in <code class="docutils literal notranslate"><span class="pre">&lt;hls4ml-output-dir&gt;/build/&lt;project-name&gt;_cyt_sw/bin/test</span></code> and when launched, it will
 run inference using the inputs from <code class="docutils literal notranslate"><span class="pre">tb_data</span></code>. Similar to the Python overlay, the bitstream and driver must be loaded before running the inference.</p>
 </section>
-<section id="id2">
-<h2>Example<a class="headerlink" href="#id2" title="Link to this heading"></a></h2>
+<section id="id4">
+<h2>Example<a class="headerlink" href="#id4" title="Link to this heading"></a></h2>
 <p>Similar to the <code class="docutils literal notranslate"><span class="pre">VivadoAccelerator</span></code> backend, we first generate a bitstream from a Keras model <code class="docutils literal notranslate"><span class="pre">model</span></code> and a config.</p>
 <div class="highlight-Python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">hls4ml</span>
 <span class="n">config</span> <span class="o">=</span> <span class="n">hls4ml</span><span class="o">.</span><span class="n">utils</span><span class="o">.</span><span class="n">config_from_keras_model</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">granularity</span><span class="o">=</span><span class="s1">'name'</span><span class="p">)</span>
