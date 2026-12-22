@@ -228,6 +228,7 @@ def test_merge_default_alpha(test_case_id, merge_op):
     hls_prediction = hls_model.predict([X, Y]).reshape(pytorch_prediction.shape)
     np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=0, atol=1e-3)
 
+
 class RepeatedOperandModel(nn.Module):
     def __init__(self, merge_op):
         super().__init__()
