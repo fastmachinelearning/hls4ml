@@ -100,6 +100,24 @@ def serialize_model(model, file_path):
             archive.add(dest_path, recursive=True, arcname='')
 
 
+def _safe_extract_tar(archive, dest):
+    """Safely extract tar archive members into dest, blocking path traversal."""
+    if hasattr(tarfile, 'data_filter'):
+        archive.extractall(dest, filter='data')
+        return
+    dest_path = Path(dest).resolve()
+    members = archive.getmembers()
+    for member in members:
+        if member.issym() or member.islnk() or member.isdev():
+            raise ValueError(f'Refusing to extract special tar member: {member.name}')
+        target = (dest_path / member.name).resolve()
+        try:
+            target.relative_to(dest_path)
+        except ValueError as exc:
+            raise ValueError(f'Tar member escapes destination directory: {member.name}') from exc
+    archive.extractall(dest, members=members)
+
+
 def deserialize_model(file_path, output_dir=None):
     """
     Deserializes an hls4ml model from a compressed file format (.fml).
@@ -136,7 +154,7 @@ def deserialize_model(file_path, output_dir=None):
         output_dir = Path(output_dir)
     with tempfile.TemporaryDirectory(prefix='hls4ml_model_') as tmpdir:
         with tarfile.open(file_path, mode='r:gz') as archive:
-            archive.extractall(tmpdir)  # TODO For safety, we should only extract relevant files
+            _safe_extract_tar(archive, tmpdir)
 
         src_path = Path(tmpdir)
 
@@ -300,17 +318,17 @@ def _deserialize_type(full_class_name, state):
 
 
 def _reapply_type_conversion_flow(model):
-    def _find_transform_types_opt(model):
-        transform_type_opt = None
+    def _find_applied_opt(model, opt_name):
         for flow_run in model._applied_flows:
             for applied_opts in flow_run.values():
                 for opt in applied_opts:
-                    if 'transform_types' in opt:
-                        transform_type_opt = opt
-                        return transform_type_opt
+                    if opt_name in opt:
+                        return opt
 
-        return transform_type_opt
+        return None
 
-    transform_type_opt = _find_transform_types_opt(model)
-    if transform_type_opt is not None:
-        optimize_model(model, [transform_type_opt])
+    # The storage of the weights is not saved, so external parameters have to be registered again as well
+    for opt_name in ['transform_types', 'register_external_parameters']:
+        opt = _find_applied_opt(model, opt_name)
+        if opt is not None:
+            optimize_model(model, [opt])

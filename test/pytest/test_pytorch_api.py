@@ -713,7 +713,6 @@ def test_squeeze(test_case_id, backend, io_type):
     pytorch_prediction = model(torch.Tensor(X_input)).detach().numpy().flatten()
 
     config = config_from_pytorch_model(model, (5,))
-    del config['Model']['ChannelsLastConversion']  # We don't want anything touched for this test
     output_dir = str(test_root_path / test_case_id)
 
     hls_model = convert_from_pytorch_model(model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type)
@@ -735,6 +734,57 @@ def test_squeeze(test_case_id, backend, io_type):
         assert list(hls_model.get_layers())[1].attributes['target_shape'] == [1, 5]
         assert list(hls_model.get_layers())[3].attributes['class_name'] == 'Reshape'  # Exists as in-place variable
         assert list(hls_model.get_layers())[3].attributes['target_shape'] == [3]
+
+
+class SqueezeDimModel(nn.Module):
+    def __init__(self, dim):
+        super().__init__()
+        self.linear = nn.Linear(4, 4, bias=False)
+        nn.init.ones_(self.linear.weight)  # This test is not about precision, so put 1's here
+        self.dim = dim
+
+    def forward(self, x):
+        x = self.linear(x)
+        x = torch.squeeze(x, dim=self.dim)
+        return torch.relu(x)
+
+
+# The dimensions are counted with the batch dimension in front, so the model input shape starts at dim 1.
+# PyTorch only removes the listed dimensions that have size 1, and leaves the others alone.
+@pytest.mark.parametrize(
+    'input_shape, dim',
+    [
+        ((3, 4), 1),  # not of size 1, nothing is removed
+        ((1, 4), -2),  # negative dim
+        ((1, 1, 4), (1, 2)),  # two dimensions of size 1
+        ((1, 3, 4), (1, 2)),  # only the first of the two listed dimensions has size 1
+    ],
+)
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+def test_squeeze_dim(test_case_id, input_shape, dim, backend, io_type):
+    model = SqueezeDimModel(dim)
+    model.eval()
+
+    X_input = np.random.rand(1, *input_shape)
+
+    pytorch_prediction = model(torch.Tensor(X_input)).detach().numpy().flatten()
+
+    config = config_from_pytorch_model(model, input_shape)
+    output_dir = str(test_root_path / test_case_id)
+
+    hls_model = convert_from_pytorch_model(model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type)
+
+    hls_model.compile()
+
+    hls_prediction = hls_model.predict(X_input).flatten()
+
+    np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=1e-2, atol=0.01)
+
+    # The values alone do not show that the dimensions were squeezed in the same way
+    squeezed = torch.squeeze(model.linear(torch.Tensor(X_input)), dim=dim)
+    squeeze_layer = next(layer for layer in hls_model.get_layers() if 'squeeze' in layer.name)
+    assert tuple(squeeze_layer.get_output_variable().shape) == tuple(squeezed.shape[1:])
 
 
 class UnsqueezeModel(nn.Module):
@@ -761,7 +811,6 @@ def test_unsqueeze(test_case_id, backend, io_type):
     pytorch_prediction = model(torch.Tensor(X_input)).detach().numpy().flatten()
 
     config = config_from_pytorch_model(model, (5,))
-    del config['Model']['ChannelsLastConversion']  # We don't want anything touched for this test
     output_dir = str(test_root_path / test_case_id)
 
     hls_model = convert_from_pytorch_model(model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type)
@@ -1094,6 +1143,53 @@ def test_einsum_single_input(test_case_id, backend, io_type):
     np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=1e-2, atol=0.01)
 
 
+class EinsumConv1d(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.conv = nn.Conv1d(3, 2, kernel_size=1)
+
+    def forward(self, x, y):
+        return self.conv(torch.einsum('bij,bjk->bik', x, y))
+
+
+class EinsumFlatten(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.fc = nn.Linear(12, 2)
+
+    def forward(self, x, y):
+        return self.fc(torch.flatten(torch.einsum('bij,bjk->bik', x, y), 1))
+
+
+@pytest.mark.parametrize('model_class', [EinsumConv1d, EinsumFlatten])
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+def test_einsum_output_shape(test_case_id, model_class, backend):
+    """The layer after an einsum sees the einsum's output shape, without a batch axis."""
+    torch.manual_seed(0)
+    model = model_class()
+    model.eval()
+
+    X_input = np.random.rand(5, 3, 6)
+    Y_input = np.random.rand(5, 6, 4)
+
+    pytorch_prediction = model(torch.Tensor(X_input), torch.Tensor(Y_input)).detach().numpy()
+
+    config = config_from_pytorch_model(model, [(None, 3, 6), (None, 6, 4)], default_precision='ap_fixed<32,16>')
+    output_dir = str(test_root_path / test_case_id)
+
+    hls_model = convert_from_pytorch_model(model, hls_config=config, output_dir=output_dir, backend=backend)
+
+    einsum = hls_model.graph['einsum']
+    assert einsum.get_attr('equation') == 'ij,jk->ik'
+    assert einsum.get_output_variable().shape == [3, 4]
+
+    hls_model.compile()
+
+    hls_prediction = np.reshape(hls_model.predict([X_input, Y_input]), pytorch_prediction.shape)
+
+    np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=1e-2, atol=0.01)
+
+
 # ---------------------------------------------------------------------------- #
 # Parser behavior for configurations that used to be silently misparsed:
 # faithful 'same'/'valid' padding, positional arguments of functional calls,
@@ -1394,23 +1490,81 @@ def test_functional_threshold_replacement_value_rejected(test_case_id):
         _convert_parse_only(model, test_case_id, (4,))
 
 
+@pytest.mark.parametrize(
+    'flatten_fn,expected_shape',
+    [
+        (lambda x: torch.flatten(x, start_dim=1), [24]),
+        (lambda x: torch.flatten(x, 1, end_dim=2), [6, 4]),
+        (lambda x: x.flatten(start_dim=1), [24]),
+        (lambda x: x.flatten(start_dim=1, end_dim=2), [6, 4]),
+    ],
+    ids=['func_start_dim_kwarg', 'func_end_dim_kwarg', 'method_start_dim_kwarg', 'method_both_kwargs'],
+)
+def test_flatten_kwargs(test_case_id, flatten_fn, expected_shape):
+    """Functional and tensor-method flatten accept start_dim and end_dim as keyword arguments."""
+
+    class FlattenKwargsModel(nn.Module):
+        def forward(self, x):
+            return torch.relu(flatten_fn(x))
+
+    input_shape = (2, 3, 4)
+    model = FlattenKwargsModel().eval()
+    pytorch_out = model(torch.zeros((2, *input_shape)))
+    assert list(pytorch_out.shape[1:]) == expected_shape
+
+    hls_model = _convert_parse_only(model, test_case_id, input_shape)
+    reshape_layer = next(layer for layer in hls_model.get_layers() if layer.attributes['class_name'] == 'Reshape')
+    assert reshape_layer.attributes['target_shape'] == expected_shape
+
+
+@pytest.mark.parametrize(
+    'flatten_fn',
+    [
+        lambda x: torch.flatten(x),
+        lambda x: x.flatten(),
+        lambda x: torch.flatten(x, start_dim=0),
+        lambda x: torch.flatten(x, start_dim=-4),
+    ],
+    ids=['func_default', 'method_default', 'func_start_dim_0', 'func_start_dim_minus_rank'],
+)
+def test_flatten_batch_dimension_rejected(test_case_id, flatten_fn):
+    """Flattening the batch dimension is not supported and fails with a clear error."""
+
+    class FlattenBatchModel(nn.Module):
+        def forward(self, x):
+            return torch.relu(flatten_fn(x))
+
+    with pytest.raises(NotImplementedError, match='batch dimension'):
+        _convert_parse_only(FlattenBatchModel().eval(), test_case_id, (2, 3, 4))
+
+
+def test_flatten_module_batch_dimension_rejected(test_case_id):
+    """nn.Flatten(start_dim=0) flattens the batch dimension and fails with a clear error."""
+    model = nn.Sequential(nn.Flatten(start_dim=0), nn.ReLU()).eval()
+
+    with pytest.raises(NotImplementedError, match='batch dimension'):
+        _convert_parse_only(model, test_case_id, (2, 3, 4))
+
+
 @pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
-@pytest.mark.parametrize('channels_last_conversion', ['full', 'off'])
+@pytest.mark.parametrize('layout', ['inference', 'full', 'off'])
 @pytest.mark.parametrize('dim', [1, -1])
-def test_softmax_multidim(test_case_id, dim, channels_last_conversion, io_type, backend):
-    """Multidimensional softmax normalizes along dim, also after conversion to channels_last."""
+def test_softmax_multidim(test_case_id, dim, layout, io_type, backend):
+    """Multidimensional softmax normalizes along dim, with layout inference and with the old channels_last pass."""
     model = nn.Sequential(nn.Softmax(dim=dim)).eval()
     X_input = np.random.default_rng(0).uniform(-4, 4, (200, 4, 6)).astype(np.float32)
     pytorch_prediction = model(torch.Tensor(X_input)).detach().numpy()
 
-    config = config_from_pytorch_model(
-        model, (4, 6), backend=backend, default_precision='fixed<16,6>', channels_last_conversion=channels_last_conversion
-    )
+    config = config_from_pytorch_model(model, (4, 6), backend=backend, default_precision='fixed<16,6>')
+    if layout != 'inference':
+        config['Model']['LayoutInference'] = False
+        config['Model']['ChannelsLastConversion'] = layout
+        config['Model']['TransposeOutputs'] = False
     output_dir = str(test_root_path / test_case_id)
-    # io_stream normalizes along the last axis of the (possibly channels_last) tensor
-    last_axis = dim == 1 if channels_last_conversion == 'full' else dim == -1
-    if io_type == 'io_stream' and not last_axis:
+    # Without layout inference, io_stream normalizes along the last axis of the (possibly channels_last) tensor
+    last_axis = dim == 1 if layout == 'full' else dim == -1
+    if layout != 'inference' and io_type == 'io_stream' and not last_axis:
         with pytest.raises(ValueError, match='last axis'):
             convert_from_pytorch_model(model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type)
         return
@@ -1418,7 +1572,194 @@ def test_softmax_multidim(test_case_id, dim, channels_last_conversion, io_type, 
     hls_model = convert_from_pytorch_model(model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type)
     hls_model.compile()
 
-    if channels_last_conversion == 'full':
+    if layout == 'full':
         pytorch_prediction = pytorch_prediction.transpose(0, 2, 1)
     hls_prediction = np.asarray(hls_model.predict(X_input)).reshape(pytorch_prediction.shape)
     np.testing.assert_allclose(hls_prediction, pytorch_prediction, atol=0.05)
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('io_type', ['io_parallel'])
+@pytest.mark.parametrize(
+    'op_fn',
+    [
+        lambda x, y: torch.matmul(x, y),
+        lambda x, y: x @ y,
+        lambda x, y: torch.bmm(x, y),
+        lambda x, y: x.matmul(y),
+        lambda x, y: x.bmm(y),
+    ],
+    ids=['torch_matmul', 'at_op', 'torch_bmm', 'method_matmul', 'method_bmm'],
+)
+def test_matmul_bmm(test_case_id, backend, io_type, op_fn):
+    class MatMulModel(nn.Module):
+        def forward(self, x, y):
+            return op_fn(x, y)
+
+    model = MatMulModel()
+    model.eval()
+
+    X_input = np.random.rand(2, 3, 4)
+    Y_input = np.random.rand(2, 4, 5)
+
+    pytorch_prediction = model(torch.Tensor(X_input), torch.Tensor(Y_input)).detach().numpy()
+
+    config = config_from_pytorch_model(
+        model,
+        [(None, 3, 4), (None, 4, 5)],
+        default_precision='ap_fixed<16,6>',
+    )
+    output_dir = str(test_root_path / test_case_id)
+
+    hls_model = convert_from_pytorch_model(model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type)
+    hls_model.compile()
+
+    hls_prediction = np.reshape(hls_model.predict([X_input, Y_input]), pytorch_prediction.shape)
+    np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=1e-2, atol=0.01)
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('io_type', ['io_parallel'])
+def test_bmm_same_input(test_case_id, backend, io_type):
+    class BmmSelfModel(nn.Module):
+        def forward(self, x):
+            return torch.bmm(x, x)
+
+    model = BmmSelfModel().eval()
+    X_input = np.random.rand(2, 4, 4)
+    pytorch_prediction = model(torch.Tensor(X_input)).detach().numpy()
+
+    config = config_from_pytorch_model(model, [(None, 4, 4)], default_precision='ap_fixed<16,6>')
+    output_dir = str(test_root_path / test_case_id)
+
+    hls_model = convert_from_pytorch_model(model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type)
+    hls_model.compile()
+
+    hls_prediction = np.reshape(hls_model.predict(X_input), pytorch_prediction.shape)
+    np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=1e-2, atol=0.02)
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('io_type', ['io_parallel'])
+def test_matmul_then_linear(test_case_id, backend, io_type):
+    class MatMulLinearModel(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.fc = nn.Linear(5, 2)
+
+        def forward(self, x, y):
+            return self.fc(torch.matmul(x, y))
+
+    model = MatMulLinearModel().eval()
+    X_input = np.random.rand(2, 3, 4)
+    Y_input = np.random.rand(2, 4, 5)
+    pytorch_prediction = model(torch.Tensor(X_input), torch.Tensor(Y_input)).detach().numpy()
+
+    config = config_from_pytorch_model(model, [(None, 3, 4), (None, 4, 5)], default_precision='ap_fixed<16,6>')
+    output_dir = str(test_root_path / test_case_id)
+
+    hls_model = convert_from_pytorch_model(model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type)
+    hls_model.compile()
+
+    hls_prediction = np.reshape(hls_model.predict([X_input, Y_input]), pytorch_prediction.shape)
+    np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=1e-2, atol=0.02)
+
+
+def test_matmul_unsupported_rank():
+    class MatMul2D(nn.Module):
+        def forward(self, x, y):
+            return torch.matmul(x, y)
+
+    model = MatMul2D()
+    with pytest.raises(ValueError, match='only supports rank-3'):
+        config = config_from_pytorch_model(model, [(None, 4), (None, 4)])
+        convert_from_pytorch_model(model, hls_config=config, backend='Vivado', io_type='io_parallel')
+
+
+def test_matmul_parameter_operand_rejected():
+    class MatMulParam(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.w = nn.Parameter(torch.randn(4, 4))
+
+        def forward(self, x):
+            return x @ self.w
+
+    model = MatMulParam().eval()
+    with pytest.raises(ValueError, match='parameter or constant operand'):
+        config = config_from_pytorch_model(model, [(None, 3, 4)])
+        convert_from_pytorch_model(model, hls_config=config, backend='Vivado', io_type='io_parallel')
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('io_type', ['io_parallel'])
+def test_matmul_attention(test_case_id, backend, io_type):
+    class AttentionModel(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.q = nn.Linear(4, 4)
+            self.k = nn.Linear(4, 4)
+            self.v = nn.Linear(4, 4)
+
+        def forward(self, x):
+            scores = torch.softmax(self.q(x) @ self.k(x).transpose(1, 2), dim=-1)
+            return scores @ self.v(x)
+
+    model = AttentionModel().eval()
+    X_input = np.random.rand(2, 3, 4)
+    pytorch_prediction = model(torch.Tensor(X_input)).detach().numpy()
+
+    config = config_from_pytorch_model(model, [(None, 3, 4)], default_precision='ap_fixed<16,6>')
+    output_dir = str(test_root_path / test_case_id)
+
+    hls_model = convert_from_pytorch_model(model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type)
+    hls_model.compile()
+
+    hls_prediction = np.reshape(hls_model.predict(X_input), pytorch_prediction.shape)
+    np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=1e-2, atol=0.02)
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('io_type', ['io_parallel'])
+def test_matmul_then_conv1d(test_case_id, backend, io_type):
+    class MatMulConv1DModel(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.conv = nn.Conv1d(in_channels=3, out_channels=2, kernel_size=3)
+
+        def forward(self, x, y):
+            return self.conv(torch.matmul(x, y))
+
+    model = MatMulConv1DModel().eval()
+    X_input = np.random.rand(2, 3, 4)
+    Y_input = np.random.rand(2, 4, 5)
+    pytorch_prediction = model(torch.Tensor(X_input), torch.Tensor(Y_input)).detach().numpy()
+
+    config = config_from_pytorch_model(model, [(None, 3, 4), (None, 4, 5)], default_precision='ap_fixed<16,6>')
+    output_dir = str(test_root_path / test_case_id)
+
+    hls_model = convert_from_pytorch_model(model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type)
+    hls_model.compile()
+
+    hls_prediction = np.reshape(hls_model.predict([X_input, Y_input]), pytorch_prediction.shape)
+    np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=1e-2, atol=0.02)
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('num_parameters', [1, 2])
+def test_prelu_on_multi_element_input(test_case_id, backend, num_parameters):
+    # PReLU has one weight per channel (axis 1 of the input) or a single one; both have to apply to every element
+    prelu = nn.PReLU(num_parameters=num_parameters)
+    prelu.weight.data = torch.tensor([0.1, 0.6][:num_parameters])
+    model = nn.Sequential(nn.Conv1d(in_channels=2, out_channels=2, kernel_size=3, padding=1), prelu).eval()
+    X_input = np.random.rand(10, 2, 6) * 2 - 1
+    pytorch_prediction = model(torch.Tensor(X_input)).detach().numpy()
+
+    config = config_from_pytorch_model(model, (2, 6), default_precision='ap_fixed<16,6>')
+    output_dir = str(test_root_path / test_case_id)
+
+    hls_model = convert_from_pytorch_model(model, hls_config=config, output_dir=output_dir, backend=backend)
+    hls_model.compile()
+
+    hls_prediction = np.reshape(hls_model.predict(X_input), pytorch_prediction.shape)
+    np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=0, atol=0.05)

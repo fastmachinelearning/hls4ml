@@ -232,7 +232,7 @@ def test_softmax_values(test_case_id, backend, implementation, io_type):
     assert err.max() < max_err
 
 
-@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera', 'XLS'])
 @pytest.mark.parametrize('input_precision', ['fixed<10,3,RND_CONV,SAT>', 'ufixed<1,1>', 'ufixed<8,0>'])
 def test_softmax_stable_inp_norm(test_case_id, backend, input_precision):
     """x_max - x_i can reach twice the input range; the inferred inp_norm_t must hold it without wrapping,
@@ -292,7 +292,7 @@ def test_softmax_stable_argmax(test_case_id, backend, io_type, n_classes):
     np.testing.assert_array_equal(np.argmax(y_hls4ml, axis=-1), np.argmax(X_q, axis=-1))
 
 
-@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera', 'XLS'])
 @pytest.mark.parametrize('default_precision', ['fixed<16,6>', 'fixed<24,12>'])
 def test_softmax_stable_model_precision(test_case_id, backend, default_precision):
     """With only a model-level precision, the softmax internal types are inferred rather than set to the model default."""
@@ -413,3 +413,25 @@ def test_softmax_latency_inferred_inv_inp(test_case_id, backend, n_in, max_mean_
     y_keras = model.predict(X)
     y_hls4ml = hls_model.predict(X).reshape(y_keras.shape)
     assert np.abs(y_hls4ml - y_keras).mean() < max_mean_err
+
+
+def test_softmax_altera_signed_inp_norm(test_case_id):
+    """Outside HGQ the normalized input is never negative, so the Altera table reads a signed inp_norm_t as unsigned.
+    Differences from the maximum that wrap the signed type then still find their table entry."""
+    model = tf.keras.models.Sequential([tf.keras.layers.Input((6,)), tf.keras.layers.Softmax(name='sm')])
+    rng = np.random.default_rng(0)
+    X = np.concatenate([np.zeros((500, 1)), -rng.uniform(0, 3, (500, 1)), -rng.uniform(32, 63, (500, 4))], axis=1)
+    X = np.round(X * 4) / 4
+
+    config = {
+        'Model': {'Precision': 'fixed<18,9>', 'ReuseFactor': 1},
+        'LayerName': {'sm': {'Implementation': 'stable', 'Precision': {'inp_norm': 'fixed<16,6>'}}},
+    }
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend='Altera'
+    )
+    hls_model.compile()
+
+    y_keras = model.predict(X)
+    y_hls4ml = hls_model.predict(X).reshape(y_keras.shape)
+    np.testing.assert_allclose(y_hls4ml, y_keras, atol=0.05)
