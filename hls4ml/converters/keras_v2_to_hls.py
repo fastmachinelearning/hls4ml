@@ -190,6 +190,13 @@ def parse_default_keras_layer(keras_layer, input_names):
     return layer
 
 
+def _is_keras_v3_arch(model_arch):
+    layers = model_arch['config']
+    if 'layers' in layers:  # Older Keras versions have no 'layers' key in the 'config' of a Sequential model
+        layers = layers['layers']
+    return any('batch_shape' in layer['config'] for layer in layers)  # Keras 2 uses 'batch_input_shape'
+
+
 def get_model_arch(config):
     if 'KerasModel' in config:
         # Model instance passed in config from API
@@ -220,6 +227,12 @@ def get_model_arch(config):
         reader = KerasFileReader(config)
     else:
         raise ValueError('No model found in config file.')
+
+    if _is_keras_v3_arch(model_arch):
+        raise ValueError(
+            'KerasJson and KerasH5 need files saved with Keras 2, but this model was saved with Keras 3. '
+            'Load the model with Keras 3 and pass it as KerasModel instead.'
+        )
 
     return model_arch, reader
 

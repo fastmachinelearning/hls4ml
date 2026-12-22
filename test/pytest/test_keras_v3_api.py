@@ -77,6 +77,28 @@ def test_dense(test_case_id, backend, io_type):
     assert list(hls_model.get_layers())[2].attributes['class_name'] == 'ELU'
 
 
+@pytest.mark.parametrize('model_files', ['h5', 'json'])
+def test_keras_files_error(test_case_id, model_files):
+    model = keras.Sequential([keras.Input(shape=(10,)), Dense(4)])
+
+    output_dir = test_root_path / test_case_id
+    output_dir.mkdir(parents=True, exist_ok=True)
+    config = {
+        'OutputDir': str(output_dir),
+        'Backend': 'Vitis',
+        'IOType': 'io_parallel',
+        'HLSConfig': hls4ml.utils.config_from_keras_model(model),
+        'KerasH5': str(output_dir / 'model.h5'),
+    }
+    model.save(config['KerasH5'])
+    if model_files == 'json':
+        config['KerasJson'] = str(output_dir / 'model.json')
+        Path(config['KerasJson']).write_text(model.to_json())
+
+    with pytest.raises(ValueError, match='saved with Keras 3'):
+        hls4ml.converters.convert_from_config(config)
+
+
 # TODO: add ThresholdedReLU test when it can be made to pass
 # https://github.com/fastmachinelearning/hls4ml/issues/376
 
