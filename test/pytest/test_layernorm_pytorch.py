@@ -94,3 +94,15 @@ def test_layernorm_no_affine(test_case_id, data, backend):
     y_pytorch = model(torch.Tensor(data)).detach().numpy().flatten()
     y_hls = hls_model.predict(data).flatten()
     np.testing.assert_allclose(y_pytorch, y_hls, rtol=0, atol=5e-2, verbose=True)
+
+
+def test_layernorm_multi_dimensional_normalized_shape_rejected(test_case_id):
+    # normalizing over more than the last dimension is not supported and must not be converted silently
+    model = nn.Sequential(OrderedDict([('layer_normalization', nn.LayerNorm(in_shape))]))
+    model.eval()
+
+    with pytest.raises(NotImplementedError, match='normalized_shape'):
+        config = hls4ml.utils.config_from_pytorch_model(model, in_shape, granularity='name', backend='Vivado')
+        hls4ml.converters.convert_from_pytorch_model(
+            model, backend='Vivado', hls_config=config, io_type='io_parallel', output_dir=str(test_root_path / test_case_id)
+        )

@@ -37,6 +37,7 @@ def model():
         ('io_parallel', 'latency', 'LineBuffer'),
     ],
 )
+@pytest.mark.filterwarnings('ignore:The Keras 2 frontend is deprecated:FutureWarning')
 @pytest.mark.filterwarnings('error')
 def test_narrow(test_case_id, data, model, narrowset, capfd):
     """

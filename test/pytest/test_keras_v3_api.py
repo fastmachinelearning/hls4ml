@@ -1,4 +1,5 @@
 import math
+import warnings
 from pathlib import Path
 
 import keras
@@ -830,3 +831,12 @@ def test_catapult_rnn_name_granularity(test_case_id, layer_cls, io_type):
 
     hls_prediction = np.reshape(hls_model.predict(X_input), keras_prediction.shape)
     np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0.0, atol=0.02)
+
+
+def test_keras3_no_keras2_deprecation_warning(test_case_id):
+    """Keras 3 models do not use the deprecated Keras 2 frontend, although its layer handlers serve as a fallback."""
+    model = keras.Sequential([keras.layers.Input((8,)), keras.layers.Dense(4)])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        hls4ml.converters.convert_from_keras_model(model, backend='Vitis', output_dir=str(test_root_path / test_case_id))
+    assert not [w for w in caught if 'Keras 2 frontend is deprecated' in str(w.message)]

@@ -131,7 +131,8 @@ def _layout_kind(node):
     if isinstance(node, Softmax):
         return 'softmax'
     if isinstance(node, PReLU):
-        return 'elementwise' if np.size(node.get_attr('param_data')) == 1 else 'source'
+        # a weight that is the same for every element does not depend on the order the tensor is stored in
+        return 'elementwise' if np.unique(node.get_attr('param_data')).size == 1 else 'source'
     if isinstance(node, _elementwise_layers):
         return 'elementwise'
     if isinstance(node, _last_axis_layers):

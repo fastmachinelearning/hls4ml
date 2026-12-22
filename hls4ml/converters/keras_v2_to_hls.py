@@ -1,4 +1,5 @@
 import json
+import warnings
 
 import h5py
 
@@ -348,6 +349,12 @@ def parse_keras_model(model_arch, reader):
 
 
 def keras_v2_to_hls(config):
+    warnings.warn(
+        'The Keras 2 frontend is deprecated and will be removed after hls4ml 1.4.0. Convert the model with Keras 3 '
+        'instead, using QKeras v3 for QKeras models and HGQ2 for HGQ models.',
+        FutureWarning,
+        stacklevel=2,
+    )
     model_arch, reader = get_model_arch(config)
     layer_list, input_layers, output_layers, _ = parse_keras_model(model_arch, reader)
     return ModelGraph.from_layer_list(config, layer_list, input_layers, output_layers)
