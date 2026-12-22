@@ -35,12 +35,13 @@ n_test_files_per_yml = int(os.environ.get('N_TESTS_PER_YAML', 4))
 BLACKLIST = {'test_reduction'}
 
 # Long-running tests will not be bundled with other tests
-LONGLIST = {'test_hgq_layers', 'test_hgq_players', 'test_qkeras', 'test_pytorch_api'}
+LONGLIST = {'test_hgq_layers', 'test_hgq_players', 'test_qkeras', 'test_pytorch_api', 'test_altera_external_parameters'}
 KERAS3_LIST = {
     'test_keras_v3_api',
     'test_hgq2_1bit',
     'test_hgq2_mha',
     'test_hgq2_softmax',
+    'test_hgq2_unary_lut',
     'test_da_custom_layer',
     'test_einsum_dense',
     'test_qeinsum',
