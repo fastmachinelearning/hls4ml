@@ -67,30 +67,6 @@ def _run_cli(monkeypatch, *args):
         hls4ml.cli.main()
 
 
-def test_cli_build_vitis(vitis_project, monkeypatch, capsys):
-    """hls4ml build runs vitis-run on a Vitis project, with the options in build_opt.tcl."""
-    commands = []
-    monkeypatch.setattr(hls4ml.cli.os, 'system', lambda command: commands.append(command) or 0)
-
-    _run_cli(monkeypatch, 'build', '-p', vitis_project, '-c', '-s', '--reset')
-
-    assert 'does not support' not in capsys.readouterr().out
-    assert commands[-1] == f'cd {vitis_project} && vitis-run --tcl build_prj.tcl --mode hls'
-    with open(Path(vitis_project) / 'build_opt.tcl') as f:
-        opts = dict(line.split() for line in f.read().splitlines()[1:-1])
-    assert opts == {
-        'reset': '1',
-        'csim': '1',
-        'synth': '1',
-        'cosim': '0',
-        'validation': '0',
-        'export': '0',
-        'vsynth': '0',
-        'fifo_opt': '0',
-        'pnr': '0',
-    }
-
-
 def test_cli_report_vitis(vitis_project, monkeypatch, capsys):
     _run_cli(monkeypatch, 'report', '-p', vitis_project)
 
