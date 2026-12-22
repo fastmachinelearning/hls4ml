@@ -840,3 +840,32 @@ def test_keras3_no_keras2_deprecation_warning(test_case_id):
         warnings.simplefilter('always')
         hls4ml.converters.convert_from_keras_model(model, backend='Vitis', output_dir=str(test_root_path / test_case_id))
     assert not [w for w in caught if 'Keras 2 frontend is deprecated' in str(w.message)]
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+def test_prelu_shared_axes(test_case_id: str, backend: str):
+    model = keras.Sequential([keras.layers.Input((4, 4, 3)), PReLU(shared_axes=[1, 2])])
+    model.layers[-1].set_weights([np.array([[[0.1, 0.6, 0.9]]])])
+    X_input = (np.random.default_rng(0).random((2, 4, 4, 3)) * 2 - 1).astype('float32')
+    keras_prediction = np.asarray(model.predict(X_input, verbose=0))  # type: ignore
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', default_precision='fixed<32,12>')
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(model, hls_config=config, output_dir=output_dir, backend=backend)
+    hls_model.compile()
+
+    prelu = next(layer for layer in hls_model.get_layers() if layer.class_name == 'PReLU')
+    assert prelu.get_weights('param').data.size == 3
+    hls_prediction = np.reshape(hls_model.predict(X_input), keras_prediction.shape)
+    np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0.0, atol=0.01)
+
+
+def test_prelu_shared_axes_dynamic_shape():
+    """A dynamic shared dimension must still reach the Input layer's error"""
+    model = keras.Sequential([keras.layers.Input((None, 3)), keras.layers.PReLU(shared_axes=[1])])
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vivado')
+
+    with pytest.raises(RuntimeError, match='None in shape'):
+        hls4ml.converters.convert_from_keras_model(
+            model, hls_config=config, output_dir=str(test_root_path / 'hls4mlprj_keras_v3_prelu_dynamic'), backend='Vivado'
+        )
