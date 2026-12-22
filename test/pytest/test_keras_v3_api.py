@@ -22,6 +22,8 @@ from keras.layers import (
     MaxPooling1D,
     MaxPooling2D,
     PReLU,
+    SeparableConv1D,
+    SeparableConv2D,
 )
 
 import hls4ml
@@ -375,6 +377,35 @@ def test_depthwise1d(test_case_id, backend, io_type):
     y_hls4ml = hls_model.predict(X)
 
     np.testing.assert_allclose(y_qkeras, y_hls4ml.reshape(y_qkeras.shape), rtol=1e-2, atol=0.01)  # type: ignore
+
+
+@pytest.mark.parametrize('layer_cls, input_shape', [(SeparableConv1D, (16, 3)), (SeparableConv2D, (16, 16, 3))])
+@pytest.mark.parametrize(
+    'backend, io_type',
+    [('Vivado', 'io_parallel'), ('Vitis', 'io_parallel'), ('Vitis', 'io_stream'), ('Catapult', 'io_stream')],
+)
+def test_separable(test_case_id, layer_cls, input_shape, backend, io_type):
+    """
+    Test proper handling of SeparableConv1D and SeparableConv2D.
+    """
+    X = np.random.rand(10, *input_shape)
+    X = np.round(X * 2**10) * 2**-10  # make it an exact ap_fixed<16,6>
+    model = keras.Sequential([keras.layers.Input(input_shape), layer_cls(4, kernel_size=3)])
+    model.compile()
+
+    config = hls4ml.utils.config_from_keras_model(
+        model, granularity='name', default_precision='fixed<32,12>', backend=backend
+    )
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type
+    )
+    hls_model.compile()
+
+    y_keras = model.predict(X)
+    y_hls4ml = hls_model.predict(X)
+
+    np.testing.assert_allclose(y_keras, y_hls4ml.reshape(y_keras.shape), rtol=1e-2, atol=0.01)  # type: ignore
 
 
 pooling_layers = [MaxPooling1D, MaxPooling2D, AveragePooling1D, AveragePooling2D]
