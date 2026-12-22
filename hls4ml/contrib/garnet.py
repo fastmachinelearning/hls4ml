@@ -266,6 +266,8 @@ class GarNet(keras.layers.Layer):
                 'input_format': self._input_format,
                 'output_activation': self._output_activation,
                 'quantize_transforms': self._quantize_transforms,
+                'total_bits': self._total_bits,
+                'int_bits': self._int_bits,
                 'mean_by_nvert': self._mean_by_nvert,
             }
         )
@@ -309,7 +311,7 @@ class GarNetStack(GarNet):
         self._transform_layers = []
         # inputs are lists
         for it, (p, a, f) in enumerate(zip(n_propagate, n_aggregators, n_filters)):
-            if self._quantize_transforms is not None:
+            if self._quantize_transforms:
                 _require_qkeras()
                 input_feature_transform = NamedQDense(
                     p,
