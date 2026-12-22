@@ -1449,8 +1449,7 @@ def test_binary_dot(test_case_id, backend):
     model = binary_input_model(
         (16,), lambda x: Dot(axes=1)([x, QActivation(binary())(BatchNormalization()(QDense(16, **q)(x)))])
     )
-    # Precision inference does not support Dot with 'auto' accumulator types, so every type is set
-    hls_model, y_hls4ml, y_keras = predict_exact(model, test_case_id, backend, 'io_parallel', granularity='model')
+    hls_model, y_hls4ml, y_keras = predict_exact(model, test_case_id, backend, 'io_parallel')
     assert len(binary_layers(hls_model)) == 2
     np.testing.assert_array_equal(y_hls4ml, y_keras)
 
