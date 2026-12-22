@@ -45,7 +45,7 @@ class SymbolicExpressionBackend(FPGABackend):
         clock_period=5,
         clock_uncertainty=None,
         io_type='io_parallel',
-        compiler='vivado_hls',
+        compiler='vitis_hls',
         hls_include_path=None,
         hls_libs_path=None,
     ):
@@ -55,7 +55,7 @@ class SymbolicExpressionBackend(FPGABackend):
         config['ClockPeriod'] = clock_period if clock_period is not None else 5
         config['ClockUncertainty'] = clock_uncertainty
         config['IOType'] = io_type if io_type is not None else 'io_parallel'
-        config['Compiler'] = compiler if compiler is not None else 'vivado_hls'
+        config['Compiler'] = compiler if compiler is not None else 'vitis_hls'
         if config['ClockUncertainty'] is None:
             if config['Compiler'] == 'vivado_hls':
                 config['ClockUncertainty'] = '12.5%'

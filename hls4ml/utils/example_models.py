@@ -1,5 +1,6 @@
 import json
 import pprint
+import warnings
 from urllib.request import urlretrieve
 
 import yaml
@@ -8,6 +9,11 @@ from .config import create_config
 
 ORGANIZATION = 'fastmachinelearning'
 BRANCH = 'master'
+
+_deprecation_message = (
+    'fetch_example_model and fetch_example_list are deprecated and will be removed after hls4ml 1.4.0, together with '
+    'the Keras 2 frontend that reads the Keras examples.'
+)
 
 
 def _load_data_config_avai(model_name):
@@ -109,13 +115,18 @@ def fetch_example_model(model_name, backend='Vitis'):
 
     Use fetch_example_list() to see all the available models.
 
+    Deprecated: will be removed after hls4ml 1.4.0, together with the Keras 2 frontend.
+
     Args:
         model_name (str): Name of the example model in the repo. Example: fetch_example_model('KERAS_3layer.json')
-        backend (str, optional): Name of the backend to use for model conversion.
+        backend (str, optional): Name of the backend to use for model conversion, also when the example comes with a
+            configuration. Defaults to 'Vitis'.
 
     Return:
         dict: Dictionary that stores the configuration to the model
     """
+
+    warnings.warn(_deprecation_message, FutureWarning, stacklevel=2)
 
     # Initialize the download link and model type
     download_link = f'https://raw.githubusercontent.com/{ORGANIZATION}/example-models/{BRANCH}/'
@@ -157,6 +168,7 @@ def fetch_example_model(model_name, backend='Vitis'):
     if _config_is_available(model_name):
         config = _load_example_config(model_name)
         config[model_config] = model_name  # Ensure that paths are correct
+        config['Backend'] = backend  # The stored configurations set Vivado
     else:
         config = _create_default_config(model_name, model_config, backend)
 
@@ -173,6 +185,13 @@ def fetch_example_model(model_name, backend='Vitis'):
 
 
 def fetch_example_list():
+    """Print the example models that fetch_example_model() can download.
+
+    Deprecated: will be removed after hls4ml 1.4.0, together with the Keras 2 frontend.
+    """
+
+    warnings.warn(_deprecation_message, FutureWarning, stacklevel=2)
+
     link_to_list = f'https://raw.githubusercontent.com/{ORGANIZATION}/example-models/{BRANCH}/available_models.json'
 
     temp_file, _ = urlretrieve(link_to_list)

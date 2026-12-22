@@ -24,8 +24,8 @@ from hls4ml.utils.string_utils import convert_to_snake_case
 _deprecated_backends = {
     'Vivado': "Use the Vitis backend instead (backend='Vitis').",
     'VivadoAccelerator': (
-        "Use the VitisUnified backend instead (backend='VitisUnified'), which supports its boards except pynq-z2, "
-        'with io_stream.'
+        "Use the VitisUnified backend instead (backend='VitisUnified'). It supports the same boards except pynq-z2, for "
+        "models with io_stream, and takes only float or double as input_type and output_type, so use 'float' for now."
     ),
 }
 

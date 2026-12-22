@@ -45,7 +45,7 @@ The ``hls4ml`` library requires python 3.10 or later, and depends on a number of
 The following Python packages are all optional and are only required if you intend to use the corresponding converter.
 
 * `Keras <https://pypi.org/project/keras/>`_ is required by the Keras converter.
-   * `TensorFlow <https://pypi.org/project/tensorflow/>`_ (version 2.8 to 2.14) is required by the Keras v2 converter (keras v2 is included in TensorFlow).
+   * `TensorFlow <https://pypi.org/project/tensorflow/>`_ (version 2.8 to 2.14) is required by the Keras v2 converter (keras v2 is included in TensorFlow). The Keras v2 converter is deprecated and will be removed after ``hls4ml`` 1.4.0.
    * `Keras <https://pypi.org/project/keras/>`_ 3.0 or above is required by the Keras v3 converter. Keras v3 supports multiple backends for training and inference, and the conversion is not tied to any specific backend. Note that Keras v3 may **not** coexist with Keras v2 in the same Python environment.
 
 * `ONNX <https://pypi.org/project/onnx/>`_ (version 1.4.0 and newer) is required by the ONNX converter.
@@ -53,9 +53,9 @@ The following Python packages are all optional and are only required if you inte
 * `PyTorch <https://pytorch.org/get-started>`_ is required by the PyTorch converter.
 
 * Quantization support
-   * `QKeras <https://github.com/fastmachinelearning/qkeras>`_: based on Keras v2. See `frontend/keras <../frontend/keras.html>`_ for more details
+   * `QKeras <https://github.com/fastmachinelearning/qkeras>`_: based on Keras v2, deprecated and removed after ``hls4ml`` 1.4.0 together with the Keras v2 converter; use QKeras-v3 instead. See `frontend/keras <../frontend/keras.html>`_ for more details
    * `QKeras-v3 <https://github.com/fastmachinelearning/qkeras-v3>`_: based on Keras v3. See `frontend/keras <../frontend/keras.html>`_ for more details
-   * `HGQ <https://github.com/calad0i/HGQ>`_: Based on Keras v2. See `advanced/HGQ <../advanced/hgq.html>`_ for more details.
+   * `HGQ <https://github.com/calad0i/HGQ>`_: Based on Keras v2, deprecated and removed after ``hls4ml`` 1.4.0 together with the Keras v2 converter; use HGQ2 instead. See `advanced/HGQ <../advanced/hgq.html>`_ for more details.
    * `HGQ2 <https://github.com/calad0i/HGQ2>`_: Based on Keras v3. See `advanced/HGQ2 <../advanced/hgq.html>`_ for more details.
    * `Brevitas <https://xilinx.github.io/brevitas/>`_: Based on PyTorch. See `frontend/pytorch <../frontend/pytorch.html>`_ for more details.
    * `QONNX <https://github.com/fastmachinelearning/qonnx>`_: Based on ONNX. See `frontend/qonnx <../frontend/qonnx.html>`_ for more details.
@@ -66,7 +66,7 @@ Specific functionalities may need additional Python packages. If any of them is 
 
 To run FPGA synthesis, installation of the following tools is required:
 
-* Xilinx Vivado HLS 2020.1 for synthesis for Xilinx FPGAs using the ``Vivado`` backend. Older versions may work, but use at your own risk.
+* Xilinx Vivado HLS 2020.1 for synthesis for Xilinx FPGAs using the ``Vivado`` backend, which is deprecated and will be removed after ``hls4ml`` 1.4.0. Older versions may work, but use at your own risk.
 
 * Vitis HLS 2023.1 or newer is required for synthesis for Xilinx FPGAs using the ``Vitis`` backend.
 

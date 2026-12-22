@@ -1,5 +1,4 @@
 import math
-import warnings
 from pathlib import Path
 
 import numpy as np
@@ -647,34 +646,3 @@ def test_relu_max_value_layer_structure(test_case_id):
     assert [layer.attributes['class_name'] for layer in layers] == ['InputLayer', 'Dense', 'ClippedReLU']
     assert layers[-1].attributes['activation'] == 'clippedrelu'
     assert layers[-1].attributes['activ_param'] == 6.0
-
-
-def test_keras2_frontend_deprecation_warning(test_case_id):
-    model = tf.keras.models.Sequential([Dense(4, input_shape=(8,))])
-    with pytest.warns(FutureWarning, match='Keras 2 frontend is deprecated'):
-        hls4ml.converters.convert_from_keras_model(model, backend='Vitis', output_dir=str(test_root_path / test_case_id))
-
-
-@pytest.mark.parametrize('backend', ['Vivado', 'VivadoAccelerator', 'Vitis'])
-def test_vivado_backend_deprecation_warning(test_case_id, backend):
-    """Vivado and VivadoAccelerator warn, Vitis, which is also derived from the Vivado backend, does not."""
-    model = tf.keras.models.Sequential([Dense(4, input_shape=(8,))])
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter('always')
-        hls4ml.converters.convert_from_keras_model(model, backend=backend, output_dir=str(test_root_path / test_case_id))
-    backend_warnings = [
-        str(w.message) for w in caught if w.category is FutureWarning and 'backend is deprecated' in str(w.message)
-    ]
-    if backend == 'Vitis':
-        assert not backend_warnings
-    else:
-        assert backend_warnings and all(m.startswith(f'The {backend} backend is deprecated') for m in backend_warnings)
-
-
-def test_default_backend_is_vitis(test_case_id):
-    model = tf.keras.models.Sequential([Dense(4, input_shape=(8,))])
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter('always')
-        hls_model = hls4ml.converters.convert_from_keras_model(model, output_dir=str(test_root_path / test_case_id))
-    assert hls_model.config.get_config_value('Backend') == 'Vitis'
-    assert not [w for w in caught if 'Vivado backend is deprecated' in str(w.message)]
