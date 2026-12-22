@@ -567,6 +567,24 @@ def test_tiny_unet_model(test_case_id, tiny_unet_model, backend):
     np.testing.assert_array_equal(y_qonnx.ravel(), y_hls4ml.ravel())
 
 
+def test_resize_roi_warning(test_case_id, tiny_unet_model):
+    """
+    A non-empty RoI of Resize is not supported: conversion warns about it, and must not fail on the check itself
+    """
+    model = copy.deepcopy(tiny_unet_model)
+    model.set_initializer('Resize_0_param0', np.array([0, 0, 0, 0, 1, 1, 1, 1], dtype=np.float32))
+
+    config = hls4ml.utils.config.config_from_onnx_model(model, granularity='name', backend='Vitis')
+    with pytest.warns(UserWarning, match='RoI value vector is not empty'):
+        hls4ml.converters.convert_from_onnx_model(
+            model,
+            output_dir=str(test_root_path / test_case_id),
+            io_type='io_stream',
+            backend='Vitis',
+            hls_config=config,
+        )
+
+
 @pytest.mark.parametrize(
     'model_name',
     [

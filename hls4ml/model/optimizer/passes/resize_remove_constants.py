@@ -1,5 +1,7 @@
 from warnings import warn
 
+import numpy as np
+
 from hls4ml.model.layers import Constant, Resize
 from hls4ml.model.optimizer import OptimizerPass
 
@@ -27,7 +29,8 @@ class ResizeRemoveConstants(OptimizerPass):
         model.remove_node(scales_node)
         # RoI position is always 1 when present
         roi_node = node.get_input_node(node.inputs[roi_index])
-        if roi_node.get_attr('value'):
+        roi_value = roi_node.get_attr('value')
+        if roi_value is not None and np.size(roi_value) > 0:
             warn('RoI value vector is not empty. Consider that RoI is not supported in hls4ml', stacklevel=2)
         node.inputs[roi_index] = ''
         if not isinstance(roi_node, Constant):
