@@ -60,7 +60,7 @@ def garnet_stack_models(test_case_id):
         input_format='xn',
         output_activation=None,  # added output_activation_transform back in contrib.garnet.py
         name='gar_1',
-        quantize_transforms=None,  # this should be false, not None...fix in contrib.garnet.py
+        quantize_transforms=False,
     )(inputs)
     model = keras.Model(inputs=inputs, outputs=outputs)
     model.summary()
