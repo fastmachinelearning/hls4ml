@@ -46,7 +46,7 @@ The following Python packages are all optional and are only required if you inte
 
 * `Keras <https://pypi.org/project/keras/>`_ is required by the Keras converter.
    * `TensorFlow <https://pypi.org/project/tensorflow/>`_ (version 2.8 to 2.14) is required by the Keras v2 converter (keras v2 is included in TensorFlow).
-   * `Keras <https://pypi.org/project/keras/>`_ 3.0 or above is required by the Keras v3 converter. Keras v3 supports multiple backends for training and inference, and the conversion is not tied to any specific backend. Note that Keras v3 may **not** coexist with Keras v2 in the same Python environment.
+   * `Keras <https://pypi.org/project/keras/>`_ 3.10 or above is required by the Keras v3 converter. Keras v3 supports multiple backends for training and inference, and the conversion is not tied to any specific backend. Note that Keras v3 may **not** coexist with Keras v2 in the same Python environment.
 
 * `ONNX <https://pypi.org/project/onnx/>`_ (version 1.4.0 and newer) is required by the ONNX converter.
 
