@@ -118,7 +118,8 @@ def test_activations_torch_uses_layer_names():
     model = FunctionalReluModel().eval()
     X = np.random.rand(10, 4).astype(np.float32)
     data = activations_torch(model, X, fmt='summary')
-    assert [d['weight'] for d in data] == ['fc1', 'relu', 'fc2']
+    assert [d['weight'] for d in data] == ['x', 'fc1', 'relu', 'fc2']
+    np.testing.assert_allclose(data[0]['med'], np.median(np.abs(X[X != 0])))
 
 
 def test_numerical_profiles_activations_of_subclass_model():
