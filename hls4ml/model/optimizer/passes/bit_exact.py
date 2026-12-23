@@ -699,10 +699,20 @@ def _(layer: Activation):
             f = np.full_like(f, 126, dtype=np.int16)
         case 'sigmoid':
             k = np.zeros_like(k, dtype=np.int16)
-            i = np.minimum(i, 1)
+            i = np.clip(i, 0, 1)  # sigmoid(0) = 0.5, however small the input is
+            f = np.full_like(f, 126, dtype=np.int16)
+        case 'softplus':
+            k = np.zeros_like(k, dtype=np.int16)
+            i = np.maximum(i, 0) + 1  # softplus(x) <= max(x, 0) + ln(2)
+            f = np.full_like(f, 126, dtype=np.int16)
+        case 'softsign':
+            i = np.minimum(i, 0)
+            f = np.full_like(f, 126, dtype=np.int16)
+        case 'selu':
+            i = np.maximum(i, 0) + 1  # The slope is 1.05 for x > 0, and the output is above -1.76
             f = np.full_like(f, 126, dtype=np.int16)
         case _:
-            k = np.ones(k, dtype=np.int16)
+            k = np.ones_like(k, dtype=np.int16)
             i = np.full_like(i, 126, dtype=np.int16)
             f = np.full_like(f, 126, dtype=np.int16)
     return k, i, f
@@ -728,8 +738,12 @@ def _(layer: ParametrizedActivation):
             k = k & np.int16(p > 0)
             f = np.full_like(f, 126, dtype=np.int16)
             i = np.maximum(i, _i)
+        case 'clippedrelu':
+            k = np.zeros_like(k, dtype=np.int16)
+            i = np.minimum(i, _i)
+            f = np.maximum(f, _f)
         case _:
-            k = np.ones(k, dtype=np.int16)
+            k = np.ones_like(k, dtype=np.int16)
             i = np.full_like(i, 126, dtype=np.int16)
             f = np.full_like(f, 126, dtype=np.int16)
     return k, i, f
@@ -1014,6 +1028,10 @@ def _(node: Activation):
         table_size = int(8 / 2.0**-f)  # LUT Range hardcoded to -4 ~ 4, match #fractional bits
     elif act_fn == 'sigmoid':
         table_size = int(16 / 2.0**-f)  # LUT Range hardcoded to -8 ~ 8, match #fractional bits
+    elif act_fn in ('softplus', 'softsign', 'selu'):
+        lut_range = 8 if act_fn == 'selu' else 16  # LUT Range hardcoded to -8 ~ 0 for selu, -8 ~ 8 for the others
+        f = min(f, node.attributes['table_t'].precision.fractional)  # Finer steps are lost in table_t
+        table_size = max(table_size, int(lut_range / 2.0**-f))
 
     node.attributes['table_size'] = table_size
 
