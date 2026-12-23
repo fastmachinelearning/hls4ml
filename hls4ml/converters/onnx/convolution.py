@@ -52,6 +52,8 @@ def parse_conv_layer(node, input_names, input_shapes, graph):
         layer['dilation_width'] = dilations[0]
     else:
         # 2d
+        if any(d != 1 for d in dilations):
+            raise NotImplementedError(f'Layer {node.name}: Conv2D with dilations other than 1 is not supported.')
         layer['in_height'] = input_shapes[0][-3]
         full_height = layer['in_height'] + pads[0] + pads[2]
         eff_kernel_height = kernel_shape[0] * dilations[0]

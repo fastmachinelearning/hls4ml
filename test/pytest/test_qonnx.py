@@ -490,6 +490,37 @@ def test_jet_tagging(test_case_id, jettagging_model, backend):
     np.testing.assert_allclose(y_qonnx.ravel(), y_hls4ml.ravel(), atol=1e-2, rtol=1)
 
 
+@pytest.mark.parametrize('dilations', [[2, 2], [1, 2]])
+def test_conv2d_dilation_rejected(test_case_id, dilations):
+    out_shape = [1] + [8 - 2 * d for d in dilations] + [2]
+    node = onnx.helper.make_node(
+        'Conv',
+        ['x', 'w'],
+        ['y'],
+        name='conv',
+        domain='qonnx.custom_op.channels_last',
+        kernel_shape=[3, 3],
+        strides=[1, 1],
+        pads=[0, 0, 0, 0],
+        dilations=dilations,
+        group=1,
+    )
+    graph = onnx.helper.make_graph(
+        [node],
+        'conv2d_dilation',
+        [onnx.helper.make_tensor_value_info('x', onnx.TensorProto.FLOAT, [1, 8, 8, 3])],
+        [onnx.helper.make_tensor_value_info('y', onnx.TensorProto.FLOAT, out_shape)],
+        [onnx.numpy_helper.from_array(np.ones((2, 3, 3, 3), dtype=np.float32), 'w')],
+        value_info=[onnx.helper.make_tensor_value_info('w', onnx.TensorProto.FLOAT, [2, 3, 3, 3])],
+    )
+    model = ModelWrapper(onnx.helper.make_model(graph))
+    with pytest.raises(NotImplementedError, match='dilation'):
+        config = hls4ml.utils.config_from_onnx_model(model, backend='Vitis')
+        hls4ml.converters.convert_from_onnx_model(
+            model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend='Vitis'
+        )
+
+
 @pytest.mark.parametrize('backend', ['Vitis'])
 def test_sep_conv(test_case_id, sep_conv_model, backend):
     model = sep_conv_model
