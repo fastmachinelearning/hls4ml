@@ -82,6 +82,11 @@ class ProcessFixedPointQuantizerLayer(OptimizerPass):
 
             # io_stream carries one type per tensor, so retype the input to one type that holds every element.
             k, b, i = (np.asarray(x) for x in node.mask_kbi)
+            if np.all(b <= 0):
+                raise NotImplementedError(
+                    f'{node.name}: the quantizer has total bitwidth <= 0 everywhere and outputs a constant zero, which '
+                    'one io_stream type cannot carry. Use IOType=io_parallel.'
+                )
             signed = bool(np.any(k))
             # unsigned elements need one more bit when turned to signed since i includes sign bit
             i_val = int(np.max(i + signed - k))
