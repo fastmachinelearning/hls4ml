@@ -17,9 +17,22 @@ test_root_path = Path(__file__).parent
         ((3, 8), (4, 6)),
         ((10, 3), (6, 5)),
         ((6, 5), (10, 3)),
+        ((32, 6), (24, 8)),
+        ((24, 8), (32, 6)),
         ((4, 6), (2, 12)),
         ((2, 12), (4, 6)),
         ((4, 6), (2, 2, 6)),
+    ],
+    ids=[
+        'widen_6_to_8',
+        'narrow_8_to_6',
+        'widen_3_to_5',
+        'narrow_5_to_3',
+        'widen_6_to_8_long',
+        'narrow_8_to_6_long',
+        'widen_divisible',
+        'narrow_divisible',
+        'equal_width',
     ],
 )
 def test_repack_nondivisible(backend, input_shape, target_shape, test_case_id):

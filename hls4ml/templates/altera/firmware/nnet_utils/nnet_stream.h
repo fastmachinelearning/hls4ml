@@ -235,21 +235,36 @@ template <class data_pipe, class res_pipe, int N> void repack_stream() {
             res_pipe::write(out_data);
         }
     } else if constexpr (datasize % ressize != 0 && ressize % datasize != 0) {
-        // Retain the partially consumed input packet across output packets.
-        data_T in_data;
-        int in_index = 0;
-        for (int i = 0; i < N / ressize; i++) {
-            res_T out_data;
-            for (int j = 0; j < ressize; j++) {
-                if (in_index == 0) {
-                    in_data = data_pipe::read();
+        // Buffer elements not yet written; at most one read and one write per iteration.
+        constexpr unsigned in_size = datasize;
+        constexpr unsigned out_size = ressize;
+        [[intel::fpga_register]] typename data_T::value_type buffer[in_size + out_size - 1];
+        unsigned count = 0;
+        [[intel::initiation_interval(1)]] for (unsigned i = 0; i < N / (in_size < out_size ? in_size : out_size); i++) {
+            if (count < out_size) {
+                auto in_data = data_pipe::read();
+                #pragma unroll
+                for (unsigned j = 0; j < in_size; j++) {
+                    buffer[count + j] = in_data[j];
                 }
-                out_data[j] = in_data[in_index++];
-                if (in_index == datasize) {
-                    in_index = 0;
+                count += in_size;
+            }
+            if (count >= out_size) {
+                res_T out_data;
+                #pragma unroll
+                for (unsigned j = 0; j < out_size; j++) {
+                    out_data[j] = buffer[j];
+                }
+                res_pipe::write(out_data);
+                count -= out_size;
+                // Shift only the remaining valid elements.
+                #pragma unroll
+                for (unsigned j = 0; j + 1 < in_size; j++) {
+                    if (j < count) {
+                        buffer[j] = buffer[j + out_size];
+                    }
                 }
             }
-            res_pipe::write(out_data);
         }
     } else if constexpr (datasize > ressize) {
         constexpr unsigned pack_diff = datasize / ressize;

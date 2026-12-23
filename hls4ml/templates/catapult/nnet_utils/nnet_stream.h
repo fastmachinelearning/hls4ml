@@ -172,21 +172,33 @@ template <class data_T, class res_T, int N> void repack_stream(ac_channel<data_T
             res.write(out_data);
         }
     } else if (data_T::size % res_T::size != 0 && res_T::size % data_T::size != 0) {
-        // Retain the partially consumed input packet across output packets.
-        data_T in_data;
-        int in_index = 0;
-        for (int i = 0; i < N / res_T::size; i++) {
-            res_T out_data;
-            for (int j = 0; j < res_T::size; j++) {
-                if (in_index == 0) {
-                    in_data = data.read();
+        // Buffer elements not yet written; at most one read and one write per iteration.
+        constexpr unsigned in_size = data_T::size;
+        constexpr unsigned out_size = res_T::size;
+        typename data_T::value_type buffer[in_size + out_size - 1];
+        unsigned count = 0;
+        for (unsigned i = 0; i < N / (in_size < out_size ? in_size : out_size); i++) {
+            if (count < out_size) {
+                data_T in_data = data.read();
+                for (unsigned j = 0; j < in_size; j++) {
+                    buffer[count + j] = in_data[j];
                 }
-                out_data[j] = in_data[in_index++];
-                if (in_index == data_T::size) {
-                    in_index = 0;
+                count += in_size;
+            }
+            if (count >= out_size) {
+                res_T out_data;
+                for (unsigned j = 0; j < out_size; j++) {
+                    out_data[j] = buffer[j];
+                }
+                res.write(out_data);
+                count -= out_size;
+                // Shift only the remaining valid elements.
+                for (unsigned j = 0; j + 1 < in_size; j++) {
+                    if (j < count) {
+                        buffer[j] = buffer[j + out_size];
+                    }
                 }
             }
-            res.write(out_data);
         }
     } else if (data_T::size > res_T::size) {
         constexpr unsigned pack_diff = data_T::size / res_T::size;
