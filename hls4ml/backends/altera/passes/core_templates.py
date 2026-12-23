@@ -245,6 +245,10 @@ softmax_config_template = """struct {type}_config{index} : nnet::activ_config {{
     static constexpr int parallelization_factor = {parallelization_factor};
     static constexpr unsigned table_size = {table_size};
 
+    // For masked softmax
+    static constexpr unsigned ctx_len = {context_len};
+    static constexpr unsigned n_head = {n_head};
+
     static constexpr unsigned exp_table_size = {exp_table_size};
     static constexpr unsigned inv_table_size = {inv_table_size};
     static constexpr unsigned io_type = nnet::{iotype};
@@ -304,6 +308,20 @@ class ActivationConfigTemplate(LayerConfigTemplate):
             params['exp_table_name'] = node.name + '_exp_table'
             params['inv_table_name'] = node.name + '_inv_table'
             params['smax_accum_t'] = params['accum_t'].name
+
+            # This is for special MHA case wher we use causal masking for softmax to avoid precision
+            # related inaccuracy arising since minimum value is limited by precision and we cannot
+            # represent -INF, leading to massive drift during initial samples since most of the arrays
+            # arrive as minval<data_T>() which is >> -INF
+            params.setdefault('context_len', 0)
+            params.setdefault('n_head', 1)
+
+            streamed = node.model.config.get_config_value('IOType') == 'io_stream'
+            if streamed and params['context_len'] != 0 and params['implementation'] != 'stable':
+                raise NotImplementedError(
+                    f'Softmax layer {node.name}: with io_stream, attention on the Altera backend needs the stable '
+                    f'softmax implementation, not {params["implementation"]}.'
+                )
 
             if params['implementation'] == 'stable':
                 return (softmax_config_template + softmax_config_table_template_stable).format(**params)
