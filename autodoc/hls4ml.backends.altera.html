@@ -849,6 +849,21 @@ This defines the task sequence that is then called by the StreamFunctionCallTemp
 
 </dd></dl>
 
+<dl class="py function">
+<dt class="sig sig-object py" id="hls4ml.backends.altera.altera_template.constant_parameters_cpp">
+<span class="sig-prename descclassname"><span class="pre">hls4ml.backends.altera.altera_template.</span></span><span class="sig-name descname"><span class="pre">constant_parameters_cpp</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">layer</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">members</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.backends.altera.altera_template.constant_parameters_cpp" title="Link to this definition"></a></dt>
+<dd><p>The parameters of a layer as constants of its config, which its task passes to the kernel in io_stream. A layer
+with external parameters gets them as task arguments instead, and io_parallel passes them as function arguments.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>layer</strong> (<a class="reference internal" href="hls4ml.model.html#hls4ml.model.layers.Layer" title="hls4ml.model.layers.Layer"><em>Layer</em></a>) – The layer.</p></li>
+<li><p><strong>members</strong> (<em>dict</em>) – The config member name of each parameter role, e.g. <code class="docutils literal notranslate"><span class="pre">{'weights':</span> <span class="pre">'weight',</span> <span class="pre">'biases':</span> <span class="pre">'bias'}</span></code>.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
 </section>
 <section id="module-hls4ml.backends.altera.altera_types">
 <span id="hls4ml-backends-altera-altera-types-module"></span><h2>hls4ml.backends.altera.altera_types module<a class="headerlink" href="#module-hls4ml.backends.altera.altera_types" title="Link to this heading"></a></h2>
