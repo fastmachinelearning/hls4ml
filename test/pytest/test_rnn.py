@@ -189,6 +189,14 @@ def create_model_accuracy(rnn_layer, return_sequences):
         (GRU, 'Vitis', 'io_stream', 'resource'),
         (GRU, 'Vitis', 'io_stream', 'latency'),
         (GRU, 'Altera', 'io_stream', 'resource'),
+        (LSTM, 'Catapult', 'io_parallel', 'resource'),
+        (LSTM, 'Catapult', 'io_parallel', 'latency'),
+        (LSTM, 'Catapult', 'io_stream', 'resource'),
+        (LSTM, 'Catapult', 'io_stream', 'latency'),
+        (GRU, 'Catapult', 'io_parallel', 'resource'),
+        (GRU, 'Catapult', 'io_parallel', 'latency'),
+        (GRU, 'Catapult', 'io_stream', 'resource'),
+        (GRU, 'Catapult', 'io_stream', 'latency'),
         (Bidirectional, 'Vivado', 'io_parallel', 'resource'),
         (Bidirectional, 'Vivado', 'io_parallel', 'latency'),
         (Bidirectional, 'Vitis', 'io_parallel', 'resource'),
@@ -223,6 +231,14 @@ def create_model_accuracy(rnn_layer, return_sequences):
         'GRU-Vitis-io_stream-resource',
         'GRU-Vitis-io_stream-latency',
         'GRU-Altera-io_stream-resource',
+        'LSTM-Catapult-io_parallel-resource',
+        'LSTM-Catapult-io_parallel-latency',
+        'LSTM-Catapult-io_stream-resource',
+        'LSTM-Catapult-io_stream-latency',
+        'GRU-Catapult-io_parallel-resource',
+        'GRU-Catapult-io_parallel-latency',
+        'GRU-Catapult-io_stream-resource',
+        'GRU-Catapult-io_stream-latency',
         'Bidirectional-Vivado-io_parallel-resource',
         'Bidirectional-Vivado-io_parallel-latency',
         'Bidirectional-Vitis-io_parallel-resource',
@@ -249,30 +265,6 @@ def test_rnn_accuracy(test_case_id, rnn_layer, return_sequences, backend, io_typ
 
     hls_model = hls4ml.converters.convert_from_keras_model(
         model, hls_config=hls_config, output_dir=output_dir, backend=backend, io_type=io_type
-    )
-    hls_model.compile()
-
-    keras_prediction = model.predict(X)
-    hls_prediction = hls_model.predict(X)
-    np.testing.assert_allclose(hls_prediction.flatten(), keras_prediction.flatten(), rtol=0.0, atol=5e-2)
-
-
-@pytest.mark.parametrize('rnn_layer', [LSTM, GRU], ids=['LSTM', 'GRU'])
-@pytest.mark.parametrize('return_sequences', [True, False])
-@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
-@pytest.mark.parametrize('strategy', ['latency', 'resource'])
-def test_rnn_accuracy_catapult(test_case_id, rnn_layer, return_sequences, io_type, strategy):
-    # The Catapult kernels only compile when the layer's types are all the same, as with granularity='model'
-    model, X = create_model_accuracy(rnn_layer, return_sequences)
-
-    hls_config = hls4ml.utils.config_from_keras_model(
-        model, granularity='model', default_precision='fixed<32, 10>', backend='Catapult'
-    )
-    hls_config['Model']['Strategy'] = strategy
-    output_dir = str(test_root_path / test_case_id)
-
-    hls_model = hls4ml.converters.convert_from_keras_model(
-        model, hls_config=hls_config, output_dir=output_dir, backend='Catapult', io_type=io_type
     )
     hls_model.compile()
 
