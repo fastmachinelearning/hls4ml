@@ -3,11 +3,11 @@ import os
 
 import yaml
 
-from hls4ml.converters.keras_v2_to_hls import (
-    get_supported_keras_layers,  # noqa: F401
-    register_keras_v2_layer_handler,
+from hls4ml.converters.keras_v3_to_hls import (  # noqa: F401
+    get_supported_keras_layers,
+    keras_v3_to_hls,
+    parse_keras_v3_model,
 )
-from hls4ml.converters.keras_v3_to_hls import keras_v3_to_hls, parse_keras_v3_model  # noqa: F401
 from hls4ml.converters.onnx_to_hls import (
     get_supported_onnx_layers,  # noqa: F401
     onnx_to_hls,
@@ -27,7 +27,7 @@ from hls4ml.utils.serialization import deserialize_model
 from hls4ml.utils.symbolic_utils import LUTFunction
 
 # ----------Layer handling register----------#
-model_types = ['keras', 'pytorch', 'onnx']
+model_types = ['pytorch', 'onnx']
 
 for model_type in model_types:
     for module in os.listdir(os.path.dirname(__file__) + f'/{model_type}'):
@@ -41,9 +41,7 @@ for model_type in model_types:
                 # and is defined in this module (i.e., not imported)
                 if callable(func) and hasattr(func, 'handles') and func.__module__ == lib.__name__:
                     for layer in func.handles:  # type: ignore
-                        if model_type == 'keras':
-                            register_keras_v2_layer_handler(layer, func)
-                        elif model_type == 'pytorch':
+                        if model_type == 'pytorch':
                             register_pytorch_layer_handler(layer, func)
                         elif model_type == 'onnx':
                             register_onnx_layer_handler(layer, func)
@@ -118,8 +116,7 @@ def convert_from_config(config):
     elif 'KerasModel' in yamlConfig:
         _check_keras_version()
         allow_da_fallback = yamlConfig.get('HLSConfig', {}).get('Model', {}).get('AllowDAFallback', True)
-        allow_v2_fallback = yamlConfig.get('HLSConfig', {}).get('Model', {}).get('AllowV2Fallback', True)
-        model = keras_v3_to_hls(yamlConfig, allow_da_fallback, allow_v2_fallback)
+        model = keras_v3_to_hls(yamlConfig, allow_da_fallback)
     elif 'KerasJson' in yamlConfig or 'KerasH5' in yamlConfig:
         raise ValueError(
             'KerasJson and KerasH5 are no longer supported, as hls4ml no longer converts Keras 2 models. Give a model '
@@ -176,7 +173,6 @@ def convert_from_keras_model(
     hls_config=None,
     bit_exact=None,
     allow_da_fallback=True,
-    allow_v2_fallback=True,
     **kwargs,
 ):
     """Convert Keras model to hls4ml model based on the provided configuration.
@@ -209,10 +205,7 @@ def convert_from_keras_model(
         FixedPointQuantizer layer in the model (only resulting from converting HGQ2
         or pquant models for now). By default, None.
         allow_da_fallback: Whether to allow fallback to DA combinational logic generation
-            for unsupported layers. Only affects keras v3 models. Defaults to True.
-        allow_v2_fallback: Whether to allow fallback to keras v2 layer handlers
-            for unsupported layers. Only affects keras v3 models. Defaults to True. If both this and
-            `allow_da_fallback` are True, DA fallback is attempted first.
+            for unsupported layers. Defaults to True.
 
         kwargs** (dict, optional): Additional parameters that will be used to create the config of the specified backend
     Raises:
@@ -239,7 +232,7 @@ def convert_from_keras_model(
     _check_hls_config(config, hls_config)
     _check_keras_version()
 
-    return keras_v3_to_hls(config, allow_da_fallback, allow_v2_fallback)
+    return keras_v3_to_hls(config, allow_da_fallback)
 
 
 @requires('_torch')

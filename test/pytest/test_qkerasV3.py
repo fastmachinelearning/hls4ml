@@ -1269,9 +1269,10 @@ def test_binary_input_rnn(test_case_id, rnn_layer, backend, io_type, strategy):
 
 @pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
 @pytest.mark.parametrize('io_type', ['io_stream'])
-def test_qseparableconv1d(test_case_id, backend, io_type):
+@pytest.mark.parametrize('activation', [None, 'quantized_relu(8,3)'])
+def test_qseparableconv1d(test_case_id, backend, io_type, activation):
     """
-    Test proper handling of QSeparableConv1D.
+    Test proper handling of QSeparableConv1D, also with a quantized activation, which is split off.
     """
     x_in = Input((13, 20), name='input_layer')
     x = QSeparableConv1D(
@@ -1280,6 +1281,7 @@ def test_qseparableconv1d(test_case_id, backend, io_type):
         depthwise_quantizer=quantized_bits(8, 3, alpha=1),
         pointwise_quantizer=quantized_bits(8, 3, alpha=1),
         bias_quantizer=quantized_bits(8, 3, alpha=1),
+        activation=activation,
         name='qsepconv_1',
     )(x_in)
     model = Model(inputs=x_in, outputs=x)

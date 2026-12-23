@@ -27,7 +27,10 @@ A layer of general interest belongs in the tree. A layer specific to one project
 with the **extension API**, which registers the same pieces at runtime without patching hls4ml:
 
 ```python
-hls4ml.converters.register_keras_v2_layer_handler('KReverse', parse_reverse_layer)
+class KReverseHandler(KerasV3LayerHandler):  # registered when it is defined
+    handles = ('KReverse',)
+
+
 hls4ml.model.layers.register_layer('KReverse', HReverse)
 backend.register_feature(HReverse, templates=[HReverseConfigTemplate, HReverseFunctionTemplate])
 backend.register_source('/path/to/nnet_reverse.h')
@@ -56,7 +59,8 @@ class DenseHandler(KerasV3LayerHandler):
 Things the base class does for you, worth knowing before writing a handler:
 
 - `handles` entries are **fully qualified Keras module paths**, not display names. Get them from the layer's
-  `__module__` and class name, not from the Keras docs.
+  `__module__` and class name, not from the Keras docs. A bare class name also matches, whatever the module; the
+  handlers of layers defined outside Keras and QKeras, such as custom and contrib layers, use one.
 - When `handle` returns a **single dict**, the base fills in `name`, `class_name`, `module`,
   `input_keras_tensor_names`, `input_shape` and `output_keras_tensor_names`, and copies `epsilon`,
   `use_bias`, `data_format` if the layer has them. Anything you return overrides those.
@@ -70,22 +74,18 @@ Things the base class does for you, worth knowing before writing a handler:
 - `self.load_weight(layer, 'kernel')` returns a NumPy array regardless of the Keras backend in use.
 - Weight arrays go into the dictionary under the names the `Layer` class expects, conventionally
   `weight_data` and `bias_data`, because `add_weights_variable` looks up `<name>_data`.
+- The handlers of QKeras v3 (`converters/keras_v3/qkeras/`) and HGQ2 layers subclass the handler of the Keras
+  layer they are based on and add the quantizers.
 
-## Keras configuration-format handlers, PyTorch, ONNX
+A layer without a handler is not lost yet: `KerasV3HandlerDispatcher` in `converters/keras_v3_to_hls.py` expands a
+nested `Sequential` or functional model into its layers, converts `TimeDistributed` itself, and otherwise tries
+the DA fallback when `alkaid` is installed and `allow_da_fallback` is not `False`. When a layer converts with one
+setup and not another, this order is why.
+
+## PyTorch, ONNX
 
 Same idea, function-based instead of class-based:
 
-- **Keras configuration-format handlers** (`converters/keras_v2_to_hls.py`, `converters/keras/`): a function
-  decorated with `@keras_handler('ClassName')`, taking the layer's serialized config and returning
-  `(layer_dict, output_shape)`. `parse_default_keras_layer` fills the common keys. They are left from the Keras 2
-  frontend, which was removed after 1.4.0. The Keras 3 converter falls back to them for a layer without a Keras 3
-  handler, after the DA fallback (tried first when `alkaid` is installed) and unless `allow_v2_fallback=False`;
-  the QKeras v3 handlers call them by class name. Registration also works at runtime through
-  `register_keras_v2_layer_handler(name, func)`. When a layer converts with one setup and not another, this
-  fallback order is why. Before the fallbacks, `KerasV3HandlerDispatcher` itself expands a nested `Sequential` or
-  functional model into its layers and converts `TimeDistributed`; neither has a handler. The fallback splits a
-  following `Activation` layer off according to the Keras layer's `activation` attribute, not the returned
-  dictionary.
 - **PyTorch** (`converters/pytorch_to_hls.py`): `@pytorch_handler('ClassName', ...)`.
   Two rules of the fx trace: read call arguments positionally as well as by keyword — models use both
   spellings, and `get_call_arg` in `converters/pytorch_to_hls.py` handles that; and for an operation that

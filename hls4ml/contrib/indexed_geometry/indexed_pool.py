@@ -30,8 +30,8 @@ Output (to next layer):              ``[n_pixels, n_features]``                (
 import os
 
 import hls4ml.backends.template
-import hls4ml.converters
 import hls4ml.model.layers
+from hls4ml.converters.keras_v3 import KerasV3LayerHandler
 from hls4ml.model.attributes import TypeAttribute
 
 
@@ -77,12 +77,12 @@ class HIndexedPool2D(hls4ml.model.layers.Layer):
         self.add_output_variable(out_shape)
 
 
-def parse_indexed_pooling_layer(keras_layer, input_names, input_shapes, data_reader):
+def parse_indexed_pooling_layer(keras_layer, in_tensors):
     """
-    Translate a Keras ``IndexedPoolingLayer`` config dict into an hls4ml
-    layer attribute dict.
+    Translate a Keras ``IndexedPoolingLayer`` into an hls4ml layer
+    attribute dict.
     """
-    cfg = keras_layer['config']
+    cfg = keras_layer.get_config()
 
     if cfg.get('use_3d_conv', False):
         raise NotImplementedError(
@@ -100,18 +100,12 @@ def parse_indexed_pooling_layer(keras_layer, input_names, input_shapes, data_rea
     layer['name'] = cfg['name']
     layer['pooling_type'] = 'max' if pooling_type == 'max' else 'avg'
 
-    if input_names is not None:
-        layer['inputs'] = input_names
-
-    in_shape = list(input_shapes[0])
-    if in_shape and in_shape[0] is None:
-        in_shape = in_shape[1:]
+    in_shape = list(in_tensors[0].shape[1:])
 
     assert len(in_shape) == 3, (
         f'IndexedPoolingLayer parser expects 3D input [n_pixels, n_neighbors, n_features], got {in_shape}.'
     )
 
-    n_pixels = in_shape[0]
     n_neighbors = in_shape[1]
     n_features = in_shape[2]
 
@@ -121,8 +115,14 @@ def parse_indexed_pooling_layer(keras_layer, input_names, input_shapes, data_rea
     layer['n_neighbors'] = int(n_neighbors)
     layer['n_features'] = int(n_features)
 
-    out_shape = [None, n_pixels, n_features]
-    return layer, out_shape
+    return layer
+
+
+class IndexedPoolingHandler(KerasV3LayerHandler):
+    handles = ('IndexedPoolingLayer',)
+
+    def handle(self, layer, in_tensors, out_tensors):
+        return parse_indexed_pooling_layer(layer, in_tensors)
 
 
 _indexed_pool_config_template = """\
@@ -173,11 +173,7 @@ class HIndexedPool2DFunctionTemplate(hls4ml.backends.template.FunctionCallTempla
 
 
 def _register():
-    from hls4ml.converters.keras_v2_to_hls import layer_handlers
     from hls4ml.model.layers import layer_map
-
-    if 'IndexedPoolingLayer' not in layer_handlers:
-        hls4ml.converters.register_keras_v2_layer_handler('IndexedPoolingLayer', parse_indexed_pooling_layer)
 
     if 'IndexedPoolingLayer' not in layer_map:
         hls4ml.model.layers.register_layer('IndexedPoolingLayer', HIndexedPool2D)

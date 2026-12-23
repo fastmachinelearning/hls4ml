@@ -9,37 +9,25 @@ The HLS part is in contrib/kl_layer/kl_layer.h
 
 from pathlib import Path
 
+import keras
 import numpy as np
-import tensorflow as tf
-
-try:
-    from keras.layers.merge import _Merge as Merge
-except Exception:
-    from keras.layers.merging.base_merge import _Merge as Merge
-
-from tensorflow.python.keras.utils import tf_utils
-from tensorflow.python.ops import math_ops
 
 import hls4ml
-from hls4ml.converters.keras_v2_to_hls import parse_default_keras_layer
+from hls4ml.converters.keras_v3 import KerasV3LayerHandler
 from hls4ml.model.attributes import ConfigurableAttribute, TypeAttribute
 from hls4ml.model.types import FixedPrecisionType, RoundingMode, SaturationMode
 
 
 # Keras implementation of a KL layer
-class KLLoss(Merge):
+class KLLoss(keras.layers.Layer):
     """Keras implementation of a KL loss custom layer"""
 
-    @tf_utils.shape_type_conversion
-    def build(self, input_shape):
-        super().build(input_shape)
-
-    def _merge_function(self, inputs):
+    def call(self, inputs):
         mean = inputs[0]
         log_var = inputs[1]
 
-        kl = 1.0 + log_var - math_ops.square(mean) - math_ops.exp(log_var)
-        kl = -0.5 * math_ops.reduce_mean(kl, axis=-1, keepdims=True)
+        kl = 1.0 + log_var - keras.ops.square(mean) - keras.ops.exp(log_var)
+        kl = -0.5 * keras.ops.mean(kl, axis=-1, keepdims=True)
 
         return kl
 
@@ -110,21 +98,12 @@ class HKLLossFunctionTemplate(hls4ml.backends.template.FunctionCallTemplate):
         return self.template.format(**params)
 
 
-# Parser for converter
-def parse_klloss_layer(keras_layer, input_names, input_shapes, data_reader):
-    assert 'KLLoss' in keras_layer['class_name']
-
-    layer = parse_default_keras_layer(keras_layer, input_names)
-
-    output_shape = [input_shapes[0][0], 1]
-
-    return layer, output_shape
+# Handler for converter, registered when it is defined
+class KLLossHandler(KerasV3LayerHandler):
+    handles = ('KLLoss',)
 
 
 def main():
-    # Register the converter for custom Keras layer
-    hls4ml.converters.register_keras_v2_layer_handler('KLLoss', parse_klloss_layer)
-
     # Register the hls4ml's IR layer
     hls4ml.model.layers.register_layer('KLLoss', HKLLoss)
 
@@ -140,12 +119,12 @@ def main():
 
     # Test if it works
     # Create a dummy Keras model with KL loss layer
-    inp = tf.keras.layers.Input(shape=(19, 3, 1))
-    z_mean = tf.keras.layers.Dense(10)(inp)
-    z_log_var = tf.keras.layers.Dense(10)(inp)
+    inp = keras.layers.Input(shape=(19, 3, 1))
+    z_mean = keras.layers.Dense(10)(inp)
+    z_log_var = keras.layers.Dense(10)(inp)
     custom_output = KLLoss()([z_mean, z_log_var])
     # create new model
-    kmodel = tf.keras.models.Model(inputs=inp, outputs=custom_output)
+    kmodel = keras.Model(inputs=inp, outputs=custom_output)
     kmodel.summary()
 
     # test on random inputs

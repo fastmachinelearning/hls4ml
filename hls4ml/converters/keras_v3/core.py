@@ -1,9 +1,12 @@
 import inspect
 import typing
 from collections.abc import Sequence
-from math import prod
+from math import log10, prod
+from typing import Any
 
 import numpy as np
+
+from hls4ml.model.quantizers import BinaryQuantizer, TernaryQuantizer
 
 from ._base import KerasV3LayerHandler
 
@@ -32,6 +35,27 @@ class DenseHandler(KerasV3LayerHandler):
             'n_out': n_out,
             'n_in': n_in,
         }
+        return config
+
+
+class BinaryDenseHandler(DenseHandler):
+    """Dense layers of a class named BinaryDense or TernaryDense, whose weights are binary or ternary."""
+
+    handles = ('BinaryDense', 'TernaryDense')
+
+    def handle(
+        self,
+        layer: 'keras.layers.Dense',
+        in_tensors: Sequence['KerasTensor'],
+        out_tensors: Sequence['KerasTensor'],
+    ):
+        config = super().handle(layer, in_tensors, out_tensors)
+        if layer.__class__.__name__ == 'BinaryDense':
+            config['weight_quantizer'] = BinaryQuantizer(bits=2)
+            config['bias_quantizer'] = BinaryQuantizer(bits=2)
+        else:
+            config['weight_quantizer'] = TernaryQuantizer()
+            config['bias_quantizer'] = TernaryQuantizer()
         return config
 
 
@@ -276,21 +300,100 @@ class NoOp(KerasV3LayerHandler):
         return config
 
 
-class V2FormatHandler(KerasV3LayerHandler):
-    """Keras layers that the handlers of the Keras 2 configuration format parse. Registering them here keeps them from
-    the DA fallback, which is tried before those handlers."""
+def batchnorm_config(layer: 'keras.layers.BatchNormalization', in_shape: Sequence[int]) -> dict[str, Any]:
+    """The attributes of a batch normalization of an input of shape ``in_shape``, without the batch dimension."""
+    import keras
 
-    handles = (
-        'keras.src.layers.normalization.batch_normalization.BatchNormalization',
-        'keras.src.layers.normalization.layer_normalization.LayerNormalization',
-        'keras.src.layers.core.embedding.Embedding',
-        'keras.src.layers.reshaping.zero_padding1d.ZeroPadding1D',
-        'keras.src.layers.reshaping.zero_padding2d.ZeroPadding2D',
-        'keras.src.layers.reshaping.cropping1d.Cropping1D',
-        'keras.src.layers.reshaping.cropping2d.Cropping2D',
-        'keras.src.layers.reshaping.up_sampling1d.UpSampling1D',
-        'keras.src.layers.reshaping.up_sampling2d.UpSampling2D',
-    )
+    if layer.axis not in (-1, len(in_shape)):
+        raise NotImplementedError(
+            f'Layer {layer.name}: normalization along axis {layer.axis} is not supported; only the last (channel) '
+            'dimension is.'
+        )
+
+    return {
+        'n_in': prod(in_shape),
+        'n_out': prod(in_shape),
+        'n_filt': -1 if len(in_shape) == 1 else in_shape[-1],
+        'epsilon': layer.epsilon,
+        'use_gamma': layer.scale,
+        'gamma_data': keras.ops.convert_to_numpy(layer.gamma) if layer.scale else 1,
+        'use_beta': layer.center,
+        'beta_data': keras.ops.convert_to_numpy(layer.beta) if layer.center else 0,
+        'mean_data': keras.ops.convert_to_numpy(layer.moving_mean),
+        'variance_data': keras.ops.convert_to_numpy(layer.moving_variance),
+    }
+
+
+class BatchNormalizationHandler(KerasV3LayerHandler):
+    handles = ('keras.src.layers.normalization.batch_normalization.BatchNormalization',)
+
+    def handle(
+        self,
+        layer: 'keras.layers.BatchNormalization',
+        in_tensors: Sequence['KerasTensor'],
+        out_tensors: Sequence['KerasTensor'],
+    ):
+        return batchnorm_config(layer, in_tensors[0].shape[1:])
+
+
+class LayerNormalizationHandler(KerasV3LayerHandler):
+    handles = ('keras.src.layers.normalization.layer_normalization.LayerNormalization',)
+
+    def handle(
+        self,
+        layer: 'keras.layers.LayerNormalization',
+        in_tensors: Sequence['KerasTensor'],
+        out_tensors: Sequence['KerasTensor'],
+    ):
+        in_shape = in_tensors[0].shape[1:]
+        if len(in_shape) != 2:
+            raise Exception(
+                'input size is not currently supported by hls4ml; '
+                'only three-dimensional input (including batch dimension) is supported'
+            )
+        axes = layer.axis if isinstance(layer.axis, (list, tuple)) else [layer.axis]
+        if [axis % 3 for axis in axes] != [2]:
+            raise Exception('assigning the axis is not currently supported by hls4ml; only axis 2 is supported')
+        if layer.epsilon <= 0:
+            raise Exception('epsilon must be positive')
+        epsilon_power_of_10 = -round(log10(layer.epsilon))
+        if epsilon_power_of_10 <= 0:
+            raise Exception('epsilon must be less than 1e-1')
+
+        n_norm = in_shape[-1]
+        return {
+            'n_in': prod(in_shape),
+            'n_out': prod(in_shape),
+            'seq_len': in_shape[0],
+            'axis': 2,
+            'gamma_data': self.load_weight(layer, 'gamma') if layer.scale else np.ones(n_norm),
+            'beta_data': self.load_weight(layer, 'beta') if layer.center else np.zeros(n_norm),
+            'epsilon_power_of_10': epsilon_power_of_10,
+        }
+
+
+class EmbeddingHandler(KerasV3LayerHandler):
+    handles = ('keras.src.layers.core.embedding.Embedding',)
+
+    def handle(
+        self,
+        layer: 'keras.layers.Embedding',
+        in_tensors: Sequence['KerasTensor'],
+        out_tensors: Sequence['KerasTensor'],
+    ):
+        if layer.mask_zero:
+            raise NotImplementedError(f'Layer {layer.name}: mask_zero=True is not supported.')
+
+        return {
+            'n_in': in_tensors[0].shape[1],
+            'vocab_size': layer.input_dim,
+            'n_out': layer.output_dim,
+            'embeddings_data': self.load_weight(layer, 'embeddings'),
+        }
+
+
+class ThresholdedReLUHandler(KerasV3LayerHandler):
+    handles = ('keras.src.legacy.layers.ThresholdedReLU',)
 
     def handle(
         self,
@@ -298,13 +401,4 @@ class V2FormatHandler(KerasV3LayerHandler):
         in_tensors: Sequence['KerasTensor'],
         out_tensors: Sequence['KerasTensor'],
     ):
-        from hls4ml.converters.keras_v2_to_hls import layer_handlers as v2_layer_handlers
-        from hls4ml.converters.utils import IsolatedLayerReader
-
-        layer_dict = {'config': layer.get_config(), 'class_name': layer.__class__.__name__}
-        input_shapes = [list(t.shape) for t in in_tensors]
-        input_names = [t.name for t in in_tensors]
-        config, _ = v2_layer_handlers[layer.__class__.__name__](
-            layer_dict, input_names, input_shapes, IsolatedLayerReader(layer)
-        )
-        return config
+        return {'activation': 'thresholdedrelu', 'activ_param': float(layer.theta)}

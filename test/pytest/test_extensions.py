@@ -5,6 +5,7 @@ import pytest
 import tensorflow as tf
 
 import hls4ml
+from hls4ml.converters.keras_v3 import KerasV3LayerHandler
 
 test_root_path = Path(__file__).parent
 
@@ -50,17 +51,12 @@ class RemoveDuplicateReverse(hls4ml.model.optimizer.OptimizerPass):
         return True
 
 
-# Parser for converter
-def parse_reverse_layer(keras_layer, input_names, input_shapes, data_reader):
-    layer = {}
-    layer['class_name'] = 'HReverse'
-    layer['name'] = keras_layer['config']['name']
-    layer['n_in'] = input_shapes[0][1]
+# Handler for converter, registered when it is defined
+class KReverseHandler(KerasV3LayerHandler):
+    handles = ('KReverse',)
 
-    if input_names is not None:
-        layer['inputs'] = input_names
-
-    return layer, [shape for shape in input_shapes[0]]
+    def handle(self, layer, in_tensors, out_tensors):
+        return {'class_name': 'HReverse', 'n_in': in_tensors[0].shape[1]}
 
 
 # HLS Templates - No specific pragmas used; generic enough for both Intel and Vivado
@@ -122,9 +118,6 @@ void reverse(
 
 @pytest.fixture(scope='session', autouse=True)
 def register_custom_layer():
-    # Register the converter for custom Keras layer
-    hls4ml.converters.register_keras_v2_layer_handler('KReverse', parse_reverse_layer)
-
     # Register the hls4ml's IR layer
     hls4ml.model.layers.register_layer('HReverse', HReverse)
 

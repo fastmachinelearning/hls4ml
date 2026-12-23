@@ -57,51 +57,25 @@ For PyTorch models, the hls4ml layer class can also declare how it uses the orde
 attribute ``layout`` (``'channels_last'``, ``'source'`` or ``'elementwise'``); see the PyTorch frontend page. ``HReverse``
 reverses the last axis, so its PyTorch version sets ``layout = 'source'``.
 
-A parser for the Keras to HLS converter is also required.
-This parser reads the attributes of the Keras layer instance and populates a dictionary of attributes for the hls4ml layer.
-It also returns a list of output shapes (one shape for each output).
-In this case, there is a single output with the same shape as the input.
-The parser can read the layer's configuration dictionary, or be a subclass of ``KerasV3LayerHandler`` that reads the
-layer object itself.
+A parser for the Keras to HLS converter, a handler, is also required.
+It is a subclass of ``KerasV3LayerHandler`` that reads the Keras layer object and returns a dictionary of attributes
+for the hls4ml layer.
+The base class adds the common attributes, such as the name, the class name and the input and output tensors, and the
+handler is registered for the Keras classes in ``handles`` when the class is defined.
 
-.. tabs::
-    .. tab:: Configuration dictionary
+.. code-block:: Python
 
-        .. code-block:: Python
+    from hls4ml.converters.keras_v3 import KerasV3LayerHandler
 
-            # Parser for converter
-            def parse_reverse_layer(keras_layer, input_names, input_shapes, data_reader):
-                layer = {}
-                layer['class_name'] = 'KReverse'
-                layer['name'] = keras_layer['config']['name']
-                layer['n_in'] = input_shapes[0][1]
+    class KReverseHandler(KerasV3LayerHandler):
+        '''Keras layer handler for KReverse'''
 
-                if input_names is not None:
-                    layer['inputs'] = input_names
+        handles = ('KReverse',)
 
-                return layer, [shape for shape in input_shapes[0]]
-
-    .. tab:: KerasV3LayerHandler
-
-        .. code-block:: Python
-
-            from hls4ml.converters.keras_v3._base import register, KerasV3LayerHandler
-
-            # Handlers are registered by metaclass
-            class KReverseHandler(KerasV3LayerHandler):
-                '''Keras v3 layer handler for KReverse'''
-
-                handles = ('KReverse',)
-                def handle(
-                    self,
-                    layer: 'keras.Layer',
-                    in_tensors: Sequence['KerasTensor'],
-                    out_tensors: Sequence['KerasTensor'],
-                ) -> dict[str, Any] | tuple[dict[str, Any], ...]:
-                    # Only layer-specific parameters are needed.
-                    # Common parameters are automatically added in the base class.
-                    assert len(in_tensors[0].shape) == 2, 'KReverse is only supported for 2D tensors'
-                    return {'n_in': in_tensors[0].shape[-1]}
+        def handle(self, layer, in_tensors, out_tensors):
+            # Only layer-specific parameters are needed.
+            assert len(in_tensors[0].shape) == 2, 'KReverse is only supported for 2D tensors'
+            return {'n_in': in_tensors[0].shape[-1]}
 
 Next, we need the actual HLS implementation of the function, which can be written in a header file ``nnet_reverse.h``.
 
@@ -165,15 +139,11 @@ These two templates determine how to populate the config template based on the l
             return self.template.format(**params)
 
 Now, we need to tell hls4ml about the existence of this new layer by registering it.
-We also need to register the parser (a.k.a. the layer handler), and with the particular backend, the layer as a
-supported feature together with its template passes, and the HLS implementation source code.
+We also need to register, with the particular backend, the layer as a supported feature together with its template
+passes, and the HLS implementation source code.
 In this case, the HLS code is valid for the Vitis backend.
 
 .. code-block:: Python
-
-    # Register the converter for custom Keras layer
-    hls4ml.converters.register_keras_v2_layer_handler('KReverse', parse_reverse_layer)
-    # A subclass of KerasV3LayerHandler is registered when it is defined instead
 
     # Register the hls4ml's IR layer
     hls4ml.model.layers.register_layer('KReverse', HReverse)

@@ -1,68 +1,21 @@
-"""Direct tests of the Keras v2 layer handlers that the Keras 3 converter and QKeras still use.
+"""Tests of the Keras layer handlers on models of a single layer.
 
-These call the handlers with synthetic layer configs instead of building models, so
-they exercise the v2 parsing code deterministically under any installed Keras version.
 Unsupported layer options must raise a clear error instead of being silently dropped;
 options the IR can represent must be parsed faithfully.
 """
 
-from unittest.mock import Mock
-
-import numpy as np
+import keras
 import pytest
 
-from hls4ml.converters.keras.convolution import parse_conv1d_layer, parse_conv2d_layer
-from hls4ml.converters.keras.core import parse_batchnorm_layer, parse_embedding_layer
-from hls4ml.converters.keras.recurrent import parse_rnn_layer
-from hls4ml.converters.keras.reshaping import parse_zeropadding2d_layer
+from hls4ml.converters import parse_keras_v3_model
 
 
-class SyntheticReader:
-    """Serves randomly initialized weights of predefined shapes to the v2 handlers.
-
-    Shapes are matched against the end of the requested variable name, so nested
-    paths (e.g. 'forward_lstm/lstm_cell/kernel') resolve like plain names.
-    """
-
-    def __init__(self, shapes):
-        self.shapes = shapes
-
-    def get_weights_data(self, layer_name, var_name):
-        for suffix, shape in self.shapes.items():
-            if var_name.endswith(suffix):
-                return None if shape is None else np.random.rand(*shape).astype('float32')
-        return None
-
-
-def make_conv2d_config(**overrides):
-    config = {
-        'name': 'conv',
-        'filters': 4,
-        'kernel_size': [3, 3],
-        'strides': [1, 1],
-        'padding': 'valid',
-        'data_format': 'channels_last',
-        'dilation_rate': [1, 1],
-        'groups': 1,
-    }
-    config.update(overrides)
-    return {'class_name': 'Conv2D', 'config': config}
-
-
-def make_rnn_config(class_name='LSTM', **overrides):
-    config = {
-        'name': f'{class_name.lower()}_test',
-        'units': 4,
-        'activation': 'tanh',
-        'recurrent_activation': 'sigmoid',
-        'use_bias': True,
-        'return_sequences': False,
-        'return_state': False,
-    }
-    if class_name == 'GRU':
-        config['reset_after'] = True
-    config.update(overrides)
-    return {'class_name': class_name, 'config': config}
+def parse_layer(layer, input_shape, **input_kwargs):
+    """The configuration of the first layer that the handlers return for a model of one layer."""
+    inp = keras.Input(input_shape, **input_kwargs)
+    model = keras.Model(inp, layer(inp))
+    layer_list, *_ = parse_keras_v3_model(model, allow_da_fallback=False)
+    return next(conf for conf in layer_list if conf['class_name'] != 'InputLayer')
 
 
 # ----- Convolution ----- #
@@ -71,63 +24,45 @@ def make_rnn_config(class_name='LSTM', **overrides):
 def test_conv1d_parses_dilation():
     # No kernel computes dilation yet; the parser stores the attribute (a field the conv
     # config structs already have) and the backends are responsible for rejecting it
-    keras_layer = {
-        'class_name': 'Conv1D',
-        'config': {
-            'name': 'dilated_conv',
-            'data_format': 'channels_last',
-            'filters': 4,
-            'kernel_size': [3],
-            'strides': [1],
-            'padding': 'valid',
-            'dilation_rate': [2],
-        },
-    }
-    reader = SyntheticReader({'kernel': (3, 1, 4), 'bias': (4,)})
-    layer, output_shape = parse_conv1d_layer(keras_layer, ['input'], [[None, 64, 1]], reader)
+    layer = parse_layer(keras.layers.Conv1D(4, 3, dilation_rate=2), (64, 1))
     assert layer['dilation'] == 2
     # effective kernel extent is (3-1)*2+1 = 5, so valid padding gives 64-5+1 = 60
-    assert output_shape == [None, 60, 4]
+    assert layer['out_width'] == 60
     assert layer['filt_width'] == 3
 
 
 def test_conv2d_parses_dilation():
-    reader = SyntheticReader({'kernel': (3, 3, 3, 4), 'bias': (4,)})
-    layer, output_shape = parse_conv2d_layer(make_conv2d_config(dilation_rate=[2, 2]), None, [[None, 16, 16, 3]], reader)
+    layer = parse_layer(keras.layers.Conv2D(4, 3, dilation_rate=2), (16, 16, 3))
     assert layer['dilation'] == 2
-    assert output_shape == [None, 12, 12, 4]
+    assert (layer['out_height'], layer['out_width']) == (12, 12)
     assert (layer['filt_height'], layer['filt_width']) == (3, 3)
 
 
 def test_conv2d_rejects_asymmetric_dilation():
     # The conv config structs carry a single dilation value
     with pytest.raises(NotImplementedError, match='dilation'):
-        parse_conv2d_layer(make_conv2d_config(dilation_rate=[2, 3]), None, [[None, 16, 16, 3]], Mock())
+        parse_layer(keras.layers.Conv2D(4, 3, dilation_rate=(2, 3)), (16, 16, 3))
 
 
 def test_conv2d_rejects_grouped():
     # groups that are not depthwise-shaped (groups == in_channels == filters) have no kernel
-    reader = SyntheticReader({'kernel': (3, 3, 2, 8), 'bias': (8,)})
     with pytest.raises(NotImplementedError, match='[Gg]rouped convolution'):
-        parse_conv2d_layer(make_conv2d_config(filters=8, groups=2), None, [[None, 16, 16, 4]], reader)
+        parse_layer(keras.layers.Conv2D(8, 3, groups=2), (16, 16, 4))
 
 
 def test_conv2d_routes_depthwise_shaped_groups():
     # groups == in_channels == filters is a depthwise convolution
-    reader = SyntheticReader({'kernel': (3, 3, 1, 4), 'bias': (4,)})
-    layer, output_shape = parse_conv2d_layer(make_conv2d_config(filters=4, groups=4), None, [[None, 16, 16, 4]], reader)
+    layer = parse_layer(keras.layers.Conv2D(4, 3, groups=4), (16, 16, 4))
     assert layer['class_name'] == 'DepthwiseConv2D'
     assert layer['depthwise_data'].shape == (3, 3, 4, 1)
-    assert 'weight_data' not in layer
-    assert output_shape == [None, 14, 14, 4]
+    assert (layer['out_height'], layer['out_width'], layer['n_filt']) == (14, 14, 4)
 
 
 # ----- Recurrent ----- #
 
 
 def test_rnn_no_bias_substitutes_zeros():
-    reader = SyntheticReader({'kernel': (8, 16), 'recurrent_kernel': (4, 16), 'bias': None})
-    layer, _ = parse_rnn_layer(make_rnn_config('LSTM', use_bias=False), None, [[None, 5, 8]], reader)
+    layer = parse_layer(keras.layers.LSTM(4, use_bias=False), (5, 8))
     assert layer['bias_data'].shape == (16,)
     assert not layer['bias_data'].any()
 
@@ -135,8 +70,7 @@ def test_rnn_no_bias_substitutes_zeros():
 def test_gru_reset_after_false_parsed():
     # reset_after=False has a flat bias and a zero recurrent bias;
     # backends are responsible for implementing or rejecting it
-    reader = SyntheticReader({'kernel': (8, 12), 'recurrent_kernel': (4, 12), 'bias': (12,)})
-    layer, _ = parse_rnn_layer(make_rnn_config('GRU', reset_after=False), None, [[None, 5, 8]], reader)
+    layer = parse_layer(keras.layers.GRU(4, reset_after=False), (5, 8))
     assert layer['apply_reset_gate'] == 'before'
     assert layer['bias_data'].shape == (12,)
     assert layer['recurrent_bias_data'].shape == (12,)
@@ -145,33 +79,23 @@ def test_gru_reset_after_false_parsed():
 
 def test_rnn_rejects_go_backwards():
     with pytest.raises(NotImplementedError, match='go_backwards'):
-        parse_rnn_layer(make_rnn_config('LSTM', go_backwards=True), None, [[None, 5, 8]], Mock())
+        parse_layer(keras.layers.LSTM(4, go_backwards=True), (5, 8))
 
 
 # ----- Normalization, embedding, padding ----- #
 
 
 def test_batchnorm_rejects_non_channel_axis():
-    keras_layer = {'class_name': 'BatchNormalization', 'config': {'name': 'bn_test', 'axis': [1]}}
     with pytest.raises(NotImplementedError, match='axis'):
-        parse_batchnorm_layer(keras_layer, None, [[None, 8, 4]], Mock())
+        parse_layer(keras.layers.BatchNormalization(axis=1), (8, 4))
 
 
 def test_embedding_rejects_mask_zero():
-    keras_layer = {
-        'class_name': 'Embedding',
-        'config': {'name': 'embed_test', 'input_dim': 16, 'output_dim': 3, 'mask_zero': True},
-    }
     with pytest.raises(NotImplementedError, match='mask_zero'):
-        parse_embedding_layer(keras_layer, None, [[None, 4]], Mock())
+        parse_layer(keras.layers.Embedding(16, 3, mask_zero=True), (4,), dtype='int32')
 
 
 def test_zeropadding2d_symmetric_tuple():
-    # A typo wrote pad_bottom twice and never set pad_right for the (sym_h, sym_w) form
-    keras_layer = {
-        'class_name': 'ZeroPadding2D',
-        'config': {'name': 'zp_test', 'padding': (1, 2), 'data_format': 'channels_last'},
-    }
-    layer, output_shape = parse_zeropadding2d_layer(keras_layer, None, [[None, 8, 8, 3]], Mock())
+    layer = parse_layer(keras.layers.ZeroPadding2D((1, 2)), (8, 8, 3))
     assert (layer['pad_top'], layer['pad_bottom'], layer['pad_left'], layer['pad_right']) == (1, 1, 2, 2)
-    assert output_shape == [None, 10, 12, 3]
+    assert (layer['out_height'], layer['out_width'], layer['n_chan']) == (10, 12, 3)

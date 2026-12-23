@@ -1,10 +1,8 @@
 import typing
 from collections.abc import Callable, Sequence
 from itertools import chain
-from types import FunctionType
 from typing import Any
 
-from hls4ml.converters.utils import IsolatedLayerReader
 from hls4ml.model import ModelGraph
 
 if typing.TYPE_CHECKING:
@@ -122,18 +120,9 @@ class UniqueName:
 class KerasV3HandlerDispatcher:
     """Dispatcher class to handle different types of keras v3 layers."""
 
-    def __init__(
-        self,
-        layer_handlers: dict[str, T_kv3_handler],
-        allow_v2_fallback=False,
-        allow_da_fallback=False,
-        v2_layer_handlers=None,
-    ):
-        pass
+    def __init__(self, layer_handlers: dict[str, T_kv3_handler], allow_da_fallback=False):
         self.allow_da_fallback = allow_da_fallback
-        self.allow_v2_fallback = allow_v2_fallback
         self.registry = layer_handlers
-        self.v2_layer_handlers = v2_layer_handlers or {}
 
     def __call__(
         self, layer: 'keras.Layer', in_tensors: Sequence['keras.KerasTensor'], out_tensors: Sequence['keras.KerasTensor']
@@ -153,15 +142,7 @@ class KerasV3HandlerDispatcher:
         if ret is not None:
             return ret
 
-        msg = 'tried:'
-        if self.allow_da_fallback:
-            msg += ' DA Fallback,'
-        if self.allow_v2_fallback:
-            msg += ' V2 Fallback,'
-        msg = msg.rstrip(',')  # remove trailing comma
-        if not self.allow_da_fallback and not self.allow_v2_fallback:
-            msg = '(nothing)'
-
+        msg = 'tried: DA Fallback' if self.allow_da_fallback else '(nothing)'
         raise ValueError(f'Layer {layer.__class__} not found in registry, and no fallback option succeeded. {msg}')
 
     def v3_call(
@@ -219,9 +200,7 @@ class KerasV3HandlerDispatcher:
         out_shape = list(out_tensors[0].shape)
         wrapped = layer.layer
         if isinstance(wrapped, (keras.Sequential, Functional)):
-            layer_list, input_layers, output_layers, _ = parse_keras_v3_model(
-                wrapped, self.allow_da_fallback, self.allow_v2_fallback
-            )
+            layer_list, input_layers, output_layers, _ = parse_keras_v3_model(wrapped, self.allow_da_fallback)
             wrapped_name = wrapped.name
         else:
             step_in = keras.KerasTensor([None] + in_shape[2:], name=f'{inp_tensors[0].name}_step')
@@ -263,26 +242,16 @@ class KerasV3HandlerDispatcher:
     def fallback_handler(
         self, layer: 'keras.layers.Layer', inp_tensors: Sequence['KerasTensor'], out_tensors: Sequence['KerasTensor']
     ):
-        da_error: Exception | None = None
-        if self.allow_da_fallback:
-            try:
-                ret = self.da_call(layer, inp_tensors, out_tensors)
-                print(f'DA handler used for layer {layer.name} ({layer.__class__.__module__}.{layer.__class__.__name__}).')
-                return ret
-            except KeyError:
-                pass  # missing DA handler
-            except ImportError:
-                print('alkaid not installed. Set `allow_da_fallback=False` to disable DA fallback.')
-                pass  # alkaid not installed
-            except Exception as e:
-                da_error = e  # error within alkaid, store to raise if not handled by v2 fallback
-        if self.allow_v2_fallback:
-            ret = self.v2_call(layer, inp_tensors, out_tensors)
-            if ret is not None:
-                print(f'Keras v2 handler used for layer {layer.name}')
-                return ret
-        if da_error is not None:
-            raise da_error
+        if not self.allow_da_fallback:
+            return None
+        try:
+            ret = self.da_call(layer, inp_tensors, out_tensors)
+            print(f'DA handler used for layer {layer.name} ({layer.__class__.__module__}.{layer.__class__.__name__}).')
+            return ret
+        except KeyError:
+            pass  # missing DA handler
+        except ImportError:
+            print('alkaid not installed. Set `allow_da_fallback=False` to disable DA fallback.')
         return None
 
     @requires('da')
@@ -321,50 +290,6 @@ class KerasV3HandlerDispatcher:
                 'output_shape': list(out_tensors[0].shape[1:]),  # type: ignore
             },
         )
-
-    def v2_call(
-        self, layer: 'keras.layers.Layer', inp_tensors: Sequence['KerasTensor'], out_tensors: Sequence['KerasTensor']
-    ):
-        # keras v2 handlers fallback
-
-        import keras
-
-        from .keras_v2_to_hls import recurrent_layers  # Delayed import to avoid circular import
-
-        config = layer.get_config()
-        layer_dict = {'config': config, 'class_name': layer.__class__.__name__}
-
-        reader = IsolatedLayerReader(layer)
-        input_shapes = [list(t.shape) for t in inp_tensors]
-        input_names = [t.name for t in inp_tensors]
-        output_names = [t.name for t in out_tensors]
-        key = layer.__class__.__name__
-        handler = self.v2_layer_handlers.get(key, None)
-        if handler is None:
-            return None
-
-        ret, _ = handler(layer_dict, input_names, input_shapes, reader)
-        ret['output_keras_tensor_names'] = output_names
-        ret['input_keras_tensor_names'] = input_names
-        ret = (ret,)
-
-        activation = getattr(layer, 'activation', None)
-        if key in recurrent_layers:
-            activation = None  # applied inside the layer
-        if activation not in (keras.activations.linear, None):
-            assert isinstance(activation, FunctionType), f'Activation function for layer {layer.name} is not a function'
-            intermediate_tensor_name = f'{output_names[0]}_activation'
-            ret[0]['output_keras_tensor_names'] = (intermediate_tensor_name,)
-            act_cls_name = activation.__name__
-            act_config = {
-                'class_name': 'Activation',
-                'activation': act_cls_name,
-                'name': f'{layer.name}_{act_cls_name}',
-                'input_keras_tensor_names': (intermediate_tensor_name,),
-                'output_keras_tensor_names': output_names,
-            }
-            ret = *ret, act_config
-        return ret
 
 
 def parse_model_graph(model: 'keras.Model', dispatcher: KerasV3HandlerDispatcher):
@@ -411,7 +336,7 @@ def parse_model_graph(model: 'keras.Model', dispatcher: KerasV3HandlerDispatcher
             out_tensors = [tensors[t] for t in out_tensor_names]
 
             _configs = dispatcher(layer, inp_tensors, out_tensors)
-            # Dispatch to v3 handler if available, else fallback to v2 handler
+            # Convert with the handler of the layer if there is one, else with a fallback
 
             # Prevent name conflicts. If a layer is used multiple times, add a suffix to the name.
             # At this stage connections between modules are recorded by i/o keras tensor names
@@ -429,7 +354,7 @@ def parse_model_graph(model: 'keras.Model', dispatcher: KerasV3HandlerDispatcher
     return layer_list, model_inputs, model_outputs, tensors
 
 
-def parse_keras_v3_model(model: 'keras.Model', allow_da_fallback=True, allow_v2_fallback=True):
+def parse_keras_v3_model(model: 'keras.Model', allow_da_fallback=True):
     """Parse a keras model into a list of dictionaries, each
     representing a layer in the HLS model, and a list of input and
     output layer names.
@@ -438,10 +363,6 @@ def parse_keras_v3_model(model: 'keras.Model', allow_da_fallback=True, allow_v2_
         model: keras.Model
         allow_da_fallback: Whether to allow fallback to DA combinational logic generation
             for unsupported layers. Defaults to True.
-        allow_v2_fallback: Whether to allow fallback to keras v2 layer handlers
-            for unsupported layers. Defaults to True. If both this and
-            `allow_da_fallback` are True, DA fallback is attempted first.
-
 
     Returns:
         A tuple containing:
@@ -457,11 +378,7 @@ def parse_keras_v3_model(model: 'keras.Model', allow_da_fallback=True, allow_v2_
 
     assert model.built, 'Model must be built before parsing'
 
-    from .keras_v2_to_hls import layer_handlers as v2_layer_handlers  # Delayed import to avoid circular import
-
-    keras_v3_dispatcher = KerasV3HandlerDispatcher(
-        v3_layer_handlers, allow_v2_fallback, allow_da_fallback, v2_layer_handlers
-    )
+    keras_v3_dispatcher = KerasV3HandlerDispatcher(v3_layer_handlers, allow_da_fallback)
 
     layer_list, model_inputs, model_outputs, tensors = parse_model_graph(model, keras_v3_dispatcher)
 
@@ -481,8 +398,18 @@ def parse_keras_v3_model(model: 'keras.Model', allow_da_fallback=True, allow_v2_
     return layer_list, input_layer_names, output_layer_names, batch_output_shapes
 
 
-def keras_v3_to_hls(config, allow_da_fallback, allow_v2_fallback):
-    layer_list, input_layers, output_layers, _ = parse_keras_v3_model(
-        config['KerasModel'], allow_da_fallback, allow_v2_fallback
-    )
+def keras_v3_to_hls(config, allow_da_fallback):
+    layer_list, input_layers, output_layers, _ = parse_keras_v3_model(config['KerasModel'], allow_da_fallback)
     return ModelGraph.from_layer_list(config, layer_list, input_layers, output_layers)
+
+
+def get_supported_keras_layers():
+    """Returns the list of Keras layers that the converter can parse.
+
+    The returned list contains all Keras layers that can be parsed into the hls4ml internal representation. Support for
+    computation of these layers may vary across hls4ml backends and conversion configuration.
+
+    Returns:
+        list: The names of supported Keras layers.
+    """
+    return sorted({key.split('.')[-1] for key in v3_layer_handlers})
