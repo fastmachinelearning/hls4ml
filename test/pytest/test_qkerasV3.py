@@ -1,5 +1,10 @@
+import os
 import warnings
 from pathlib import Path
+
+# The testing-qkeras-v3 extra installs JAX, not TensorFlow; Keras defaults to TensorFlow,
+# so select JAX before keras is imported. setdefault keeps any backend chosen by the user.
+os.environ.setdefault('KERAS_BACKEND', 'jax')
 
 import keras
 import numpy as np
