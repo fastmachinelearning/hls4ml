@@ -68,7 +68,7 @@ def test_activations(test_case_id, backend, activation, name, shape, io_type):
     # so we need to increase the table size for some activations
     # (note that other backends use a hardcoded range [-8; 8]).
     # See hls4ml/backends/xls/passes/build_tables.py
-    if backend == 'XLS' and name in ['softsign', 'selu', 'tanh']:
+    if backend == 'XLS' and name in ['selu', 'tanh']:
         for layer_cfg in hls_config['LayerName'].values():
             if 'TableSize' in layer_cfg:
                 layer_cfg['TableSize'] = 2048
@@ -87,8 +87,10 @@ def test_activations(test_case_id, backend, activation, name, shape, io_type):
 @pytest.mark.parametrize('precision', ['fixed<16,6>', 'fixed<24,10>'])
 @pytest.mark.parametrize('activation', ['softsign', 'softplus'])
 def test_activation_table_wide_input(test_case_id, activation, precision):
-    # The XLS lookup tables of these functions must stay accurate with a wide input type
-    X = np.random.default_rng(0).uniform(-16, 16, (1000, 8))
+    # The XLS lookup tables of these functions must stay accurate with a wide input type, up to its ends
+    rng = np.random.default_rng(0)
+    x_max = 2.0 ** (int(precision.split(',')[1].rstrip('>')) - 1)
+    X = np.concatenate([rng.uniform(-16, 16, (1000, 8)), rng.uniform(-x_max, x_max, (100, 8))])
 
     input = Input(shape=(8,))
     keras_model = Model(inputs=input, outputs=Activation(activation)(input))
