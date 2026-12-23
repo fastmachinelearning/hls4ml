@@ -94,9 +94,9 @@ class AlteraBackend(FPGABackend):
         streaming_flow = register_flow('streaming', streaming_passes, requires=[init_flow], backend=self.name)
 
         altera_types = [
+            'altera:apply_resource_strategy',
             'altera:transform_types',
             'altera:register_bram_weights',
-            'altera:apply_resource_strategy',
             'altera:register_external_parameters',  # after the resource strategy, which can pad the parameters
             'altera:apply_winograd_kernel_transformation',
         ]

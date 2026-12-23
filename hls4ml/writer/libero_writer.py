@@ -240,7 +240,7 @@ class LiberoWriter(Writer):
                     for o in model_outputs:
                         tmp_struct_var_name = f'{o.name}_struct'
                         newline += f'    {o.struct_name} {tmp_struct_var_name};\n'
-                        newline += f'    for (unsigned i = 0; i < {i.size_cpp()}; i++) {{\n'
+                        newline += f'    for (unsigned i = 0; i < {o.size_cpp()}; i++) {{\n'
                         newline += f'        {tmp_struct_var_name}.data[i] = {o.name}[i];\n'
                         newline += '    }\n'
                         newline += f'    {o.name}_fifo.write({tmp_struct_var_name});\n'
