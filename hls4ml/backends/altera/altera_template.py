@@ -23,6 +23,22 @@ class ParameterConfigTemplate(LayerConfigTemplate):
         return params
 
 
+def constant_parameters_cpp(layer, members):
+    """The parameters of a layer as constants of its config, which its task passes to the kernel in io_stream. A layer
+    with external parameters gets them as task arguments instead, and io_parallel passes them as function arguments.
+
+    Args:
+        layer (Layer): The layer.
+        members (dict): The config member name of each parameter role, e.g. ``{'weights': 'weight', 'biases': 'bias'}``.
+    """
+    if layer.model.config.get_config_value('IOType') != 'io_stream':
+        return ''
+    if any(w.storage == 'external' for w in layer.get_weights()):
+        return ''
+    lines = [f'    static constexpr {role}_t {member} = {layer.get_weights(role).name};' for member, role in members.items()]
+    return '\n' + '\n'.join(lines) + '\n'
+
+
 class StreamFunctionCallTemplate(Template):
     """Base class for the streaming function call templates in Altera:  provides the 'stream_function_cpp' attribute.
     This generally provides the async call to the task sequence that executes the streaming function.
