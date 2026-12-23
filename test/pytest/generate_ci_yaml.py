@@ -51,6 +51,7 @@ KERAS3_LIST = {
     'test_conv_transpose',
     'test_garnet',
     'test_keras_nested_model',
+    'test_time_distributed',
 }
 QKERAS3_LIST = {'test_qkerasV3'}
 KERAS3_BACKEND_SPECIFIC_LIST = {

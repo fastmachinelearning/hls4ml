@@ -1,4 +1,3 @@
-import os
 from pathlib import Path
 
 import keras
@@ -10,10 +9,18 @@ import hls4ml
 test_root_path = Path(__file__).parent
 
 
+def convert(keras_model, test_case_id, backend, io_type, precision):
+    config = hls4ml.utils.config_from_keras_model(keras_model, default_precision=precision)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        keras_model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend=backend, io_type=io_type
+    )
+    hls_model.compile()
+    return hls_model
+
+
 @pytest.mark.parametrize('io_type', ['io_parallel'])
 @pytest.mark.parametrize('backend', ['Vitis', 'Vivado'])
-@pytest.mark.parametrize('use_h5', [True, False])
-def test_time_distributed_layer(test_case_id, io_type, backend, use_h5):
+def test_time_distributed_layer(test_case_id, io_type, backend):
     input_shape = (5, 10, 10, 3)
 
     inputs = keras.layers.Input(shape=input_shape)
@@ -23,24 +30,7 @@ def test_time_distributed_layer(test_case_id, io_type, backend, use_h5):
     outputs = keras.layers.TimeDistributed(pool_2d_layer)(conv_outputs)
     keras_model = keras.models.Model(inputs, outputs)
 
-    out_dir = str(test_root_path / test_case_id)
-
-    config = hls4ml.utils.config.create_config(output_dir=out_dir)
-
-    if use_h5:
-        if not os.path.exists(out_dir):
-            os.makedirs(out_dir)
-        keras_model.save(out_dir + '/time_distributed.h5')
-        config['KerasH5'] = out_dir + '/time_distributed.h5'
-    else:
-        config['KerasModel'] = keras_model
-
-    config['Backend'] = backend
-    config['IOType'] = io_type
-    config['HLSConfig'] = hls4ml.utils.config_from_keras_model(keras_model, default_precision='fixed<10,8>')
-
-    hls_model = hls4ml.converters.keras_v2_to_hls(config)
-    hls_model.compile()
+    hls_model = convert(keras_model, test_case_id, backend, io_type, 'fixed<10,8>')
 
     x = np.random.randint(0, 5, size=(10, *input_shape)).astype('float')
     keras_prediction = keras_model.predict(x)
@@ -51,35 +41,18 @@ def test_time_distributed_layer(test_case_id, io_type, backend, use_h5):
 
 @pytest.mark.parametrize('io_type', ['io_parallel'])
 @pytest.mark.parametrize('backend', ['Vitis', 'Vivado'])
-@pytest.mark.parametrize('use_h5', [True, False])
-def test_time_distributed_layer_lstm(test_case_id, io_type, backend, use_h5):
+@pytest.mark.parametrize('activation', ['linear', 'relu'])
+def test_time_distributed_layer_lstm(test_case_id, io_type, backend, activation):
     input_shape = (8, 8)
 
     inputs = keras.layers.Input(shape=input_shape)
     lstm_layer = keras.layers.LSTM(4, return_sequences=True)
-    dense_layer = keras.layers.Dense(1)
+    dense_layer = keras.layers.Dense(2, activation=activation)
     lstm_outputs = (lstm_layer)(inputs)
     outputs = keras.layers.TimeDistributed(dense_layer)(lstm_outputs)
     keras_model = keras.models.Model(inputs, outputs)
 
-    out_dir = str(test_root_path / test_case_id)
-
-    config = hls4ml.utils.config.create_config(output_dir=out_dir)
-
-    if use_h5:
-        if not os.path.exists(out_dir):
-            os.makedirs(out_dir)
-        keras_model.save(out_dir + '/time_distributed.h5')
-        config['KerasH5'] = out_dir + '/time_distributed.h5'
-    else:
-        config['KerasModel'] = keras_model
-
-    config['Backend'] = backend
-    config['IOType'] = io_type
-    config['HLSConfig'] = hls4ml.utils.config_from_keras_model(keras_model, default_precision='fixed<32,16>')
-
-    hls_model = hls4ml.converters.keras_v2_to_hls(config)
-    hls_model.compile()
+    hls_model = convert(keras_model, test_case_id, backend, io_type, 'fixed<32,16>')
 
     x = np.random.rand(10, *input_shape) - 0.5
     keras_prediction = keras_model.predict(x)
@@ -90,8 +63,7 @@ def test_time_distributed_layer_lstm(test_case_id, io_type, backend, use_h5):
 
 @pytest.mark.parametrize('io_type', ['io_parallel'])
 @pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
-@pytest.mark.parametrize('use_h5', [True, False])
-def test_time_distributed_model(test_case_id, io_type, backend, use_h5):
+def test_time_distributed_model(test_case_id, io_type, backend):
     input_shape = (5, 10, 10, 3)
 
     model_nested = keras.models.Sequential(
@@ -108,24 +80,7 @@ def test_time_distributed_model(test_case_id, io_type, backend, use_h5):
         ]
     )
 
-    out_dir = str(test_root_path / test_case_id)
-
-    config = hls4ml.utils.config.create_config(output_dir=out_dir)
-
-    if use_h5:
-        if not os.path.exists(out_dir):
-            os.makedirs(out_dir)
-        keras_model.save(out_dir + '/time_distributed.h5')
-        config['KerasH5'] = out_dir + '/time_distributed.h5'
-    else:
-        config['KerasModel'] = keras_model
-
-    config['Backend'] = backend
-    config['IOType'] = io_type
-    config['HLSConfig'] = hls4ml.utils.config_from_keras_model(keras_model, default_precision='fixed<10,8>')
-
-    hls_model = hls4ml.converters.keras_v2_to_hls(config)
-    hls_model.compile()
+    hls_model = convert(keras_model, test_case_id, backend, io_type, 'fixed<10,8>')
 
     x = np.random.randint(0, 5, size=(10, *input_shape)).astype('float')
     keras_prediction = keras_model.predict(x)
