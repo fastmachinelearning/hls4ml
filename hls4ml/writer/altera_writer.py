@@ -262,12 +262,12 @@ class AlteraWriter(Writer):
                             newline += indent + f'auto {inp.name} = {inp.pipe_name}::read();\n'
                     # for streaming we don't need to read it in
 
-                # Insert weights
+                # Insert weights. In io_stream, the constant ones are in parameters.h, as the layer configs hold them
                 elif '// hls-fpga-machine-learning insert weights' in line:
                     newline = line
                     for layer in model.get_layers():
                         for w in layer.get_weights():
-                            if w not in model_brams:
+                            if w not in model_brams and (io_type != 'io_stream' or w.storage == 'external'):
                                 newline += f'#include "weights/{w.name}.h"\n'
 
                 # Insert task sequences
@@ -502,6 +502,14 @@ class AlteraWriter(Writer):
                         includes.add('nnet_utils/nnet_stream.h')  # for clone_stream
                     for include in sorted(includes):
                         newline += '#include "%s"\n' % include
+
+                elif '// hls-fpga-machine-learning insert weights' in line:
+                    newline = line
+                    if model.config.get_config_value('IOType') == 'io_stream':
+                        for layer in model.get_layers():
+                            for w in layer.get_weights():
+                                if w.storage.lower() not in ('bram', 'external'):
+                                    newline += f'#include "weights/{w.name}.h"\n'
 
                 elif '// hls-fpga-machine-learning insert layer-config' in line:
                     newline = line
@@ -1008,6 +1016,10 @@ class AlteraWriter(Writer):
                         if N > fp_bits:
                             raise Exception('Table size is bigger than what precision allows')
 
+                        # The table input is non-negative, so its bits are read as unsigned. A bit-exact (HGQ) layer
+                        # whose quantizer wraps keeps a sign bit instead, and its table has to follow it
+                        fp_signed = ac_type.precision.signed and layer.get_attr('_bit_exact', False)
+                        table_min = layer.get_attr(f'{table_kind}_table_t').precision.min
                         table_max = layer.get_attr(f'{table_kind}_table_t').precision.max
                         half_prec = 2.0 ** (fp_integer - N - 1) if N < fp_bits else 0.0
 
@@ -1019,20 +1031,23 @@ class AlteraWriter(Writer):
                             )
 
                         for i in range(table_size):
-                            # The index is the top N bits of the (non-negative) input
+                            # The index is the top N bits of the input
                             x = i * 2.0 ** (fp_integer - N)
+                            if fp_signed and i >= table_size // 2:
+                                x -= 2.0**fp_integer
 
                             if table_kind == 'exp':
                                 # Bucket midpoint; (x_max - x) == 0 is handled exactly by the kernel
                                 x += half_prec
-                                real_val = math.exp(-(x * scale))
+                                # A wrapped (negative) input saturates the table; cap the argument so exp cannot overflow
+                                real_val = math.exp(min(-(x * scale), 700.0))
                             else:
                                 # No midpoint for a sum of exactly 1, when only the maximum contributes
                                 if half_prec and x != 1.0:
                                     x += half_prec
-                                real_val = 1.0 / x if x > 0 else table_max
+                                real_val = 1.0 / x if x != 0 else table_max
 
-                            real_val = min(real_val, table_max)
+                            real_val = min(max(real_val, table_min), table_max)
 
                             h_file.write(sep + str(real_val))
                             sep = ', '

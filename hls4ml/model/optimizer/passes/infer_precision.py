@@ -586,8 +586,6 @@ class InferPrecisionTypes(ConfigurableOptimizerPass):
         return ['result_t']
 
     def _infer_dot_precision(self, node, types_to_infer):
-        assert 'result_t' in types_to_infer and len(types_to_infer) == 1
-
         input_1 = node.get_input_variable(node.inputs[0]).type.precision
         input_2 = node.get_input_variable(node.inputs[1]).type.precision
 
@@ -607,10 +605,15 @@ class InferPrecisionTypes(ConfigurableOptimizerPass):
             out_precision = FixedPrecisionType(new_width, new_int, new_signed)
         else:
             out_precision = self._get_default_precision(node)
-        node.types['result_t'].name = node.name + '_result_t'
-        node.types['result_t'].precision = out_precision
 
-        return ['result_t']
+        inferred_types = []
+        for type_name in ('accum_t', 'result_t'):
+            if type_name in types_to_infer:
+                node.types[type_name].name = node.name + '_' + type_name
+                node.types[type_name].precision = out_precision
+                inferred_types.append(type_name)
+
+        return inferred_types
 
     def _infer_embedding_precision(self, node, types_to_infer):
         inferred_types = []
