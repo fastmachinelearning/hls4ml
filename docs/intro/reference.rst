@@ -15,7 +15,7 @@ If you use this software in a publication, please cite the software
     year         = 2026,
     publisher    = {Zenodo},
     version      = {v1.4.0},
-    doi          = {10.5281/zenodo.NNNNNNNN},
+    doi          = {10.5281/zenodo.25580266},
     url          = {https://github.com/fastmachinelearning/hls4ml}
     }
 
