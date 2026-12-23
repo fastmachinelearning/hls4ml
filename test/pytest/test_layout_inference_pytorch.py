@@ -414,8 +414,7 @@ def test_layout_inference(test_case_id, name, io_type, layout, backend):
     tol = atol_overrides.get(name, atol)
     for y, ref, entry in zip(y_hls, y_ref, layouts['outputs']):
         y_source = to_source_layout(np.asarray(y).reshape(len(ref), *entry['stored_shape']), entry['perm'])
-        # The Einsum layer keeps the batch axis as an extra axis of size 1 in its output shape
-        np.testing.assert_allclose(y_source.reshape(ref.shape), ref, rtol=0, atol=tol)
+        np.testing.assert_allclose(y_source, ref, rtol=0, atol=tol)
 
     expected = expected_transposes[name]
     if io_type == 'io_stream':

@@ -10,6 +10,8 @@
 
 // hls-fpga-machine-learning insert includes
 
+// hls-fpga-machine-learning insert weights
+
 // hls-fpga-machine-learning insert layer-config
 
 #endif
