@@ -2,10 +2,10 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from keras.layers import Flatten, Input, MaxPooling2D
+from keras.models import Model
+from keras.regularizers import l2
 from qkeras import QActivation, QBatchNormalization, QConv2D, QDense
-from tensorflow.keras.layers import Flatten, Input, MaxPooling2D
-from tensorflow.keras.models import Model
-from tensorflow.keras.regularizers import l2
 
 import hls4ml
 

@@ -4,12 +4,7 @@ import os
 import yaml
 
 from hls4ml.converters.keras_v2_to_hls import (
-    KerasFileReader,  # noqa: F401
-    KerasModelReader,  # noqa: F401
-    KerasReader,  # noqa: F401
     get_supported_keras_layers,  # noqa: F401
-    keras_v2_to_hls,
-    parse_keras_model,  # noqa: F401
     register_keras_v2_layer_handler,
 )
 from hls4ml.converters.keras_v3_to_hls import keras_v3_to_hls, parse_keras_v3_model  # noqa: F401
@@ -66,7 +61,7 @@ def parse_yaml_config(config_file):
     objects and should be called on YAML files created by hls4ml. A minimal
     valid YAML file may look like this::
 
-        KerasH5: my_keras_model.h5
+        KerasModel: !keras_model my_keras_model.keras
         OutputDir: my-hls-test
         ProjectName: myproject
         Part: xcvu13p-flga2577-2-e
@@ -121,20 +116,29 @@ def convert_from_config(config):
     elif 'PytorchModel' in yamlConfig:
         model = pytorch_to_hls(yamlConfig)
     elif 'KerasModel' in yamlConfig:
-        import keras
-
-        if keras.__version__ >= '3.0':
-            # Get fallback flags from config or use defaults
-            allow_da_fallback = yamlConfig.get('HLSConfig', {}).get('Model', {}).get('AllowDAFallback', True)
-            allow_v2_fallback = yamlConfig.get('HLSConfig', {}).get('Model', {}).get('AllowV2Fallback', True)
-            model = keras_v3_to_hls(yamlConfig, allow_da_fallback, allow_v2_fallback)
-        else:
-            model = keras_v2_to_hls(yamlConfig)
+        _check_keras_version()
+        allow_da_fallback = yamlConfig.get('HLSConfig', {}).get('Model', {}).get('AllowDAFallback', True)
+        allow_v2_fallback = yamlConfig.get('HLSConfig', {}).get('Model', {}).get('AllowV2Fallback', True)
+        model = keras_v3_to_hls(yamlConfig, allow_da_fallback, allow_v2_fallback)
+    elif 'KerasJson' in yamlConfig or 'KerasH5' in yamlConfig:
+        raise ValueError(
+            'KerasJson and KerasH5 are no longer supported, as hls4ml no longer converts Keras 2 models. Give a model '
+            'that Keras 3 can load as KerasModel instead, for example "KerasModel: !keras_model model.keras" in YAML.'
+        )
     else:
-        # KerasJson and/or KerasH5 files
-        model = keras_v2_to_hls(yamlConfig)
+        raise ValueError('No model found in config file.')
 
     return model
+
+
+def _check_keras_version():
+    import keras
+
+    if keras.__version__ < '3.0':
+        raise RuntimeError(
+            f'hls4ml converts Keras 3 models only, but Keras {keras.__version__} is installed. Keras 2 models were '
+            'last supported in hls4ml 1.4.0.'
+        )
 
 
 def _check_hls_config(config, hls_config):
@@ -202,8 +206,8 @@ def convert_from_keras_model(
         hls_config (dict, optional): The HLS config.
         bit_exact (bool, optional): If True, enable model-wise precision propagation
         with **only fixed-point data types**. If None, enable if there is at least one
-        FixedPointQuantizer layer in the model (only resulting from converting HGQ1/2
-        models for now). By default, None.
+        FixedPointQuantizer layer in the model (only resulting from converting HGQ2
+        or pquant models for now). By default, None.
         allow_da_fallback: Whether to allow fallback to DA combinational logic generation
             for unsupported layers. Only affects keras v3 models. Defaults to True.
         allow_v2_fallback: Whether to allow fallback to keras v2 layer handlers
@@ -233,13 +237,9 @@ def convert_from_keras_model(
     config['HLSConfig']['Model']['BitExact'] = bit_exact
 
     _check_hls_config(config, hls_config)
-    if 'KerasModel' in config:
-        import keras
+    _check_keras_version()
 
-        if keras.__version__ >= '3.0':
-            return keras_v3_to_hls(config, allow_da_fallback, allow_v2_fallback)
-
-    return keras_v2_to_hls(config)
+    return keras_v3_to_hls(config, allow_da_fallback, allow_v2_fallback)
 
 
 @requires('_torch')
@@ -350,8 +350,8 @@ def convert_from_onnx_model(
         kwargs** (dict, optional): Additional parameters that will be used to create the config of the specified backend
         bit_exact (bool, optional): If True, enable model-wise precision propagation
         with **only fixed-point data types**. If None, enable if there is at least one
-        FixedPointQuantizer layer in the model (only resulting from converting HGQ1/2
-        models for now). By default, None.
+        FixedPointQuantizer layer in the model (only resulting from converting HGQ2
+        or pquant models for now). By default, None.
 
     Raises:
         Exception: If precision and reuse factor are not present in 'hls_config'.

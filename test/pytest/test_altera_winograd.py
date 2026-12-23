@@ -63,7 +63,7 @@ def test_combination_conv2d_uneven_padding(test_case_id):
         [helper.make_tensor_value_info('out', TensorProto.FLOAT, [1, 3, 5, 5])],
         initializer=[numpy_helper.from_array(weight, 'W'), numpy_helper.from_array(bias, 'B')],
     )
-    model = cleanup_model(ModelWrapper(helper.make_model(graph)))
+    model = cleanup_model(ModelWrapper(helper.make_model(graph, opset_imports=[helper.make_opsetid('', 13)])))
     model = cleanup_model(model.transform(ConvertToChannelsLastAndClean()))
 
     X = rng.uniform(-1, 1, model.get_tensor_shape(model.graph.input[0].name)).astype(np.float32)

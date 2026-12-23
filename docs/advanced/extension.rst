@@ -61,9 +61,11 @@ A parser for the Keras to HLS converter is also required.
 This parser reads the attributes of the Keras layer instance and populates a dictionary of attributes for the hls4ml layer.
 It also returns a list of output shapes (one shape for each output).
 In this case, there is a single output with the same shape as the input.
+The parser can read the layer's configuration dictionary, or be a subclass of ``KerasV3LayerHandler`` that reads the
+layer object itself.
 
 .. tabs::
-    .. tab:: Keras v2
+    .. tab:: Configuration dictionary
 
         .. code-block:: Python
 
@@ -79,7 +81,7 @@ In this case, there is a single output with the same shape as the input.
 
                 return layer, [shape for shape in input_shapes[0]]
 
-    .. tab:: Keras v3
+    .. tab:: KerasV3LayerHandler
 
         .. code-block:: Python
 
@@ -171,7 +173,7 @@ In this case, the HLS code is valid for the Vitis backend.
 
     # Register the converter for custom Keras layer
     hls4ml.converters.register_keras_v2_layer_handler('KReverse', parse_reverse_layer)
-    # For keras v3, use register on subclassed KerasV3LayerHandler from hls4ml.converters.keras_v3._base instead
+    # A subclass of KerasV3LayerHandler is registered when it is defined instead
 
     # Register the hls4ml's IR layer
     hls4ml.model.layers.register_layer('KReverse', HReverse)
@@ -227,8 +229,8 @@ Finally, we can actually test the ``hls4ml`` custom layer compared to the Keras 
         ]
     )
 
-    x = np.random.randint(-5, 5, (8,), dtype='int32')
-    kres = kmodel(x)
+    x = np.random.randint(-5, 5, (1, 8), dtype='int32')
+    kres = kmodel(x)[0]
 
     hmodel = hls4ml.converters.convert_from_keras_model(
         kmodel,

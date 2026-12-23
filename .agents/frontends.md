@@ -71,20 +71,21 @@ Things the base class does for you, worth knowing before writing a handler:
 - Weight arrays go into the dictionary under the names the `Layer` class expects, conventionally
   `weight_data` and `bias_data`, because `add_weights_variable` looks up `<name>_data`.
 
-## Keras v2, PyTorch, ONNX
+## Keras configuration-format handlers, PyTorch, ONNX
 
 Same idea, function-based instead of class-based:
 
-- **Keras v2** (`converters/keras_v2_to_hls.py`): a function decorated with `@keras_handler('ClassName')`,
-  taking the layer's serialized config and returning `(layer_dict, output_shape)`. `parse_default_keras_layer`
-  fills the common keys. Registration also works at runtime through
-  `register_keras_v2_layer_handler(name, func)`. Conversion tries v3 first and falls back to v2 unless
-  `allow_v2_fallback=False`, so a model may reach either path — when a layer parses in one and not the other,
-  this is why.
-  The dispatcher in `parse_keras_model` splits any returned dictionary that contains an `activation` key
-  into the layer plus a separate `Activation` layer, unless the dictionary's `class_name` is in the
-  dispatcher's `activation_layers` list. A handler that rewrites `class_name` to an activation type must
-  have that name in the list, or every such layer is emitted twice.
+- **Keras configuration-format handlers** (`converters/keras_v2_to_hls.py`, `converters/keras/`): a function
+  decorated with `@keras_handler('ClassName')`, taking the layer's serialized config and returning
+  `(layer_dict, output_shape)`. `parse_default_keras_layer` fills the common keys. They are left from the Keras 2
+  frontend, which was removed after 1.4.0. The Keras 3 converter falls back to them for a layer without a Keras 3
+  handler, after the DA fallback (tried first when `alkaid` is installed) and unless `allow_v2_fallback=False`;
+  the QKeras v3 handlers call them by class name. Registration also works at runtime through
+  `register_keras_v2_layer_handler(name, func)`. When a layer converts with one setup and not another, this
+  fallback order is why. Before the fallbacks, `KerasV3HandlerDispatcher` itself expands a nested `Sequential` or
+  functional model into its layers and converts `TimeDistributed`; neither has a handler. The fallback splits a
+  following `Activation` layer off according to the Keras layer's `activation` attribute, not the returned
+  dictionary.
 - **PyTorch** (`converters/pytorch_to_hls.py`): `@pytorch_handler('ClassName', ...)`.
   Two rules of the fx trace: read call arguments positionally as well as by keyword — models use both
   spellings, and `get_call_arg` in `converters/pytorch_to_hls.py` handles that; and for an operation that

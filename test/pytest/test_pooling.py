@@ -142,9 +142,9 @@ def keras_model_2d(request, backend):
     input_shape = input_shape_2d(backend)
     model = Sequential()
     if model_type == 'avg':
-        model.add(AveragePooling2D(input_shape=input_shape, padding=pads, strides=strides))
+        model.add(AveragePooling2D(pool_size=2, input_shape=input_shape, padding=pads, strides=strides))
     elif model_type == 'max':
-        model.add(MaxPooling2D(input_shape=input_shape, padding=pads, strides=strides))
+        model.add(MaxPooling2D(pool_size=2, input_shape=input_shape, padding=pads, strides=strides))
     model.compile()
     return model, model_type, pads, strides
 

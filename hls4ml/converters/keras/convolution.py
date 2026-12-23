@@ -1,4 +1,4 @@
-from hls4ml.converters.keras_v2_to_hls import get_weights_data, keras_handler, parse_default_keras_layer
+from hls4ml.converters.keras_v2_to_hls import get_weights_data, parse_default_keras_layer
 from hls4ml.converters.utils import (
     compute_conv_transpose_output,
     compute_padding_1d,
@@ -7,7 +7,6 @@ from hls4ml.converters.utils import (
 )
 
 
-@keras_handler('Conv1D', 'SeparableConv1D', 'DepthwiseConv1D')
 def parse_conv1d_layer(keras_layer, input_names, input_shapes, data_reader):
     assert 'Conv1D' in keras_layer['class_name']
 
@@ -71,7 +70,6 @@ def parse_conv1d_layer(keras_layer, input_names, input_shapes, data_reader):
     return layer, output_shape
 
 
-@keras_handler('Conv2D', 'SeparableConv2D', 'DepthwiseConv2D')
 def parse_conv2d_layer(keras_layer, input_names, input_shapes, data_reader):
     assert 'Conv2D' in keras_layer['class_name']
 
@@ -155,7 +153,6 @@ def parse_conv2d_layer(keras_layer, input_names, input_shapes, data_reader):
     return layer, output_shape
 
 
-@keras_handler('Conv1DTranspose', 'Conv2DTranspose')
 def parse_conv_transpose_layer(keras_layer, input_names, input_shapes, data_reader):
     assert keras_layer['class_name'] in ['Conv1DTranspose', 'Conv2DTranspose', 'QConv1DTranspose', 'QConv2DTranspose']
 

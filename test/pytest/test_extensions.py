@@ -159,8 +159,8 @@ def test_extensions(test_case_id, tmp_path, backend_id):
         ]
     )
 
-    x = np.random.randint(-5, 5, (8,), dtype='int32')
-    kres = kmodel(x)
+    x = np.random.randint(-5, 5, (1, 8), dtype='int32')
+    kres = kmodel(x)[0]
 
     hmodel = hls4ml.converters.convert_from_keras_model(
         kmodel,

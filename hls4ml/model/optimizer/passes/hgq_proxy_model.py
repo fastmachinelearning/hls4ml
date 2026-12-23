@@ -8,7 +8,7 @@ import numpy as np
 from hls4ml.model.attributes import Attribute, TypeAttribute, WeightAttribute
 from hls4ml.model.layers import Activation, Layer, Reshape, Transpose, register_layer
 from hls4ml.model.optimizer import OptimizerPass, register_pass
-from hls4ml.model.types import FixedPrecisionType, UnspecifiedPrecisionType
+from hls4ml.model.types import FixedPrecisionType
 
 if typing.TYPE_CHECKING:
     from hls4ml.model import ModelGraph
@@ -45,37 +45,6 @@ class UnaryLUT(Layer):
         self.attributes['table_size'] = len(self.table)
 
         self.add_weights_variable(name='table')
-
-
-def userconf_ifdef(key: str, layer_name: str, model):
-    hls_config: dict = model.config.config['HLSConfig']
-    if key == 'parallelization_factor':
-        # A parallelization factor set for the layer type also overrides the proxy model. Other keys are not looked up
-        # there, because configurations made with granularity='type' give every layer type a precision.
-        type_conf = hls_config.get('LayerType', {}).get(model.graph[layer_name].class_name, None)
-        if type_conf and 'ParallelizationFactor' in type_conf:
-            return True
-    layer_confs: dict = hls_config.get('LayerName', None)
-    if not layer_confs:
-        return False
-    layer_conf = layer_confs.get(layer_name, None)
-    if not layer_conf:
-        return False
-    # return key in layer_conf # Ideal case. Not for now.
-    if key.endswith('_t') and key != 'table_t':
-        # table_t cannot be defined in Precision, for some reason.
-        # On the other hand, result_t, weight_t, bias_t, accum_t cannot be declared explicitly outside Precision, for now.
-        # However, still assume that they can be defined explicitly outside Precision.
-        precision_conf = layer_conf.get('Precision', None)
-        if not precision_conf:
-            return key in layer_conf
-        return key[:-2] in precision_conf or key in layer_conf
-
-    if key == 'parallelization_factor':
-        # Irregular config key name.
-        return 'ParallelizationFactor' in layer_conf
-
-    return key in layer_conf
 
 
 q_kifRS_t = tuple[np.ndarray, np.ndarray, np.ndarray, str, str]
@@ -166,61 +135,7 @@ class FuseFixedPointQuantizer(OptimizerPass):
         return True
 
 
-class EnforceProxyModelEmbeddedConfig(OptimizerPass):
-    def match(self, node: Layer):
-        if not isinstance(node, FixedPointQuantizer):
-            return False
-        if not node.overrides:
-            return False
-        return True
-
-    def transform(self, model, node: FixedPointQuantizer):
-        if 'layers' not in node.overrides:
-            return False
-
-        graph_changed = False
-        layers = node.overrides['layers']
-        for name, conf in layers.items():
-            conf: dict[str, str]
-            name: str
-            if name not in model.graph:
-                # Some layer may be removed by other passes. (e.g. Final flatten layer)
-                continue
-            target_node: Layer = model.graph[name]
-
-            # Invoke automatic precision derivation for pooling layers accum_t, if undefined.
-            if 'pool' in target_node.__class__.__name__.lower():
-                if not userconf_ifdef('accum_t', name, model):
-                    target_node.attributes['accum_t'].precision = UnspecifiedPrecisionType()
-
-            for k, v in conf.items():
-                if userconf_ifdef(k, name, model):
-                    warn(
-                        f'Config key {k} is defined in hls_config for layer {name} by user. Proxy model config is ignored.',
-                        stacklevel=1,
-                    )
-                    continue
-
-                if k.endswith('_t'):
-                    continue  # Handled in bit-exact flow.
-                elif k in target_node.attributes:
-                    target_node.set_attr(k, v)
-                elif k == 'parallelization_factor':
-                    target_node.set_attr(k, int(v))
-
-            if linear_node := model.graph.get(f'{name}_linear'):
-                # Proxy model does not assume any extra linear layer.
-                # Purge them on sight
-                model.remove_node(linear_node)
-                graph_changed = True
-
-        return graph_changed
-
-
 def register_hgq_proxy_model():
     register_layer('FixedPointQuantizer', FixedPointQuantizer)
-    register_layer('HGQ>FixedPointQuantizer', FixedPointQuantizer)
     register_layer('UnaryLUT', UnaryLUT)
-    register_layer('HGQ>UnaryLUT', UnaryLUT)
-    register_pass('enforce_proxy_model_embedded_config', EnforceProxyModelEmbeddedConfig)
     register_pass('fuse_fixed_point_quantizer', FuseFixedPointQuantizer)

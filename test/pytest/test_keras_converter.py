@@ -1,4 +1,4 @@
-"""Direct tests of the Keras v2 layer handlers.
+"""Direct tests of the Keras v2 layer handlers that the Keras 3 converter and QKeras still use.
 
 These call the handlers with synthetic layer configs instead of building models, so
 they exercise the v2 parsing code deterministically under any installed Keras version.
@@ -12,9 +12,8 @@ import numpy as np
 import pytest
 
 from hls4ml.converters.keras.convolution import parse_conv1d_layer, parse_conv2d_layer
-from hls4ml.converters.keras.core import parse_activation_layer, parse_batchnorm_layer, parse_embedding_layer
-from hls4ml.converters.keras.merge import parse_merge_layer
-from hls4ml.converters.keras.recurrent import parse_bidirectional_layer, parse_rnn_layer
+from hls4ml.converters.keras.core import parse_batchnorm_layer, parse_embedding_layer
+from hls4ml.converters.keras.recurrent import parse_rnn_layer
 from hls4ml.converters.keras.reshaping import parse_zeropadding2d_layer
 
 
@@ -64,17 +63,6 @@ def make_rnn_config(class_name='LSTM', **overrides):
         config['reset_after'] = True
     config.update(overrides)
     return {'class_name': class_name, 'config': config}
-
-
-def make_bidirectional_config(sub_layer, merge_mode='concat'):
-    return {
-        'class_name': 'Bidirectional',
-        'config': {
-            'name': 'bidir_test',
-            'merge_mode': merge_mode,
-            'layer': sub_layer,
-        },
-    }
 
 
 # ----- Convolution ----- #
@@ -134,32 +122,6 @@ def test_conv2d_routes_depthwise_shaped_groups():
     assert output_shape == [None, 14, 14, 4]
 
 
-# ----- ReLU layer options ----- #
-
-
-@pytest.mark.parametrize(
-    'config_overrides, expected_class, expected_param',
-    [
-        ({}, 'Activation', None),
-        ({'negative_slope': 0.25}, 'LeakyReLU', 0.25),
-        ({'threshold': 0.5}, 'ThresholdedReLU', 0.5),
-        ({'max_value': 6.0}, 'ClippedReLU', 6.0),
-    ],
-)
-def test_relu_option_mapping(config_overrides, expected_class, expected_param):
-    keras_layer = {'class_name': 'ReLU', 'config': {'name': 'relu_test', **config_overrides}}
-    layer, _ = parse_activation_layer(keras_layer, None, [[None, 8]], Mock())
-    assert layer['class_name'] == expected_class
-    if expected_param is not None:
-        assert layer['activ_param'] == expected_param
-
-
-def test_relu_rejects_max_value_combo():
-    keras_layer = {'class_name': 'ReLU', 'config': {'name': 'relu_test', 'max_value': 6.0, 'threshold': 0.5}}
-    with pytest.raises(NotImplementedError, match='max_value'):
-        parse_activation_layer(keras_layer, None, [[None, 8]], Mock())
-
-
 # ----- Recurrent ----- #
 
 
@@ -186,46 +148,7 @@ def test_rnn_rejects_go_backwards():
         parse_rnn_layer(make_rnn_config('LSTM', go_backwards=True), None, [[None, 5, 8]], Mock())
 
 
-# ----- Bidirectional ----- #
-
-
-def test_bidirectional_merge_mode_n_out():
-    # Non-concat merge modes keep the sub-layer width; no kernel merges yet and the
-    # backends are responsible for rejecting non-concat modes
-    reader = SyntheticReader({'kernel': (8, 16), 'recurrent_kernel': (4, 16), 'bias': (16,)})
-    layer, output_shape = parse_bidirectional_layer(
-        make_bidirectional_config(make_rnn_config('LSTM'), merge_mode='sum'), None, [[None, 5, 8]], reader
-    )
-    assert layer['merge_mode'] == 'sum'
-    assert layer['n_out'] == 4
-    assert output_shape == [None, 4]
-
-
-def test_bidirectional_concat_n_out():
-    reader = SyntheticReader({'kernel': (8, 16), 'recurrent_kernel': (4, 16), 'bias': (16,)})
-    layer, output_shape = parse_bidirectional_layer(
-        make_bidirectional_config(make_rnn_config('LSTM')), None, [[None, 5, 8]], reader
-    )
-    assert layer['merge_mode'] == 'concat'
-    assert layer['n_out'] == 8
-    assert output_shape == [None, 8]
-
-
-def test_bidirectional_rejects_merge_mode_none():
-    # merge_mode=None returns two separate output tensors, which the layer cannot represent
-    with pytest.raises(NotImplementedError, match='merge_mode'):
-        parse_bidirectional_layer(
-            make_bidirectional_config(make_rnn_config('LSTM'), merge_mode=None), None, [[None, 5, 8]], Mock()
-        )
-
-
-def test_bidirectional_rejects_simple_rnn():
-    # The backend implements only LSTM/GRU cells
-    with pytest.raises(NotImplementedError, match='LSTM or GRU'):
-        parse_bidirectional_layer(make_bidirectional_config(make_rnn_config('SimpleRNN')), None, [[None, 5, 8]], Mock())
-
-
-# ----- Normalization, embedding, merge, padding ----- #
+# ----- Normalization, embedding, padding ----- #
 
 
 def test_batchnorm_rejects_non_channel_axis():
@@ -241,13 +164,6 @@ def test_embedding_rejects_mask_zero():
     }
     with pytest.raises(NotImplementedError, match='mask_zero'):
         parse_embedding_layer(keras_layer, None, [[None, 4]], Mock())
-
-
-def test_dot_rejects_normalize():
-    # Cosine similarity was silently computed as a plain dot product
-    keras_layer = {'class_name': 'Dot', 'config': {'name': 'dot_test', 'axes': 1, 'normalize': True}}
-    with pytest.raises(NotImplementedError, match='normalize'):
-        parse_merge_layer(keras_layer, None, [[None, 8], [None, 8]], Mock())
 
 
 def test_zeropadding2d_symmetric_tuple():

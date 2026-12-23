@@ -3,15 +3,7 @@ Excerpt from https://github.com/jkiesele/caloGraphNN/blob/6d1127d807bc0dbaefcf1e
 """
 
 import keras
-
-try:
-    from keras import ops
-
-    _permute = ops.transpose
-except ImportError:  # Keras 2
-    from keras import backend as ops
-
-    _permute = ops.permute_dimensions
+from keras import ops
 
 try:
     from qkeras import QActivation, QDense, ternary
@@ -209,7 +201,7 @@ class GarNet(keras.layers.Layer):
             graph_mean = ops.mean
 
         # vertices -> aggregators
-        edge_weights_trans = _permute(edge_weights, (0, 2, 1))  # (B, S, V)
+        edge_weights_trans = ops.transpose(edge_weights, (0, 2, 1))  # (B, S, V)
 
         aggregated_mean = self._apply_edge_weights(features, edge_weights_trans, aggregation=graph_mean)  # (B, S, F)
 

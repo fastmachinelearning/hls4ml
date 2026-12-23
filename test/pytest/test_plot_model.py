@@ -2,8 +2,8 @@ import logging
 import os
 from pathlib import Path
 
+import keras
 import pytest
-from tensorflow.keras.models import model_from_json
 
 import hls4ml
 from hls4ml.utils.plot import plot_model
@@ -20,7 +20,7 @@ def load_mlp_model():
     model_path = example_model_path / 'keras/KERAS_3layer.json'
     with model_path.open('r') as f:
         jsons = f.read()
-    model = model_from_json(jsons)
+    model = keras.models.model_from_json(jsons, custom_objects={'Model': keras.Model})
     model.load_weights(example_model_path / 'keras/KERAS_3layer_weights.h5')
     return model
 
@@ -30,7 +30,7 @@ def load_cnn_model():
     model_path = example_model_path / 'keras/jetTagger_Conv2D_Small.json'
     with model_path.open('r') as f:
         jsons = f.read()
-    model = model_from_json(jsons)
+    model = keras.models.model_from_json(jsons, custom_objects={'Model': keras.Model})
     model.load_weights(example_model_path / 'keras/jetTagger_Conv2D_Small_weights.h5')
     return model
 

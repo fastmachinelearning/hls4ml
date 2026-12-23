@@ -27,4 +27,4 @@ can be enabled as needed.
 The output of a ReLU activation set to ``'auto'`` is unsigned, using the input precision without the sign bit.
 
 .. note::
-    For supported models (most ``HGQ/HGQ2`` models and some ``QKeras`` models), Model-wise Precision Inference (documented in `model-wise precision inference <./precision.html>`_) can be used to achieve bit-exact conversion. Please refer to that section for more details.
+    For supported models (most ``HGQ2`` models and some ``QKeras`` models), Model-wise Precision Inference (documented in `model-wise precision inference <./precision.html>`_) can be used to achieve bit-exact conversion. Please refer to that section for more details.

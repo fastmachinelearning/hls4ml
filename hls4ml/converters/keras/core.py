@@ -4,34 +4,9 @@ import numpy as np
 
 from hls4ml.converters.keras_v2_to_hls import get_weights_data, keras_handler, parse_default_keras_layer
 from hls4ml.model.quantizers import BinaryQuantizer, TernaryQuantizer
-from hls4ml.model.types import IntegerPrecisionType
 
 
-@keras_handler('InputLayer')
-def parse_input_layer(keras_layer, input_names, input_shapes, data_reader):
-    assert keras_layer['class_name'] == 'InputLayer'
-
-    layer = parse_default_keras_layer(keras_layer, input_names)
-
-    layer['input_shape'] = keras_layer['config']['batch_input_shape'][1:]
-
-    dtype = keras_layer['config']['dtype']
-    if dtype.startswith('int') or dtype.startswith('uint'):
-        layer['type_name'] = 'integer_input_t'
-        width = int(dtype[dtype.index('int') + 3 :])
-        signed = not dtype.startswith('u')
-        layer['precision'] = IntegerPrecisionType(width=width, signed=signed)
-    # elif bool, q[u]int, ...
-
-    output_shape = keras_layer['config']['batch_input_shape']
-
-    return layer, output_shape
-
-
-dense_layers = ['Dense', 'BinaryDense', 'TernaryDense']
-
-
-@keras_handler(*dense_layers)
+@keras_handler('BinaryDense', 'TernaryDense')
 def parse_dense_layer(keras_layer, input_names, input_shapes, data_reader):
     assert 'Dense' in keras_layer['class_name']
 
@@ -55,75 +30,11 @@ def parse_dense_layer(keras_layer, input_names, input_shapes, data_reader):
     return layer, output_shape
 
 
-activation_layers = ['Activation', 'LeakyReLU', 'ThresholdedReLU', 'ELU', 'PReLU', 'Softmax', 'ReLU']
-
-
-@keras_handler(*activation_layers)
-def parse_activation_layer(keras_layer, input_names, input_shapes, data_reader):
-    assert keras_layer['class_name'] in activation_layers
-
+@keras_handler('ThresholdedReLU')
+def parse_thresholded_relu_layer(keras_layer, input_names, input_shapes, data_reader):
     layer = parse_default_keras_layer(keras_layer, input_names)
-
-    if layer['class_name'] != 'Activation':
-        layer['activation'] = layer['class_name']
-
-    if layer['activation'] == 'elu':
-        layer['class_name'] = 'ELU'  # always use ELU type for elu, even if passed as activation
-
-    if layer['class_name'] == 'LeakyReLU':
-        # the name changes for version 3
-        layer['activ_param'] = keras_layer['config'].get('negative_slope', keras_layer['config'].get('alpha', 0.3))
-    elif layer['class_name'] == 'ThresholdedReLU':
-        layer['activ_param'] = keras_layer['config'].get('theta', 1.0)
-    elif layer['class_name'] == 'ELU':
-        layer['activ_param'] = keras_layer['config'].get('alpha', 1.0)
-    elif layer['class_name'] == 'ReLU':
-        max_value = keras_layer['config'].get('max_value', None)
-        if max_value is not None and max_value == float('inf'):
-            max_value = None
-        negative_slope = keras_layer['config'].get('negative_slope', 0.0)
-        threshold = keras_layer['config'].get('threshold', 0.0)
-        if max_value is not None and (negative_slope != 0.0 or threshold != 0.0):
-            raise NotImplementedError(
-                f'Layer {layer["name"]}: ReLU with max_value combined with threshold or negative_slope is not supported.'
-            )
-        if negative_slope != 0.0 and threshold != 0.0:
-            raise NotImplementedError(f'Layer {layer["name"]}: ReLU must have threshold == 0 or negative_slope == 0.')
-        if max_value is not None:
-            layer['class_name'] = 'ClippedReLU'
-            layer['activation'] = 'clippedrelu'
-            layer['activ_param'] = max_value
-        elif negative_slope != 0.0:
-            layer['class_name'] = 'LeakyReLU'
-            layer['activation'] = 'LeakyReLU'
-            layer['activ_param'] = negative_slope
-        elif threshold != 0.0:
-            layer['class_name'] = 'ThresholdedReLU'
-            layer['activation'] = 'ThresholdedReLU'
-            layer['activ_param'] = threshold
-        else:
-            layer['class_name'] = 'Activation'
-            layer['activation'] = 'relu'
-    elif layer['class_name'] == 'PReLU':
-        if keras_layer['config'].get('shared_axes') is not None:
-            raise Exception('PReLU with shared_axes other than None is not supported in hsl4ml')
-        layer['param_data'] = get_weights_data(data_reader, layer['name'], 'alpha')
-
-    if (layer['class_name'] == 'Activation' and layer['activation'] == 'softmax') or layer['class_name'] == 'Softmax':
-        layer['class_name'] = 'Softmax'
-        ax = len(input_shapes[0]) - 1
-        n_outer: int = math.prod(input_shapes[0][1:ax])  # type: ignore
-        n_inner: int = math.prod(input_shapes[0][ax + 1 :])  # type: ignore
-        layer['n_outer'] = n_outer
-        layer['n_inner'] = n_inner
-    if layer['class_name'] == 'Activation' and layer['activation'] == 'hard_sigmoid':
-        layer['class_name'] = 'HardActivation'
-    if layer['class_name'] == 'Softmax':
-        layer['axis'] = keras_layer['config'].get('axis', -1)
-    if layer['class_name'] == 'Activation' and layer['activation'] == 'leaky_relu':
-        layer['class_name'] = 'LeakyReLU'
-        # The parameter name changes for API v3; the default is different than in LeakyReLU layer
-        layer['activ_param'] = keras_layer['config'].get('negative_slope', keras_layer['config'].get('alpha', 0.2))
+    layer['activation'] = layer['class_name']
+    layer['activ_param'] = keras_layer['config'].get('theta', 1.0)
 
     return layer, [shape for shape in input_shapes[0]]
 

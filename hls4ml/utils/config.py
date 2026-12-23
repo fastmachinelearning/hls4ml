@@ -1,4 +1,3 @@
-import json
 import warnings
 
 import hls4ml
@@ -168,25 +167,12 @@ def config_from_keras_model(
     if backend is not None:
         backend = hls4ml.backends.get_backend(backend)
 
-    # This is a list of dictionaries to hold all the layer info we need to generate HLS
-    layer_list = []
-
     if isinstance(model, dict):
-        # keras v2 only
-        model_arch = model
-        reader = hls4ml.converters.KerasModelReader(model)
-        layer_list, _, _, _ = hls4ml.converters.parse_keras_model(model_arch, reader)
-    else:
-        import keras
-
-        # model is keras.Model here
-
-        if keras.__version__ > '3.0':
-            layer_list, *_ = hls4ml.converters.parse_keras_v3_model(model)
-        else:
-            model_arch = json.loads(model.to_json())
-            reader = hls4ml.converters.KerasModelReader(model)
-            layer_list, *_ = hls4ml.converters.parse_keras_model(model_arch, reader)
+        raise ValueError(
+            'Keras 2 model configurations, as read from json or h5 files, are no longer supported. Pass a Keras 3 model.'
+        )
+    hls4ml.converters._check_keras_version()
+    layer_list, *_ = hls4ml.converters.parse_keras_v3_model(model)
 
     def make_layer_config(layer):
         layer_cls = _get_layer_class(layer)
