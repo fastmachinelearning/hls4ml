@@ -36,7 +36,11 @@ optional-dependencies.doc = [
   "sphinx-tabs",
 ]
 optional-dependencies.hgq = [ "hgq>=0.2.3", "numpy<2" ]
-optional-dependencies.hgq2 = [ "hgq2>=0.2" ]
+optional-dependencies.hgq2 = [
+  "hgq2>=0.2",
+  # hgq2 0.2.0 imports keras.src.backend.standardize_dtype, which keras 3.16 removed
+  "keras<3.16",
+]
 optional-dependencies.keras-v3 = [ "keras>=3.10" ]
 optional-dependencies.onnx = [ "onnx>=1.4" ]
 optional-dependencies.optimization = [
@@ -188,6 +192,7 @@ ignore = [
   ".pre-commit-config.yaml",
   "docs/**",
   "hls4ml/_version.py",
+  "hls4ml/contrib/Coyote/**",
 ]
 
 [tool.pytest]

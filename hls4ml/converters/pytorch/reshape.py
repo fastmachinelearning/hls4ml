@@ -45,15 +45,15 @@ def parse_squeeze_layer(operation, layer_name, input_names, input_shapes, node, 
     layer['inputs'] = input_names
 
     if len(node.args) > 1 or len(node.kwargs) > 0:  # 'dim' argument is specified
-        output_shape = [i for i in input_shapes[0]]
         squeeze_dim = node.kwargs.get('dim', None)
         if squeeze_dim is None:
             squeeze_dim = node.args[1]
-        if isinstance(squeeze_dim, tuple):
-            for dim in squeeze_dim:
-                del output_shape[dim]
-        else:
-            del output_shape[squeeze_dim]
+        if not isinstance(squeeze_dim, (tuple, list)):
+            squeeze_dim = (squeeze_dim,)
+        rank = len(input_shapes[0])
+        squeeze_dims = {dim % rank for dim in squeeze_dim}
+        # As in PyTorch, a listed dimension is only removed if its size is 1
+        output_shape = [size for i, size in enumerate(input_shapes[0]) if not (i in squeeze_dims and size == 1)]
     else:
         output_shape = [i for i in input_shapes[0] if i != 1]
 
@@ -132,20 +132,17 @@ def parse_flatten_layer(operation, layer_name, input_names, input_shapes, node, 
     if node.op == 'call_module':
         start_dim = class_object.start_dim
         end_dim = class_object.end_dim
-        if end_dim + 1 == 0 or end_dim + 1 > len(input_shapes[0]):
-            end_dim = len(input_shapes[0])
-        else:
-            end_dim = end_dim + 1
     else:
-        start_dim = node.args[1]
-        if len(node.args) == 3:
-            end_dim = node.args[2]
-        else:
-            end_dim = -1
-        if end_dim + 1 == 0 or end_dim + 1 > len(input_shapes[0]):
-            end_dim = len(input_shapes[0])
-        else:
-            end_dim = end_dim + 1
+        start_dim = get_call_arg(node, 1, 'start_dim', 0)
+        end_dim = get_call_arg(node, 2, 'end_dim', -1)
+
+    if start_dim % len(input_shapes[0]) == 0:
+        raise NotImplementedError(f'Layer {layer_name}: {operation} over the batch dimension is not supported.')
+
+    if end_dim + 1 == 0 or end_dim + 1 > len(input_shapes[0]):
+        end_dim = len(input_shapes[0])
+    else:
+        end_dim = end_dim + 1
 
     layer['target_shape'] = (
         input_shapes[0][0:start_dim] + [np.prod(input_shapes[0][start_dim:end_dim])] + input_shapes[0][end_dim:]

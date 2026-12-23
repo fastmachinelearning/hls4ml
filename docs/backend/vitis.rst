@@ -3,12 +3,13 @@ Vivado/Vitis
 ============
 
 The **Vivado** and **Vitis** backends are intended for use with AMD/Xilinx FPGAs. The **Vivado** backend targets the discontinued ``Vivado HLS`` compiler, while
-the **Vitis** backend targets the ``Vitis HLS`` compiler. Both are designed to produce IP for incorporation in ``Vivado`` designs. (See :doc:`VivadoAccelerator <accelerator>`
-for generating easily-deployable models with ``Vivado HLS``.) The ``Vitis`` accelerator flow is not directly supported, though HLS code produced with the **Vitis**
+the **Vitis** backend targets the ``Vitis HLS`` compiler. Both are designed to produce IP for incorporation in ``Vivado`` designs. (See :doc:`VitisUnified <vitis_unified>`
+for generating easily-deployable models with ``Vitis``.) The ``Vitis`` accelerator flow is not directly supported, though HLS code produced with the **Vitis**
 backend can be easily incorporated into a Vitis kernel.
 
-Users should generally use the **Vitis** backend for new designs that target AMD/Xilinx FPGAs; new ``hls4ml`` developments will not necessarily be backported to
-the **Vivado** backend.
+.. warning::
+    The **Vivado** backend is deprecated and will be removed after ``hls4ml`` 1.4.0. Use the **Vitis** backend for designs that target AMD/Xilinx FPGAs;
+    new ``hls4ml`` developments are not necessarily backported to the **Vivado** backend.
 
 Known issues
 ============

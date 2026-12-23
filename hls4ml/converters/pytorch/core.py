@@ -79,7 +79,11 @@ def parse_activation_layer(operation, layer_name, input_names, input_shapes, nod
         if layer['class_name'] == 'ELU':
             layer['activ_param'] = class_object.alpha
         if layer['class_name'] == 'PReLU':
-            layer['param_data'] = class_object.weight.data.numpy()
+            # PyTorch has one weight per channel (axis 1 of the input) or a single one for all elements, but the
+            # kernel reads one weight per element, so expand it to the shape of the input without the batch axis
+            weight = class_object.weight.data.numpy()
+            features = input_shapes[0][1:]
+            layer['param_data'] = np.broadcast_to(weight.reshape(-1, *[1] * (len(features) - 1)), features).copy()
         if layer['class_name'] == 'Threshold':
             if class_object.value != 0:
                 raise NotImplementedError(
@@ -213,6 +217,13 @@ def parse_layernorm_layer(operation, layer_name, input_names, input_shapes, node
             'only three-dimensional inputs (including batch dimension) are supported'
         )
     layer['seq_len'] = input_shapes[0][-2]
+
+    # only the last dimension can be normalized; a longer normalized_shape would be silently reduced to it
+    if tuple(class_object.normalized_shape) != (input_shapes[0][-1],):
+        raise NotImplementedError(
+            f'Layer {layer_name}: LayerNorm with normalized_shape={tuple(class_object.normalized_shape)} is not supported; '
+            f'only normalization over the last dimension ({input_shapes[0][-1]},) is supported.'
+        )
 
     layer['axis'] = 2
 

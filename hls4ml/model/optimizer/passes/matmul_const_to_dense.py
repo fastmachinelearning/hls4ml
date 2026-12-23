@@ -32,16 +32,15 @@ class MatmulConstToDense(OptimizerPass):
         model.config.set_name_config(new_name, config)
         model.config.parse_name_config(new_name, config)
 
-        in_shape = other_var.shape
-        n_in = np.prod(in_shape)
-        out_shape = list(in_shape[:-1]) + [weight_data.shape[-1]]
-        n_out = np.prod(out_shape)
+        # Dense acts on the last axis only; leading axes are preserved
+        n_in = other_var.shape[-1]
+        n_out = weight_data.shape[-1]
 
         # creating the attributes
         attributes = {
             'weight_data': weight_data,
             'weight_quantizer': weight_quantizer,
-            'bias_data': np.zeros(out_shape),
+            'bias_data': np.zeros(n_out),
             'use_bias': False,
             'n_in': n_in,
             'n_out': n_out,

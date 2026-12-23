@@ -5,7 +5,7 @@ High Granularity Quantization (HGQ)
 ===================================
 
 .. warning::
-   While still supported and maintained, HGQ is deprecated in favor of `HGQ2 <./hgq.html>`_. New projects are strongly encouraged to use HGQ2 instead.
+   HGQ is deprecated in favor of `HGQ2 <./hgq.html>`_. HGQ is based on Keras v2, and its support will be removed after ``hls4ml`` 1.4.0, together with the Keras v2 frontend. New projects are strongly encouraged to use HGQ2 instead.
 
 .. image:: https://github.com/calad0i/HGQ/actions/workflows/sphinx-build.yml/badge.svg
    :target: https://calad0i.github.io/HGQ/
@@ -48,7 +48,7 @@ Conversion of models made with the HGQ library is fully supported. The HGQ model
    trace_minmax(model, x_train, cover_factor=1.0)
    proxy = to_proxy_model(model, aggressive=True)
 
-   model_hls = convert_from_keras_model(proxy, backend='vivado', output_dir=..., part=...)
+   model_hls = convert_from_keras_model(proxy, backend='Vitis', output_dir=..., part=...)
 
 
 An interactive example of HGQ can be found in the `Kaggle notebook <https://www.kaggle.com/code/calad0i/small-jet-tagger-with-hgq-1>`_. Full documentation can be found at `calad0i.github.io/HGQ <https://calad0i.github.io/HGQ/>`_.

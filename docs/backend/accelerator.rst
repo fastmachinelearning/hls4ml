@@ -2,6 +2,13 @@
 VivadoAccelerator
 =================
 
+.. warning::
+    The **VivadoAccelerator** backend is deprecated and will be removed after ``hls4ml`` 1.4.0, together with the
+    **Vivado** backend it builds on. Use the :doc:`VitisUnified <vitis_unified>` backend instead. It supports the boards
+    below except pynq-z2 (`#1716 <https://github.com/fastmachinelearning/hls4ml/issues/1716>`_), for models with
+    ``io_stream``. It takes only ``float`` or ``double`` as ``input_type`` and ``output_type``, so use ``float`` until it
+    supports fixed-point types (`#1717 <https://github.com/fastmachinelearning/hls4ml/issues/1717>`_).
+
 The **VivadoAccelerator** backend of ``hls4ml`` leverages the `PYNQ <http://pynq.io/>`_ software stack to easily deploy models on supported devices.
 Currently ``hls4ml`` supports the following boards:
 
@@ -104,7 +111,8 @@ This overlay can be used to provide inputs, run inference and retrieve the predi
 function to load the model bitstream and driver for some clusters. On others, the users need to manually load the bitstream and driver.
 For guidance, see the `Coyote documentation <https://fpgasystems.github.io/Coyote/intro/quick-start.html#deploying-coyote>`_.
 
-.. note:: To use the Coyote backend, hls4ml must be cloned with submodules using ``git clone --recurse-submodules``.
+.. note:: To use the Coyote backend, hls4ml must be cloned with submodules using ``git clone --recurse-submodules``
+   and installed from that clone with ``pip install -e .``, because the Coyote sources are not part of the hls4ml package.
    Additionally, a full Vivado/Vitis installation is required to synthesize the hardware and compile the host software.
 
 C++ binary
