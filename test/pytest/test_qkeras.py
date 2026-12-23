@@ -290,6 +290,27 @@ def test_binary_ternary_activation(test_case_id, quantizer, position, backend):
         np.testing.assert_allclose(y_hls4ml, y_qkeras, rtol=0, atol=1e-2)
 
 
+def test_ternary_after_scaled_model_output(test_case_id):
+    """On XLS, a scaled layer before a ternary activation that is also a model output keeps its scale."""
+    backend = 'XLS'
+    X = np.random.default_rng(0).uniform(-4, 4, (1000, 8))
+
+    inp = Input(shape=(8,))
+    x = QDense(1, kernel_quantizer=quantized_bits(8, 0, alpha='auto'), use_bias=False, name='fc')(inp)
+    y = QActivation('ternary(alpha=1, threshold=0.5)', name='act')(x)
+    model = Model(inputs=inp, outputs=[x, y])
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend=backend)
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(model, hls_config=config, output_dir=output_dir, backend=backend)
+    hls_model.compile()
+
+    x_qkeras, y_qkeras = model.predict(X)
+    x_hls4ml, y_hls4ml = hls_model.predict(X)
+    np.testing.assert_allclose(x_hls4ml.reshape(x_qkeras.shape), x_qkeras, rtol=0, atol=1e-2)
+    np.testing.assert_array_equal(y_hls4ml.reshape(y_qkeras.shape), y_qkeras)
+
+
 class BinaryDense(Dense):
     """A Dense layer with binary weights and bias, which hls4ml recognizes by its class name and binarizes itself."""
 

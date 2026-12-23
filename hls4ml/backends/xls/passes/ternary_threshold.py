@@ -18,7 +18,11 @@ class MergeTernaryThreshold(OptimizerPass):
         scale = alpha.get_weights('scale').data
         bias = alpha.get_weights('bias').data
         return (
-            len(alpha.get_output_nodes()) == 1 and np.all(bias == 0) and np.all(scale == scale.flat[0]) and scale.flat[0] > 0
+            len(alpha.get_output_nodes()) == 1
+            and alpha.outputs[0] not in node.model.outputs
+            and np.all(bias == 0)
+            and np.all(scale == scale.flat[0])
+            and scale.flat[0] > 0
         )
 
     def transform(self, model, node):
