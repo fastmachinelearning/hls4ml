@@ -47,6 +47,7 @@ class KerasV3LayerHandler(metaclass=KerasV3LayerHandlerMeta):
 
     handles = ()
     default_config: DefaultConfig
+    backend = None
 
     def __call__(
         self,

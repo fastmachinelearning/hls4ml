@@ -79,14 +79,24 @@ class FuseBatchNormalization(OptimizerPass):
         ):
             return False
 
+        scale, bias = bn_scale.data, bn_bias.data
+        if scale.ndim > 1:
+            # A constant merged on multi-dimensional data arrives broadcast to the full output shape, but the parent
+            # layer holds one scale and bias per output feature. Fuse only if they repeat over the leading axes.
+            n_features = parent_bias.data.size
+            scale_rows, bias_rows = scale.reshape(-1, n_features), bias.reshape(-1, n_features)
+            if (scale_rows != scale_rows[0]).any() or (bias_rows != bias_rows[0]).any():
+                return False
+            scale, bias = scale_rows[0], bias_rows[0]
+
         if isinstance(parent_node, (DepthwiseConv1D, DepthwiseConv2D)):
             # The last two axes of a depthwise kernel, the input channels and the depth multiplier, together hold its
             # output channels
             shape = parent_weight.data.shape
-            fused_weight = (bn_scale.data * parent_weight.data.reshape(*shape[:-2], -1)).reshape(shape)
+            fused_weight = (scale * parent_weight.data.reshape(*shape[:-2], -1)).reshape(shape)
         else:
-            fused_weight = bn_scale.data * parent_weight.data
-        fused_bias = bn_scale.data * parent_bias.data + bn_bias.data
+            fused_weight = scale * parent_weight.data
+        fused_bias = scale * parent_bias.data + bias
 
         w_quantizer = (
             node.get_attr('scale_quantizer')
