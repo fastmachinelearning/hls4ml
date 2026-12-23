@@ -1,6 +1,7 @@
 # Typing imports
 from __future__ import annotations  # makes all annotations into strings
 
+import math
 from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
@@ -9,13 +10,14 @@ from hls4ml.backends.xls.xls_types import (
     XLSFixedPointDefinition,
     XLSFixedPointPrecisionDefinitionBase,
     XLSFunctionCallDefinition,
+    XLSPrecisionConverter,
     XLSQualifiedName,
     XLSTensorVariableDefinition,
     XLSWeightVariableDefinition,
     s32,
     u32,
 )
-from hls4ml.model.types import NamedType
+from hls4ml.model.types import FixedPrecisionType, NamedType
 
 if TYPE_CHECKING:
     from hls4ml.model.layers import Layer
@@ -225,6 +227,15 @@ def xls_extra_func_args(node: Layer) -> list[XLSConstDefinition]:
                 return [
                     XLSConstDefinition(name='ACTIVATION_PARAM', value=XLSFixedPointDefinition.from_float(value, precision))
                 ]
+        case 'TernaryTanh':
+            # The output is 1 at or above the threshold, so it is rounded up to the resolution of the input
+            fractional = -layer.get_input_variable().type.precision.xls_binary_exponent
+            significand = math.ceil(layer.get_attr('threshold', 0.5) * 2**fractional)
+            width = max(significand.bit_length() + 1, 2)
+            precision = XLSPrecisionConverter().convert(
+                FixedPrecisionType(width=width, integer=width - fractional, signed=True)
+            )
+            return [XLSConstDefinition(name='THRESHOLD', value=XLSFixedPointDefinition(significand, precision))]
         case _:
             pass
     return []
