@@ -76,6 +76,7 @@
 <li class="toctree-l1"><a class="reference internal" href="accelerator.html#coyote">Coyote</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Altera</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="#io-parallel-and-io-stream">io_parallel and io_stream</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#multi-head-attention-with-io-stream">Multi-head attention with io_stream</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#namespace">Namespace</a></li>
 </ul>
 </li>
@@ -171,6 +172,27 @@ is similar in style to the <code class="docutils literal notranslate"><span clas
 relative to the Intel HLS-based <code class="docutils literal notranslate"><span class="pre">Quartus</span></code> backend. On the other hand, <code class="docutils literal notranslate"><span class="pre">io_parallel</span></code> always uses a single task,
 relying on pipelining within the task for good performance. In contrast, the Vitis backend sometimes uses dataflow
 with <code class="docutils literal notranslate"><span class="pre">io_parallel</span></code>.</p>
+</section>
+<section id="multi-head-attention-with-io-stream">
+<h2>Multi-head attention with io_stream<a class="headerlink" href="#multi-head-attention-with-io-stream" title="Link to this heading"></a></h2>
+<p>With <code class="docutils literal notranslate"><span class="pre">io_stream</span></code>, the Altera backend supports the causal multi-head self-attention of HGQ2
+(<code class="docutils literal notranslate"><span class="pre">QMultiHeadAttention</span></code> called with <code class="docutils literal notranslate"><span class="pre">use_causal_mask=True</span></code>). The query, key and value inputs are streamed one token
+at a time, with each pipe write holding the embedding of one token. The Q, K and V projections run as streamed
+<code class="docutils literal notranslate"><span class="pre">EinsumDense</span></code> layers, and the two attention einsums run as causal einsums that keep the keys and values of the tokens
+seen so far in on-chip memory, sized by the context length (the sequence length of the query input). The softmax
+between them masks the positions of tokens that have not arrived yet.</p>
+<p>Limitations:</p>
+<ul class="simple">
+<li><p>Only causal self-attention is supported: the query, key and value inputs have the same sequence length, and the
+layer is called with <code class="docutils literal notranslate"><span class="pre">use_causal_mask=True</span></code>. Other attention layers stop with an error, and so does a softmax
+implementation other than <code class="docutils literal notranslate"><span class="pre">stable</span></code> inside the attention.</p></li>
+<li><p>A streamed tensor has a single type. A heterogeneous activation quantizer is therefore replaced with one type that
+holds the value of every element, keeping its rounding and saturation modes, and hls4ml warns that the output is
+no longer bit-exact. Use homogeneous quantizers (for example <code class="docutils literal notranslate"><span class="pre">heterogeneous_axis=None</span></code> in HGQ2) for a bit-exact
+model.</p></li>
+<li><p>Other <code class="docutils literal notranslate"><span class="pre">Einsum</span></code> layers are not supported with <code class="docutils literal notranslate"><span class="pre">io_stream</span></code> for the time being, nor <code class="docutils literal notranslate"><span class="pre">EinsumDense</span></code> layers that
+contract an axis other than the last one.</p></li>
+</ul>
 </section>
 <section id="namespace">
 <h2>Namespace<a class="headerlink" href="#namespace" title="Link to this heading"></a></h2>
