@@ -1750,6 +1750,7 @@ def test_garnet_quantized(test_case_id, garnet_cls, n_units):
     """
     Test GarNet and GarNetStack with quantize_transforms, whose transforms are QDense layers
     """
+    keras.utils.set_random_seed(0)
     vmax, feat = 16, 3
     x = Input(shape=(vmax, feat))
     n = Input(shape=(1,), dtype='uint16')
