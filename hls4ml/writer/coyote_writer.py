@@ -8,6 +8,8 @@ import numpy as np
 
 from hls4ml.writer.vitis_writer import VitisWriter
 
+COYOTE_DIR = Path(__file__).parent.parent / 'contrib' / 'Coyote'
+
 
 class CoyoteWriter(VitisWriter):
     def __init__(self):
@@ -20,8 +22,15 @@ class CoyoteWriter(VitisWriter):
         Args:
             model (ModelGraph): the hls4ml model
         """
-        filedir = Path(__file__).parent
-        copytree(filedir / '../contrib/Coyote/', Path(model.config.get_output_dir()) / 'Coyote', dirs_exist_ok=True)
+        # A git submodule, so empty in a clone without submodules and absent from the hls4ml package
+        if not COYOTE_DIR.is_dir() or not any(COYOTE_DIR.iterdir()):
+            raise FileNotFoundError(
+                f'The Coyote backend needs the Coyote sources in {COYOTE_DIR}, which are a git submodule of hls4ml and '
+                'not part of the hls4ml package. Clone hls4ml with "git clone --recurse-submodules", or run '
+                '"git submodule update --init --recursive hls4ml/contrib/Coyote" in an existing clone, and install '
+                'hls4ml from that clone with "pip install -e .".'
+            )
+        copytree(COYOTE_DIR, Path(model.config.get_output_dir()) / 'Coyote', dirs_exist_ok=True)
 
     def restructure_dir(self, model):
         """
