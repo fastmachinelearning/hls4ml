@@ -24,7 +24,11 @@ def parse_pool_layer(node, input_names, input_shapes, graph):
     dilations = get_onnx_attribute(node, 'dilations')
     if dilations is None:
         dilations = [1] * len(kernel_shape)
+    if any(d != 1 for d in dilations):
+        raise NotImplementedError(f'Layer {node.name}: pooling with dilations other than 1 is not supported.')
     layer['dilations'] = dilations
+    if get_onnx_attribute(node, 'ceil_mode', 0):
+        raise NotImplementedError(f'Layer {node.name}: pooling with ceil_mode=1 is not supported.')
 
     if len(input_shapes[0]) == 3:  # 1D
         layer['class_name'] = info + 'Pooling1D'

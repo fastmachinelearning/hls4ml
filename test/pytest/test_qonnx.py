@@ -359,7 +359,7 @@ def bnn_fc_between_activations_qonnx_model():
 # The actual tests
 
 
-def make_max_pool1d_model(pad):
+def make_max_pool1d_model(pad, **attrs):
     domain = 'qonnx.custom_op.channels_last'
     node = onnx.helper.make_node(
         'MaxPool',
@@ -370,6 +370,7 @@ def make_max_pool1d_model(pad):
         kernel_shape=[2],
         strides=[2],
         pads=[pad, pad],
+        **attrs,
     )
     graph = onnx.helper.make_graph(
         [node],
@@ -412,6 +413,33 @@ def test_max_pool1d_stream_padding(test_case_id, backend):
             output_dir=str(test_root_path / test_case_id),
             backend=backend,
             io_type='io_stream',
+        )
+
+
+def test_max_pool1d_default_attributes(test_case_id):
+    """dilations and ceil_mode at their default values convert as if they were not given."""
+    model = make_max_pool1d_model(pad=0, dilations=[1], ceil_mode=0)
+    inputs = np.arange(-9, 9, dtype=np.float32).reshape(1, 6, 3)
+    # qonnx runs this node at opset 1, which has no ceil_mode, so the reference leaves the attributes out
+    expected = oxe.execute_onnx(make_max_pool1d_model(pad=0), {'x': inputs})['y']
+
+    hls_model = hls4ml.converters.convert_from_onnx_model(
+        model,
+        hls_config=hls4ml.utils.config_from_onnx_model(model, backend='Vitis'),
+        output_dir=str(test_root_path / test_case_id),
+        backend='Vitis',
+    )
+    hls_model.compile()
+    np.testing.assert_array_equal(hls_model.predict(inputs), expected.ravel())
+
+
+@pytest.mark.parametrize('attrs, match', [({'dilations': [2]}, 'dilation'), ({'ceil_mode': 1}, 'ceil_mode')])
+def test_max_pool1d_unsupported_attributes(test_case_id, attrs, match):
+    model = make_max_pool1d_model(pad=0, **attrs)
+    with pytest.raises(NotImplementedError, match=match):
+        config = hls4ml.utils.config_from_onnx_model(model, backend='Vitis')
+        hls4ml.converters.convert_from_onnx_model(
+            model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend='Vitis'
         )
 
 
