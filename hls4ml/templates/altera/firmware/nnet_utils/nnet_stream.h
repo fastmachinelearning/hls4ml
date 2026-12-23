@@ -252,7 +252,8 @@ template <class data_pipe, class res_pipe, int N> void repack_stream() {
             }
         }
     } else { // datasize < ressize
-        [[intel::fpga_memory]] res_T out_data;
+        // Shift register: a memory written at pack_cnt * datasize misses the II if datasize is not a power of two
+        [[intel::fpga_register]] res_T out_data;
         constexpr unsigned pack_diff = ressize / datasize;
         unsigned pack_cnt = 0;
         [[intel::initiation_interval(1)]] for (int i = 0; i < N / datasize; i++) {
@@ -260,8 +261,13 @@ template <class data_pipe, class res_pipe, int N> void repack_stream() {
             [[intel::fpga_memory]] auto in_data = data_pipe::read();
 
             #pragma unroll
+            for (int j = 0; j < ressize - datasize; j++) {
+                out_data[j] = out_data[j + datasize];
+            }
+
+            #pragma unroll
             for (int j = 0; j < datasize; j++) {
-                out_data[pack_cnt * datasize + j] = in_data[j];
+                out_data[ressize - datasize + j] = in_data[j];
             }
 
             if (pack_cnt == pack_diff - 1) {
