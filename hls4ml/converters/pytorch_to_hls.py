@@ -2,6 +2,7 @@ import numpy as np
 
 from hls4ml.converters.utils import is_depthwise_conv
 from hls4ml.model import ModelGraph
+from hls4ml.utils.config import resolve_pytorch_layout_config
 from hls4ml.utils.dependency import requires
 
 
@@ -100,6 +101,18 @@ def get_call_arg(node, position, name, default=None):
     if len(node.args) > position:
         return node.args[position]
     return node.kwargs.get(name, default)
+
+
+def get_input_nodes(node):
+    """Returns the input nodes of a traced call in argument order.
+
+    Unlike ``node.all_input_nodes``, a node passed more than once, as in ``x * x``, is listed once per use.
+    """
+    from torch.fx.node import map_arg
+
+    input_nodes = []
+    map_arg((node.args, node.kwargs), input_nodes.append)
+    return input_nodes
 
 
 # map names of operations between torch.nn and torch.nn.functionals
@@ -401,7 +414,7 @@ def parse_pytorch_model(config, verbose=True):
 
             layer_counter += 1
 
-            input_nodes = [resolve_getitem_source(i.name) if 'getitem' in i.name else i for i in node.all_input_nodes]
+            input_nodes = [resolve_getitem_source(i.name) if 'getitem' in i.name else i for i in get_input_nodes(node)]
             input_names = [inputs_map.get(str(i), str(i)) for i in input_nodes]
             input_shapes = [list(output_shapes[str(i)]) for i in input_names]
 
@@ -460,7 +473,7 @@ def parse_pytorch_model(config, verbose=True):
 
             layer_counter += 1
 
-            input_nodes = [resolve_getitem_source(i.name) if 'getitem' in i.name else i for i in node.all_input_nodes]
+            input_nodes = [resolve_getitem_source(i.name) if 'getitem' in i.name else i for i in get_input_nodes(node)]
             input_names = [inputs_map.get(str(i), str(i)) for i in input_nodes]
 
             # Process the layer
@@ -505,5 +518,6 @@ def parse_pytorch_model(config, verbose=True):
 
 @requires('_torch')
 def pytorch_to_hls(config):
+    resolve_pytorch_layout_config(config['HLSConfig'].setdefault('Model', {}))
     layer_list, input_layers, output_layers = parse_pytorch_model(config)
     return ModelGraph.from_layer_list(config, layer_list, inputs=input_layers, outputs=output_layers)

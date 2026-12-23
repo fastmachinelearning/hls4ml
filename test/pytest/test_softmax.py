@@ -415,3 +415,25 @@ def test_softmax_latency_inferred_inv_inp(test_case_id, backend, n_in, max_mean_
     y_keras = model.predict(X)
     y_hls4ml = hls_model.predict(X).reshape(y_keras.shape)
     assert np.abs(y_hls4ml - y_keras).mean() < max_mean_err
+
+
+def test_softmax_altera_signed_inp_norm(test_case_id):
+    """Outside HGQ the normalized input is never negative, so the Altera table reads a signed inp_norm_t as unsigned.
+    Differences from the maximum that wrap the signed type then still find their table entry."""
+    model = tf.keras.models.Sequential([tf.keras.layers.Input((6,)), tf.keras.layers.Softmax(name='sm')])
+    rng = np.random.default_rng(0)
+    X = np.concatenate([np.zeros((500, 1)), -rng.uniform(0, 3, (500, 1)), -rng.uniform(32, 63, (500, 4))], axis=1)
+    X = np.round(X * 4) / 4
+
+    config = {
+        'Model': {'Precision': 'fixed<18,9>', 'ReuseFactor': 1},
+        'LayerName': {'sm': {'Implementation': 'stable', 'Precision': {'inp_norm': 'fixed<16,6>'}}},
+    }
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend='Altera'
+    )
+    hls_model.compile()
+
+    y_keras = model.predict(X)
+    y_hls4ml = hls_model.predict(X).reshape(y_keras.shape)
+    np.testing.assert_allclose(y_hls4ml, y_keras, atol=0.05)

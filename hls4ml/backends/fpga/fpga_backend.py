@@ -317,12 +317,14 @@ class FPGABackend(Backend):
                     'The ReuseFactor of the layer applies to all of its multiplications.'
                 )
 
-    def set_closest_reuse_factor(self, layer, n_in, n_out, attribute='reuse_factor', include_max_rf=True):
+    def set_closest_reuse_factor(self, layer, n_in, n_out, attribute='reuse_factor', include_max_rf=True, max_rf=None):
         assert attribute is not None, 'Reuse factor attribute cannot be None'
 
         valid_rf = self.get_valid_reuse_factors(n_in, n_out)
         if not include_max_rf:
             valid_rf.pop()
+        if max_rf is not None:
+            valid_rf = [rf for rf in valid_rf if rf <= max_rf]
         chosen_rf = layer.get_attr(attribute)
         if chosen_rf not in valid_rf:
             closest_rf = self.get_closest_reuse_factor(valid_rf, chosen_rf)
