@@ -120,9 +120,10 @@ class UniqueName:
 class KerasV3HandlerDispatcher:
     """Dispatcher class to handle different types of keras v3 layers."""
 
-    def __init__(self, layer_handlers: dict[str, T_kv3_handler], allow_da_fallback=False):
+    def __init__(self, layer_handlers: dict[str, T_kv3_handler], allow_da_fallback=False, backend=None):
         self.allow_da_fallback = allow_da_fallback
         self.registry = layer_handlers
+        self.backend = backend
 
     def __call__(
         self, layer: 'keras.Layer', in_tensors: Sequence['keras.KerasTensor'], out_tensors: Sequence['keras.KerasTensor']
@@ -158,6 +159,9 @@ class KerasV3HandlerDispatcher:
 
         if handler is None:
             return None
+
+        handler.backend = self.backend
+
         return handler(layer, inp_tensors, out_tensors)
 
     def nested_model_call(
@@ -200,7 +204,9 @@ class KerasV3HandlerDispatcher:
         out_shape = list(out_tensors[0].shape)
         wrapped = layer.layer
         if isinstance(wrapped, (keras.Sequential, Functional)):
-            layer_list, input_layers, output_layers, _ = parse_keras_v3_model(wrapped, self.allow_da_fallback)
+            layer_list, input_layers, output_layers, _ = parse_keras_v3_model(
+                wrapped, self.allow_da_fallback, backend=self.backend
+            )
             wrapped_name = wrapped.name
         else:
             step_in = keras.KerasTensor([None] + in_shape[2:], name=f'{inp_tensors[0].name}_step')
@@ -354,7 +360,7 @@ def parse_model_graph(model: 'keras.Model', dispatcher: KerasV3HandlerDispatcher
     return layer_list, model_inputs, model_outputs, tensors
 
 
-def parse_keras_v3_model(model: 'keras.Model', allow_da_fallback=True):
+def parse_keras_v3_model(model: 'keras.Model', allow_da_fallback=True, backend=None):
     """Parse a keras model into a list of dictionaries, each
     representing a layer in the HLS model, and a list of input and
     output layer names.
@@ -363,6 +369,8 @@ def parse_keras_v3_model(model: 'keras.Model', allow_da_fallback=True):
         model: keras.Model
         allow_da_fallback: Whether to allow fallback to DA combinational logic generation
             for unsupported layers. Defaults to True.
+        backend: Name of the target backend, made available to the layer handlers
+            as ``handler.backend``. Defaults to None.
 
     Returns:
         A tuple containing:
@@ -378,7 +386,7 @@ def parse_keras_v3_model(model: 'keras.Model', allow_da_fallback=True):
 
     assert model.built, 'Model must be built before parsing'
 
-    keras_v3_dispatcher = KerasV3HandlerDispatcher(v3_layer_handlers, allow_da_fallback)
+    keras_v3_dispatcher = KerasV3HandlerDispatcher(v3_layer_handlers, allow_da_fallback, backend)
 
     layer_list, model_inputs, model_outputs, tensors = parse_model_graph(model, keras_v3_dispatcher)
 
@@ -399,7 +407,9 @@ def parse_keras_v3_model(model: 'keras.Model', allow_da_fallback=True):
 
 
 def keras_v3_to_hls(config, allow_da_fallback):
-    layer_list, input_layers, output_layers, _ = parse_keras_v3_model(config['KerasModel'], allow_da_fallback)
+    layer_list, input_layers, output_layers, _ = parse_keras_v3_model(
+        config['KerasModel'], allow_da_fallback, backend=config['Backend']
+    )
     return ModelGraph.from_layer_list(config, layer_list, input_layers, output_layers)
 
 
