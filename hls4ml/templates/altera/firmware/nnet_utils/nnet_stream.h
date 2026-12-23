@@ -257,12 +257,9 @@ template <class data_pipe, class res_pipe, int N> void repack_stream() {
                 }
                 res_pipe::write(out_data);
                 count -= out_size;
-                // Shift only the remaining valid elements.
                 #pragma unroll
                 for (unsigned j = 0; j + 1 < in_size; j++) {
-                    if (j < count) {
-                        buffer[j] = buffer[j + out_size];
-                    }
+                    buffer[j] = buffer[j + out_size];
                 }
             }
         }

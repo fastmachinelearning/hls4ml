@@ -251,8 +251,8 @@ template <class data_T, class res_T, int N> void repack_stream(hls::stream<data_
             #pragma HLS PIPELINE
             if (count < out_size) {
                 data_T in_data = data.read();
-                #pragma HLS UNROLL
                 for (unsigned j = 0; j < in_size; j++) {
+                    #pragma HLS UNROLL
                     buffer[count + j] = in_data[j];
                 }
                 count += in_size;
@@ -260,18 +260,15 @@ template <class data_T, class res_T, int N> void repack_stream(hls::stream<data_
             if (count >= out_size) {
                 res_T out_data;
                 PRAGMA_DATA_PACK(out_data)
-                #pragma HLS UNROLL
                 for (unsigned j = 0; j < out_size; j++) {
+                    #pragma HLS UNROLL
                     out_data[j] = buffer[j];
                 }
                 res.write(out_data);
                 count -= out_size;
-                // Shift only the remaining valid elements.
-                #pragma HLS UNROLL
                 for (unsigned j = 0; j + 1 < in_size; j++) {
-                    if (j < count) {
-                        buffer[j] = buffer[j + out_size];
-                    }
+                    #pragma HLS UNROLL
+                    buffer[j] = buffer[j + out_size];
                 }
             }
         }
