@@ -513,9 +513,6 @@ HardSigmoidActLoop:
 // *************************************************
 
 template <class data_T, class res_T, typename CONFIG_T> void hard_tanh(ac_channel<data_T> &data, ac_channel<res_T> &res) {
-    // typename data_T::value_type slope = (typename data_T::value_type) 0.2;
-    // typename data_T::value_type shift = (typename data_T::value_type) 0.5;
-
 HardTanhActLoop:
     for (int i = 0; i < CONFIG_T::n_in / res_T::size; i++) {
         //#pragma HLS PIPELINE
