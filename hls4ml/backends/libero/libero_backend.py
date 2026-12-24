@@ -85,8 +85,8 @@ class LiberoBackend(FPGABackend):
             part (str, optional): The FPGA part to be used. Defaults to 'MPF300'.
             board (str, optional): The target board. Defaults to 'hw_only'.
             clock_period (int, optional): The clock period. Defaults to 5.
-            io_type (str, optional): Type of implementation used. One of
-                'io_parallel' or 'io_stream'. Defaults to 'io_parallel'.
+            io_type (str, optional): Type of implementation used. Only 'io_parallel' is supported.
+                Defaults to 'io_parallel'.
             smarthls_path (str, optional): Path to SmartHLS installation (part of Libero installation).
                 For example: /opt/microchip/Libero_SoC_v2024.2/SmartHLS-2024.2/SmartHLS
                 If None, installation path will be inferred from the location of ``shls`` binary. Defaults to None.
