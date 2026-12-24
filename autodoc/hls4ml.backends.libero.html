@@ -228,8 +228,8 @@ place-and-route for resource and timing results. Defaults to False.</p></li>
 <li><p><strong>part</strong> (<em>str</em><em>, </em><em>optional</em>) – The FPGA part to be used. Defaults to ‘MPF300’.</p></li>
 <li><p><strong>board</strong> (<em>str</em><em>, </em><em>optional</em>) – The target board. Defaults to ‘hw_only’.</p></li>
 <li><p><strong>clock_period</strong> (<em>int</em><em>, </em><em>optional</em>) – The clock period. Defaults to 5.</p></li>
-<li><p><strong>io_type</strong> (<em>str</em><em>, </em><em>optional</em>) – Type of implementation used. One of
-‘io_parallel’ or ‘io_stream’. Defaults to ‘io_parallel’.</p></li>
+<li><p><strong>io_type</strong> (<em>str</em><em>, </em><em>optional</em>) – Type of implementation used. Only ‘io_parallel’ is supported.
+Defaults to ‘io_parallel’.</p></li>
 <li><p><strong>smarthls_path</strong> (<em>str</em><em>, </em><em>optional</em>) – Path to SmartHLS installation (part of Libero installation).
 For example: /opt/microchip/Libero_SoC_v2024.2/SmartHLS-2024.2/SmartHLS
 If None, installation path will be inferred from the location of <code class="docutils literal notranslate"><span class="pre">shls</span></code> binary. Defaults to None.</p></li>
