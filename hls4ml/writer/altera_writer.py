@@ -1149,9 +1149,9 @@ class AlteraWriter(Writer):
             return dumper.represent_scalar('!keras_model', model_path)
 
         try:
-            from tensorflow.keras import Model as KerasModel
+            import keras
 
-            yaml.add_multi_representer(KerasModel, keras_model_representer)
+            yaml.add_multi_representer(keras.models.Model, keras_model_representer)
         except Exception:
             pass
 

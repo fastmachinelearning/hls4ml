@@ -17,6 +17,20 @@ from hls4ml.model.types import (
 )
 
 
+def _to_numpy(x):
+    """Convert a quantizer output (TF, JAX or torch tensor, or numpy) to numpy, whatever the Keras backend."""
+    if isinstance(x, np.ndarray):
+        return x
+    try:
+        import keras
+
+        if hasattr(keras, 'ops'):  # Keras 3: backend-agnostic
+            return np.asarray(keras.ops.convert_to_numpy(x))
+    except ImportError:
+        pass
+    return x.numpy() if hasattr(x, 'numpy') else np.asarray(x)
+
+
 class Quantizer(Serializable):
     """
     Base class for representing quantizers in hls4ml.
@@ -126,7 +140,7 @@ class QKerasQuantizer(Quantizer):
 
     def __call__(self, data):
         data = np.array(data, dtype='float32')
-        return self.quantizer_fn(data).numpy()
+        return _to_numpy(self.quantizer_fn(data))
 
     def _get_type(self, quantizer_config):
         width = quantizer_config['config']['bits']
@@ -168,12 +182,8 @@ class QKerasBinaryQuantizer(Quantizer):
         self.binary_quantizer = BinaryQuantizer(1) if xnor else BinaryQuantizer(2)
 
     def __call__(self, data):
-        import tensorflow as tf
-
         data = np.array(data, dtype='float32')
-        y = self.quantizer_fn(data)
-        if isinstance(y, tf.Variable):
-            y = y.numpy()
+        y = _to_numpy(self.quantizer_fn(data))
         return self.binary_quantizer(y)
 
     def serialize_state(self):
@@ -199,10 +209,7 @@ class QKerasPO2Quantizer(Quantizer):
     def __call__(self, data):
         # Weights are quantized to nearest power of two
         data = np.array(data, dtype='float32')
-        y = self.quantizer_fn(data)
-        if hasattr(y, 'numpy'):
-            y = y.numpy()
-        return y
+        return _to_numpy(self.quantizer_fn(data))
 
     def serialize_state(self):
         state = {
