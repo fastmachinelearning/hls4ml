@@ -278,7 +278,7 @@ def randX_100_10():
 @pytest.mark.parametrize(
     'quantizer', [(quantized_tanh(8)), (quantized_sigmoid(5)), (quantized_sigmoid(7, use_real_sigmoid=True))]
 )
-@pytest.mark.parametrize('backend', ['Vivado', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vivado', 'Altera', 'Catapult'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_quantizer_special(test_case_id, randX_1000_1, quantizer, backend, io_type):
     """
@@ -335,6 +335,60 @@ def test_btnn(test_case_id, make_btnn, randX_100_10, backend, io_type):
     y_ker = model.predict(X)
     wrong = (y_hls != y_ker).ravel()
     assert sum(wrong) / len(wrong) < 0.005
+
+
+@pytest.mark.parametrize(
+    'quantizer', ['ternary()', 'ternary(threshold=0.5)', 'ternary(alpha=1, threshold=0.2)', 'binary(alpha=1)']
+)
+@pytest.mark.parametrize('position', ['output', 'before_dense'])
+@pytest.mark.parametrize('backend', ['Vivado', 'XLS'])
+def test_binary_ternary_activation(test_case_id, quantizer, position, backend):
+    """A binary or ternary QActivation as the model output and before a Dense layer, over the whole range of
+    ap_fixed<16,6>, with inputs it holds exactly."""
+    X = np.random.default_rng(0).integers(-(2**15), 2**15, (1000, 8)) * 2.0**-10
+
+    inp = Input(shape=(8,))
+    x = QActivation(quantizer, name='act')(inp)
+    if position == 'before_dense':
+        x = Dense(4, name='fc')(x)
+    model = Model(inputs=inp, outputs=x)
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend=backend)
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(model, hls_config=config, output_dir=output_dir, backend=backend)
+    hls_model.compile()
+
+    y_qkeras = model.predict(X)
+    y_hls4ml = hls_model.predict(X).reshape(y_qkeras.shape)
+    if position == 'output':
+        np.testing.assert_array_equal(y_hls4ml, y_qkeras)
+    else:
+        np.testing.assert_allclose(y_hls4ml, y_qkeras, rtol=0, atol=1e-2)
+
+
+@pytest.mark.xfail(
+    reason='insert_node gives the ApplyAlpha of the QDense only to the first layer that reads it, not to the model output',
+    strict=True,
+)
+def test_ternary_after_scaled_model_output(test_case_id):
+    """On XLS, a scaled layer before a ternary activation that is also a model output keeps its scale."""
+    backend = 'XLS'
+    X = np.random.default_rng(0).uniform(-4, 4, (1000, 8))
+
+    inp = Input(shape=(8,))
+    x = QDense(1, kernel_quantizer=quantized_bits(8, 0, alpha='auto'), use_bias=False, name='fc')(inp)
+    y = QActivation('ternary(alpha=1, threshold=0.5)', name='act')(x)
+    model = Model(inputs=inp, outputs=[x, y])
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend=backend)
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(model, hls_config=config, output_dir=output_dir, backend=backend)
+    hls_model.compile()
+
+    x_qkeras, y_qkeras = model.predict(X)
+    x_hls4ml, y_hls4ml = hls_model.predict(X)
+    np.testing.assert_allclose(x_hls4ml.reshape(x_qkeras.shape), x_qkeras, rtol=0, atol=1e-2)
+    np.testing.assert_array_equal(y_hls4ml.reshape(y_qkeras.shape), y_qkeras)
 
 
 class BinaryDense(Dense):
@@ -773,6 +827,52 @@ def test_qconv2dbn_no_quantizer(test_case_id, randX_100_8_8_1, backend, io_type)
     )
     hls_model.compile()
 
+    y_qkeras = model.predict(X)
+    y_hls4ml = hls_model.predict(X)
+
+    np.testing.assert_allclose(y_qkeras, y_hls4ml.reshape(y_qkeras.shape), rtol=0, atol=2e-2)
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Catapult'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+@pytest.mark.parametrize('strategy', ['Latency', 'Resource'])
+def test_qconv2dbn_strategy(test_case_id, backend, io_type, strategy):
+    """
+    With weights that are not all equal, the folded weights of QConv2DBatchnorm must reach the kernel in the order
+    the strategy expects, see #1668.
+    """
+    rng = np.random.default_rng(0)
+    model = Sequential()
+    model.add(
+        QConv2DBatchnorm(
+            3,
+            kernel_size=(3, 3),
+            input_shape=(6, 6, 2),
+            kernel_quantizer='quantized_bits(6, 0, alpha=1)',
+            bias_quantizer='quantized_bits(6, 0, alpha=1)',
+        )
+    )
+    model.compile()
+
+    layer = model.layers[0]
+    layer.kernel.assign(rng.uniform(-1, 1, layer.kernel.shape).astype(np.float32))
+    bn = layer.batchnorm
+    bn.moving_mean.assign(np.array([0.3, -0.2, 0.1], dtype=np.float32))
+    bn.moving_variance.assign(np.array([2.0, 0.5, 1.5], dtype=np.float32))
+    bn.gamma.assign(np.array([1.5, 0.75, -1.0], dtype=np.float32))
+    bn.beta.assign(np.array([0.1, -0.2, 0.3], dtype=np.float32))
+
+    config = hls4ml.utils.config_from_keras_model(
+        model, granularity='name', default_precision='fixed<24,12>', backend=backend
+    )
+    config['LayerName'][layer.name]['Strategy'] = strategy
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type
+    )
+    hls_model.compile()
+
+    X = rng.uniform(-1, 1, (20, 6, 6, 2))
     y_qkeras = model.predict(X)
     y_hls4ml = hls_model.predict(X)
 

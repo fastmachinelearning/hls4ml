@@ -178,6 +178,7 @@ ignore = [
   ".pre-commit-config.yaml",
   "docs/**",
   "hls4ml/_version.py",
+  "hls4ml/contrib/Coyote/**",
 ]
 
 [tool.pytest]

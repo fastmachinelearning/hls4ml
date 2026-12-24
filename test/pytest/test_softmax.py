@@ -347,12 +347,14 @@ def test_softmax_latency_no_integer_bits(test_case_id, backend):
     assert err.max() < 0.05
 
 
-@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera', 'XLS'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 @pytest.mark.parametrize('axis', [1, 2, -1])
 def test_softmax_axis(test_case_id, axis, io_type, backend):
-    """Softmax along the last axis must work, given as -1 or as a positive index. Another axis works with io_parallel, and
-    io_stream must reject it."""
+    """Softmax along the last axis must work, given as -1 or as a positive index. Another axis works with io_parallel on
+    Vitis and Altera, and io_stream and XLS must reject it."""
+    if backend == 'XLS' and io_type != 'io_parallel':
+        pytest.skip(f'XLS backend only supports IOType: io_parallel, but got: {io_type}')
     np.random.seed(0)
     X = np.random.rand(200, 4, 6) * 8 - 4
     model = tf.keras.models.Sequential([tf.keras.layers.Softmax(axis=axis, input_shape=(4, 6), name='softmax')])
@@ -362,7 +364,7 @@ def test_softmax_axis(test_case_id, axis, io_type, backend):
     cfg['LayerName']['softmax']['Implementation'] = 'stable'
     odir = str(test_root_path / test_case_id)
 
-    if axis == 1 and io_type == 'io_stream':
+    if axis == 1 and (io_type == 'io_stream' or backend == 'XLS'):
         with pytest.raises(ValueError, match='Softmax layer softmax'):
             hls4ml.converters.convert_from_keras_model(
                 model, hls_config=cfg, io_type=io_type, output_dir=odir, backend=backend
