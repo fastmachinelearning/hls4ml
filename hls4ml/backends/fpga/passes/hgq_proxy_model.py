@@ -1,11 +1,14 @@
+import copy
+import warnings
+
 import numpy as np
 
-from hls4ml.backends import Backend
+from hls4ml.backends.fpga.passes.clone import Clone
 from hls4ml.backends.template import FunctionCallTemplate
-from hls4ml.model.layers import Layer
+from hls4ml.model.layers import Activation, Layer
 from hls4ml.model.optimizer import OptimizerPass
 from hls4ml.model.optimizer.passes.hgq_proxy_model import FixedPointQuantizer, UnaryLUT
-from hls4ml.model.types import Source
+from hls4ml.model.types import FixedPrecisionType, Source
 
 
 def to_apfixed(k, b, i, RND, SAT):
@@ -36,14 +39,16 @@ def generate_mask_fn(
 ) -> str:
     """Generate heterogeneous quantization mask function, ONLY works for IOType=io_parallel"""
     assert k.shape[0] == b.shape[0] == i.shape[0] == 1
-    assert backend.lower() in ('altera', 'vivado', 'vitis'), f'Backend {backend} not tested'
+    if backend.lower() not in ('altera', 'vivado', 'vitis', 'vivadoaccelerator', 'coyote'):
+        raise NotImplementedError(f'The {backend} backend does not support heterogeneous quantization (layer {name})')
     Ks, Bs, Is = k[0], b[0], i[0]
     Ks, Bs, Is = np.broadcast_to(Ks, shape), np.broadcast_to(Bs, shape), np.broadcast_to(Is, shape)
     Ks, Bs, Is = Ks.ravel(), Bs.ravel(), Is.ravel()
     masks = []
     to_fixed = to_acfixed if backend.lower() == 'altera' else to_apfixed
     for idx, (k, b, i) in enumerate(zip(Ks, Bs, Is)):
-        if b == 0:
+        if b <= 0:
+            # b <= 0 means nothing is representable: the channel is a constant zero
             fn = f'out[{idx}] = 0;'
         elif b == 1 and to_fixed is to_acfixed:
             fn = acfixed_1bit_mask(idx, k, i, RND, SAT)
@@ -68,20 +73,60 @@ class ProcessFixedPointQuantizerLayer(OptimizerPass):
         return isinstance(node, FixedPointQuantizer)
 
     def transform(self, model, node: FixedPointQuantizer):
+
         if model.config.config['IOType'] != 'io_parallel':
-            raise NotImplementedError('Heterogenous quantization for activations is only supported with IOType=io_parallel')
+            if model.config.config['Backend'].lower() != 'altera':
+                raise NotImplementedError(
+                    'Heterogenous quantization for activations is only supported with IOType=io_parallel'
+                )
 
-        backend = model.config.config['Backend']
+            # io_stream carries one type per tensor, so retype the input to one type that holds every element.
+            k, b, i = (np.asarray(x) for x in node.mask_kbi)
+            if np.all(b <= 0):
+                raise NotImplementedError(
+                    f'{node.name}: the quantizer has total bitwidth <= 0 everywhere and outputs a constant zero, which '
+                    'one io_stream type cannot carry. Use IOType=io_parallel.'
+                )
+            signed = bool(np.any(k))
+            # unsigned elements need one more bit when turned to signed since i includes sign bit
+            i_val = int(np.max(i + signed - k))
+            f_val = int(np.max(b - i))
+            b_val = max(i_val + f_val, 2)
+            i_val += b_val - (i_val + f_val)  # widen with integer bits to keep the step
 
-        name = node.name
+            precision = FixedPrecisionType(b_val, i_val, signed, node.RND, node.SAT)
+            if any(np.unique(x).size > 1 for x in node.mask_kbi):
+                warnings.warn(
+                    f'{node.name}: heterogeneous quantization is not supported with io_stream, so the input is quantized '
+                    f'to the single type {precision} and the output is no longer bit-exact.',
+                    stacklevel=1,
+                )
 
-        assert node.mask_kbi is not None
-        k, b, i = node.mask_kbi
-        RND = node.RND
-        SAT = node.SAT
-        mask_fn: str = generate_mask_fn(name, node.get_input_variable().shape, k, b, i, RND, SAT, backend)
+            if isinstance(node.get_input_node(), Clone):
+                # clone outputs share one type so retyping here changes the other branch too, use a linear cast instead
+                attributes = copy.copy(node.attributes)
+                attributes['activation'] = 'linear'
+                attributes['table_size'] = -1
+                attributes['table_t'] = FixedPrecisionType(1, 0)
+                attributes['result_t'] = precision
+                linear = Activation(model, node.name, attributes, node.inputs, node.outputs)
+                linear.get_output_variable().type.precision = precision
+                model.replace_node(node, linear)
+            else:
+                node.get_input_variable().type.precision = precision
+                model.remove_node(node)
+            return True
+        else:
+            backend = model.config.config['Backend']
+            name = node.name
 
-        node.set_attr('mask_fn_codegen', Source(mask_fn))
+            assert node.mask_kbi is not None
+            k, b, i = node.mask_kbi
+            RND = node.RND
+            SAT = node.SAT
+            mask_fn: str = generate_mask_fn(name, node.get_input_variable().shape, k, b, i, RND, SAT, backend)
+
+            node.set_attr('mask_fn_codegen', Source(mask_fn))
 
 
 class ProcessFixedPointQuantizerCall(FunctionCallTemplate):
@@ -112,9 +157,3 @@ class ProcessUnaryLUTCall(FunctionCallTemplate):
         params['table'] = node.get_weights('table').name
 
         return self.template.format(**params)
-
-
-def register_hgq_proxy_model(backend: Backend):
-    backend.register_pass('process_fixed_point_quantizer_layer', ProcessFixedPointQuantizerLayer)
-    backend.register_template(ProcessFixedPointQuantizerCall)
-    backend.register_template(ProcessUnaryLUTCall)

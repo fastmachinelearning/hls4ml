@@ -119,8 +119,6 @@ class PoolingFunctionTemplate(FunctionCallTemplate):
 
     def format(self, node):
         params = self._default_function_params(node)
-        if node.get_attr('data_format') == 'channels_first':
-            raise Exception('channels_first not supported for Altera')
         params['data_format'] = 'cl'
         return self.templates[node.class_name].format(**params)
 
@@ -137,8 +135,6 @@ class PoolingTaskSequenceTemplate(TaskSequenceTemplate):
 
     def format(self, node):
         params = self._default_function_params(node)
-        if node.get_attr('data_format') == 'channels_first':
-            raise Exception('channels_first not supported for Altera')
         params['data_format'] = 'cl'
         return self.templates[node.class_name].format(**params)
 

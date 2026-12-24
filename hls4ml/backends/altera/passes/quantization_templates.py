@@ -1,17 +1,26 @@
-from hls4ml.backends.altera.altera_template import StreamFunctionCallTemplate, TaskSequenceTemplate
+from hls4ml.backends.altera.altera_template import (
+    ParameterConfigTemplate,
+    StreamFunctionCallTemplate,
+    TaskSequenceTemplate,
+    constant_parameters_cpp,
+)
 from hls4ml.backends.altera.passes.core_templates import (
     batchnorm_config_template,
+    batchnorm_constant_parameters,
+    batchnorm_external_stream_function_template,
+    batchnorm_external_task_sequence_template,
     batchnorm_function_template,
     batchnorm_include_list,
     batchnorm_stream_function_template,
     batchnorm_task_sequence_template,
 )
+from hls4ml.backends.altera.passes.external_parameters import get_parameter_types, has_external_parameters
 from hls4ml.backends.backend import get_backend
-from hls4ml.backends.template import FunctionCallTemplate, LayerConfigTemplate
+from hls4ml.backends.template import FunctionCallTemplate
 from hls4ml.model.optimizer.passes.qkeras import ApplyAlpha
 
 
-class ApplyAlphaConfigTemplate(LayerConfigTemplate):
+class ApplyAlphaConfigTemplate(ParameterConfigTemplate):
     def __init__(self):
         super().__init__(ApplyAlpha)
         self.template = batchnorm_config_template
@@ -22,6 +31,7 @@ class ApplyAlphaConfigTemplate(LayerConfigTemplate):
         params['product_type'] = get_backend('Altera').product_type(
             node.get_input_variable().type.precision, node.get_weights('scale').type.precision
         )
+        params['constant_parameters'] = constant_parameters_cpp(node, batchnorm_constant_parameters)
 
         return self.template.format(**params)
 
@@ -46,6 +56,9 @@ class ApplyAlphaTaskSequenceTemplate(TaskSequenceTemplate):
 
     def format(self, node):
         params = self._default_function_params(node)
+        if has_external_parameters(node):
+            params['param_types'] = get_parameter_types(node)
+            return batchnorm_external_task_sequence_template.format(**params)
 
         return self.template.format(**params)
 
@@ -59,5 +72,7 @@ class ApplyAlphaStreamFunctionTemplate(StreamFunctionCallTemplate):
         params = self._default_function_params(node)
         params['scale'] = node.get_weights('scale').name
         params['bias'] = node.get_weights('bias').name
+        if has_external_parameters(node):
+            return batchnorm_external_stream_function_template.format(**params)
 
         return self.template.format(**params)

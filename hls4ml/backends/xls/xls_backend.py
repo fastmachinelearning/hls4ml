@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 from numpy.typing import ArrayLike, NDArray
 
-from hls4ml.backends.xls.xls_types import float_to_significand
+from hls4ml.backends.xls.xls_types import XLSFixedPointPrecisionDefinitionBase, float_to_significand
 from hls4ml.model.types import FixedPrecisionType
 from hls4ml.utils.dependency import requires
 
@@ -21,7 +21,8 @@ import numpy as np
 
 from hls4ml.backends import FPGABackend
 from hls4ml.model.flow import register_flow
-from hls4ml.model.optimizer import get_backend_passes
+from hls4ml.model.layers import Softmax
+from hls4ml.model.optimizer import get_backend_passes, layer_optimizer
 
 
 class XLSBackend(FPGABackend):
@@ -38,11 +39,12 @@ class XLSBackend(FPGABackend):
 
     def _register_flows(self) -> None:
         initializers: list = self._get_layer_initializers()
-        init_flow: str = register_flow('init_layers', initializers, requires=['optimize'], backend=self.name)
+        init_flow: str = register_flow('init_layers', initializers, requires=['check_support'], backend=self.name)
 
         quantization_passes = [
             # 'xls:merge_batch_norm_quantized_tanh',
             # 'xls:quantize_dense_output',
+            'xls:merge_ternary_threshold',
             'fuse_consecutive_batch_normalization',
             'xls:xnor_pooling',
         ]
@@ -122,6 +124,10 @@ class XLSBackend(FPGABackend):
         ]
 
         self._default_flow = register_flow('ip', None, requires=ip_flow_requirements, backend=self.name)
+
+    @layer_optimizer(Softmax)
+    def init_softmax(self, layer):
+        self.validate_softmax_axis(layer, last_axis_only=True)
 
     def get_default_flow(self) -> str:
         return self._default_flow
@@ -220,10 +226,6 @@ class XLSBackend(FPGABackend):
     def compile(self, model: ModelGraph) -> None:
         import xls
 
-        io_type = model.config.get_config_value('IOType')
-        if io_type != 'io_parallel':
-            raise NotImplementedError(f'XLS backend only supports IOType: io_parallel, but got: {io_type}')
-
         kernel_name = model.config.get_project_name()
         firmware_dir = Path(f'{model.config.get_output_dir()}') / 'firmware'
         path_no_ext = firmware_dir / kernel_name
@@ -267,17 +269,19 @@ class XLSBackend(FPGABackend):
     @staticmethod
     @requires('xls')
     def _xls_ir_to_float(
-        x, precision: FixedPrecisionType | Iterable[FixedPrecisionType], dtype: np.typing.DTypeLike
+        x,
+        precision: XLSFixedPointPrecisionDefinitionBase | Iterable[XLSFixedPointPrecisionDefinitionBase],
+        dtype: np.typing.DTypeLike,
     ) -> ArrayLike | tuple[ArrayLike, ...]:
         import xls
 
         # x: xls.Value
         match x.get_kind():
             case xls.c_api.ValueKind.BITS:
-                assert isinstance(precision, FixedPrecisionType), (
-                    f'Precision must be FixedPrecisionType, got {type(precision)}'
+                assert isinstance(precision, XLSFixedPointPrecisionDefinitionBase), (
+                    f'Precision must be XLSFixedPointPrecisionDefinitionBase, got {type(precision)}'
                 )
-                return XLSBackend._bits_to_int(x.get_bits()) / (2**precision.fractional)
+                return XLSBackend._bits_to_int(x.get_bits()) * 2.0**precision.xls_binary_exponent
             case xls.c_api.ValueKind.ARRAY:
                 return np.asarray(
                     [XLSBackend._xls_ir_to_float(x.get_element(i), precision, dtype) for i in range(x.get_element_count())],

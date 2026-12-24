@@ -8,6 +8,8 @@ import numpy as np
 
 from hls4ml.writer.vitis_writer import VitisWriter
 
+COYOTE_DIR = Path(__file__).parent.parent / 'contrib' / 'Coyote'
+
 
 class CoyoteWriter(VitisWriter):
     def __init__(self):
@@ -20,8 +22,9 @@ class CoyoteWriter(VitisWriter):
         Args:
             model (ModelGraph): the hls4ml model
         """
-        filedir = Path(__file__).parent
-        copytree(filedir / '../contrib/Coyote/', Path(model.config.get_output_dir()) / 'Coyote', dirs_exist_ok=True)
+        # A git submodule, so empty in a clone without submodules and absent from the hls4ml package. Only build() needs it.
+        if COYOTE_DIR.is_dir():
+            copytree(COYOTE_DIR, Path(model.config.get_output_dir()) / 'Coyote', dirs_exist_ok=True)
 
     def restructure_dir(self, model):
         """
@@ -261,8 +264,6 @@ class CoyoteWriter(VitisWriter):
 
         model_inputs = model.get_input_variables()
         model_outputs = model.get_output_variables()
-        if len(model_inputs) > 1 or len(model_outputs) > 1:
-            raise RuntimeError('Coyote backend currently only supports one input and one output')
 
         fout_lines = []
         for line in lines:
@@ -341,8 +342,6 @@ class CoyoteWriter(VitisWriter):
 
         model_inputs = model.get_input_variables()
         model_outputs = model.get_output_variables()
-        if len(model_inputs) > 1 or len(model_outputs) > 1:
-            raise RuntimeError('Coyote backend currently only supports one input and one output')
 
         fout_lines = []
         for line in lines:
@@ -440,8 +439,6 @@ class CoyoteWriter(VitisWriter):
 
         model_inputs = model.get_input_variables()
         model_outputs = model.get_output_variables()
-        if len(model_inputs) > 1 or len(model_outputs) > 1:
-            raise RuntimeError('Coyote backend currently only supports one input and one output')
 
         fout_lines = []
         for line in lines:

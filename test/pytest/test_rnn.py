@@ -189,6 +189,14 @@ def create_model_accuracy(rnn_layer, return_sequences):
         (GRU, 'Vitis', 'io_stream', 'resource'),
         (GRU, 'Vitis', 'io_stream', 'latency'),
         (GRU, 'Altera', 'io_stream', 'resource'),
+        (LSTM, 'Catapult', 'io_parallel', 'resource'),
+        (LSTM, 'Catapult', 'io_parallel', 'latency'),
+        (LSTM, 'Catapult', 'io_stream', 'resource'),
+        (LSTM, 'Catapult', 'io_stream', 'latency'),
+        (GRU, 'Catapult', 'io_parallel', 'resource'),
+        (GRU, 'Catapult', 'io_parallel', 'latency'),
+        (GRU, 'Catapult', 'io_stream', 'resource'),
+        (GRU, 'Catapult', 'io_stream', 'latency'),
         (Bidirectional, 'Vivado', 'io_parallel', 'resource'),
         (Bidirectional, 'Vivado', 'io_parallel', 'latency'),
         (Bidirectional, 'Vitis', 'io_parallel', 'resource'),
@@ -223,6 +231,14 @@ def create_model_accuracy(rnn_layer, return_sequences):
         'GRU-Vitis-io_stream-resource',
         'GRU-Vitis-io_stream-latency',
         'GRU-Altera-io_stream-resource',
+        'LSTM-Catapult-io_parallel-resource',
+        'LSTM-Catapult-io_parallel-latency',
+        'LSTM-Catapult-io_stream-resource',
+        'LSTM-Catapult-io_stream-latency',
+        'GRU-Catapult-io_parallel-resource',
+        'GRU-Catapult-io_parallel-latency',
+        'GRU-Catapult-io_stream-resource',
+        'GRU-Catapult-io_stream-latency',
         'Bidirectional-Vivado-io_parallel-resource',
         'Bidirectional-Vivado-io_parallel-latency',
         'Bidirectional-Vitis-io_parallel-resource',
@@ -610,17 +626,17 @@ def test_rnn_linear_activation(test_case_id, rnn_layer, backend):
 
 
 @pytest.mark.parametrize(
-    'make_layer, attribute, activation',
+    'make_layer, rule, activation',
     [
-        (lambda: SimpleRNN(4, activation='elu', name='rnn'), 'Activation', 'elu'),
-        (lambda: LSTM(4, recurrent_activation='hard_sigmoid', name='rnn'), 'Recurrent activation', 'hard_sigmoid'),
-        (lambda: GRU(4, activation='softsign', name='rnn'), 'Activation', 'softsign'),
-        (lambda: Bidirectional(LSTM(4, activation='elu'), name='rnn'), 'Forward activation', 'elu'),
+        (lambda: SimpleRNN(4, activation='elu', name='rnn'), 'SimpleRNN.activation', 'elu'),
+        (lambda: LSTM(4, recurrent_activation='hard_sigmoid', name='rnn'), 'LSTM.recurrent_activation', 'hard_sigmoid'),
+        (lambda: GRU(4, activation='softsign', name='rnn'), 'GRU.activation', 'softsign'),
+        (lambda: Bidirectional(LSTM(4, activation='elu'), name='rnn'), 'Bidirectional.forward_activation', 'elu'),
     ],
     ids=['SimpleRNN', 'LSTM', 'GRU', 'Bidirectional'],
 )
 @pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
-def test_rnn_unsupported_activation(test_case_id, make_layer, attribute, activation, backend):
+def test_rnn_unsupported_activation(test_case_id, make_layer, rule, activation, backend):
     """Recurrent layers stop the conversion for an activation they do not implement."""
 
     model = Sequential()
@@ -629,7 +645,7 @@ def test_rnn_unsupported_activation(test_case_id, make_layer, attribute, activat
 
     hls_config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend=backend)
     output_dir = str(test_root_path / test_case_id)
-    with pytest.raises(NotImplementedError, match=f'{attribute} "{activation}"'):
+    with pytest.raises(NotImplementedError, match=f"{backend}.{rule}, .*'{activation}'"):
         hls4ml.converters.convert_from_keras_model(model, hls_config=hls_config, output_dir=output_dir, backend=backend)
 
 

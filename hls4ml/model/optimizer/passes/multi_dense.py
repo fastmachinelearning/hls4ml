@@ -18,16 +18,25 @@ class ReplaceMultidimensionalDenseWithConv(OptimizerPass):
         dim = len(node.get_input_variable().shape) - 1
         input_shape = node.get_input_variable().shape
 
+        # Read the current weights, not the *_data attributes: earlier passes may have fused a scale or bias into them
+        weight = node.weights['weight'].data_unquantized
+        bias = node.weights['bias'].data_unquantized
+        if node.get_attr('bias_data') is None and not np.any(bias):
+            bias = None
+
         conv_attrs = {
             'data_format': 'channels_last',
             'n_chan': input_shape[-1],
             'n_filt': node.get_attr('n_out'),
-            'weight_data': np.expand_dims(node.get_attr('weight_data'), axis=tuple(range(dim))),
-            'bias_data': node.get_attr('bias_data'),
+            'weight_data': np.expand_dims(weight, axis=tuple(range(dim))),
+            'bias_data': bias,
         }
 
         if (pf := node.get_attr('parallelization_factor', None)) is not None:
             conv_attrs['parallelization_factor'] = pf
+
+        if external_parameters := node.get_attr('external_parameters'):
+            conv_attrs['external_parameters'] = external_parameters
 
         if dim == 1:
             conv_attrs.update(
