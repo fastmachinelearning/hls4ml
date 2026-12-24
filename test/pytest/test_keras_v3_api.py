@@ -660,6 +660,28 @@ def test_relu_max_value(test_case_id, backend, io_type):
     np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0, atol=0.05)
 
 
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+def test_selu_slope(test_case_id, backend, io_type):
+    # The slope for positive inputs, 1.0507, does not fit in the input type
+    model = keras.Sequential([keras.layers.Input((8,), name='inp'), Activation('selu')])
+
+    X_input = np.arange(800).reshape(100, 8) / 1024
+    keras_prediction = model.predict(X_input, verbose=0)  # type: ignore
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend=backend)
+    config['LayerName']['inp']['Precision']['result'] = 'fixed<16,1>'
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type
+    )
+    hls_model.compile()
+
+    hls_prediction = hls_model.predict(X_input)
+
+    np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0, atol=0.005)
+
+
 def test_relu_rejects_max_value_combo(test_case_id):
     model = keras.Sequential([keras.layers.Input((8,)), Dense(4), keras.layers.ReLU(max_value=6.0, negative_slope=0.1)])
     with pytest.raises(NotImplementedError, match='max_value'):
