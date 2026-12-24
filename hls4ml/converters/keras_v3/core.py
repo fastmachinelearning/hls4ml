@@ -75,6 +75,7 @@ class ActivationHandler(KerasV3LayerHandler):
                 config['n_inner'] = n_inner
             case keras.activations.hard_sigmoid:
                 class_name = 'HardActivation'
+                config['slope'] = 1 / 6  # It was 0.2 in Keras 2
             case keras.activations.leaky_relu:
                 class_name = 'LeakyReLU'
                 signature = inspect.signature(keras.activations.leaky_relu)
