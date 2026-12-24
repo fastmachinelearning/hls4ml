@@ -1,5 +1,8 @@
 """Test numerical profiling with Keras v3 models."""
 
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -196,6 +199,22 @@ def test_keras_v3_compare_multiple_inputs(test_case_id):
     f = compare(model, hls_model, X_test)
 
     assert f is not None
+
+
+@pytest.mark.skipif(not __keras_profiling_enabled__, reason='Keras 3.0 or higher is required')
+def test_keras_v3_compare_torch_backend(test_case_id):
+    """Test that compare() treats a Keras model as Keras when the torch backend makes it a torch.nn.Module too."""
+    pytest.importorskip('torch')
+    test_dir = Path(__file__).parent
+    script = (
+        'from test_keras_v3_profiling import _multiple_inputs_data, _multiple_inputs_models, compare\n'
+        f'model, hls_model = _multiple_inputs_models({str(test_dir / test_case_id)!r})\n'
+        "compare(model, hls_model, _multiple_inputs_data('list'))\n"
+    )
+    env = {**os.environ, 'KERAS_BACKEND': 'torch'}
+    result = subprocess.run([sys.executable, '-c', script], cwd=test_dir, env=env, capture_output=True, text=True)
+
+    assert result.returncode == 0, result.stderr
 
 
 def _single_layer_model(activation, api='functional'):
