@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 from numpy.typing import ArrayLike, NDArray
 
-from hls4ml.backends.xls.xls_types import float_to_significand
+from hls4ml.backends.xls.xls_types import XLSFixedPointPrecisionDefinitionBase, float_to_significand
 from hls4ml.model.types import FixedPrecisionType
 from hls4ml.utils.dependency import requires
 
@@ -44,6 +44,7 @@ class XLSBackend(FPGABackend):
         quantization_passes = [
             # 'xls:merge_batch_norm_quantized_tanh',
             # 'xls:quantize_dense_output',
+            'xls:merge_ternary_threshold',
             'fuse_consecutive_batch_normalization',
             'xls:xnor_pooling',
         ]
@@ -268,17 +269,19 @@ class XLSBackend(FPGABackend):
     @staticmethod
     @requires('xls')
     def _xls_ir_to_float(
-        x, precision: FixedPrecisionType | Iterable[FixedPrecisionType], dtype: np.typing.DTypeLike
+        x,
+        precision: XLSFixedPointPrecisionDefinitionBase | Iterable[XLSFixedPointPrecisionDefinitionBase],
+        dtype: np.typing.DTypeLike,
     ) -> ArrayLike | tuple[ArrayLike, ...]:
         import xls
 
         # x: xls.Value
         match x.get_kind():
             case xls.c_api.ValueKind.BITS:
-                assert isinstance(precision, FixedPrecisionType), (
-                    f'Precision must be FixedPrecisionType, got {type(precision)}'
+                assert isinstance(precision, XLSFixedPointPrecisionDefinitionBase), (
+                    f'Precision must be XLSFixedPointPrecisionDefinitionBase, got {type(precision)}'
                 )
-                return XLSBackend._bits_to_int(x.get_bits()) / (2**precision.fractional)
+                return XLSBackend._bits_to_int(x.get_bits()) * 2.0**precision.xls_binary_exponent
             case xls.c_api.ValueKind.ARRAY:
                 return np.asarray(
                     [XLSBackend._xls_ir_to_float(x.get_element(i), precision, dtype) for i in range(x.get_element_count())],
