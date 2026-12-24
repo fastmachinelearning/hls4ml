@@ -19,6 +19,7 @@ from keras.layers import (
     Dense,
     DepthwiseConv1D,
     DepthwiseConv2D,
+    LayerNormalization,
     LeakyReLU,
     MaxPooling1D,
     MaxPooling2D,
@@ -871,3 +872,24 @@ def test_keras3_no_keras2_deprecation_warning(test_case_id):
         warnings.simplefilter('always')
         hls4ml.converters.convert_from_keras_model(model, backend='Vitis', output_dir=str(test_root_path / test_case_id))
     assert not [w for w in caught if 'Keras 2 frontend is deprecated' in str(w.message)]
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+def test_layernorm_input_range(test_case_id, backend):
+    """Inputs whose sums or variance are well above 1 were saturated or clipped to the end of the lookup table."""
+    model = keras.Sequential([keras.layers.Input((4, 64)), LayerNormalization()])
+    scale = np.array([0.25, 0.5, 1, 4, 8], dtype='float32')[:, None, None]
+    X_input = np.random.default_rng(0).standard_normal((5, 4, 64)).astype('float32') * scale
+    X_input = np.ascontiguousarray(np.concatenate([X_input, X_input + 3]))
+
+    config = hls4ml.utils.config_from_keras_model(
+        model, granularity='name', default_precision='fixed<32,16>', backend=backend
+    )
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend=backend
+    )
+    hls_model.compile()
+
+    keras_prediction = keras.ops.convert_to_numpy(model(X_input))
+    hls_prediction = np.reshape(hls_model.predict(X_input), keras_prediction.shape)
+    np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0.0, atol=5e-2)

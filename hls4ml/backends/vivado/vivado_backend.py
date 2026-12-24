@@ -127,7 +127,7 @@ class VivadoBackend(FPGABackend):
                 TypeAttribute(
                     'table',
                     default=FixedPrecisionType(
-                        8, 5, signed=False, rounding_mode=RoundingMode.RND_CONV, saturation_mode=SaturationMode.SAT
+                        16, 6, signed=False, rounding_mode=RoundingMode.RND_CONV, saturation_mode=SaturationMode.SAT
                     ),
                     description=descriptions.table_type,
                 )
@@ -136,7 +136,7 @@ class VivadoBackend(FPGABackend):
                 TypeAttribute(
                     'accum',
                     default=FixedPrecisionType(
-                        14, 4, signed=True, rounding_mode=RoundingMode.RND_CONV, saturation_mode=SaturationMode.SAT
+                        32, 16, signed=True, rounding_mode=RoundingMode.RND_CONV, saturation_mode=SaturationMode.SAT
                     ),
                     description=descriptions.accum_type,
                 )
