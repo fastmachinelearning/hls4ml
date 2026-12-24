@@ -108,3 +108,34 @@ def test_activation_table_wide_input(test_case_id, activation, precision):
     hls_prediction = hls_model.predict(X).reshape(keras_prediction.shape)
 
     np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0, atol=4e-2)
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Catapult', 'Altera'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+def test_hard_tanh(test_case_id, backend, io_type):
+    """A hard_tanh HardActivation as the PyTorch PQuant frontend creates it, which is clip(x, -1, 1)."""
+    layers = [
+        {'class_name': 'InputLayer', 'name': 'input_1', 'input_shape': [8]},
+        {
+            'class_name': 'HardActivation',
+            'name': 'hard_tanh',
+            'inputs': ['input_1'],
+            'activation': 'hard_tanh',
+            'slope': 0.5,
+            'shift': 0.5,
+        },
+    ]
+    config = {
+        'Backend': backend,
+        'IOType': io_type,
+        'OutputDir': str(test_root_path / test_case_id),
+        'ProjectName': 'myproject',
+        'HLSConfig': {'Model': {'Precision': 'fixed<16,6>', 'ReuseFactor': 1}},
+    }
+    hls_model = hls4ml.model.ModelGraph.from_layer_list(config, layers)
+    hls_model.compile()
+
+    X = np.linspace(-3, 3, 64).reshape(8, 8)
+    hls_prediction = hls_model.predict(X).reshape(X.shape)
+
+    np.testing.assert_allclose(hls_prediction, np.clip(X, -1, 1), rtol=0, atol=0.01)

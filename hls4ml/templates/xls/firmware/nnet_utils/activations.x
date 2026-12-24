@@ -320,23 +320,26 @@ pub fn binary_tanh<
 }
 
 // ternary_tanh(x) =
-//   -1 | x <= -1
-//   0  | -1 < x <= 1
-//   1  | x > 1
+//   -1 | x <= -threshold
+//   0  | -threshold < x < threshold
+//   1  | x >= threshold
 pub fn ternary_tanh<
     NB_OUT: u32, BE_OUT: s32, ROUNDING: RoundingMode, OVERFLOW: OverflowMode,
-    NB_IN: u32, BE_IN: s32, DIM: u32>(
-        x: FixedPoint<NB_IN, BE_IN>[DIM]
+    NB_IN: u32, BE_IN: s32, DIM: u32,
+    NB_T: u32, BE_T: s32>(
+        x: FixedPoint<NB_IN, BE_IN>[DIM],
+        threshold: FixedPoint<NB_T, BE_T>
     ) -> FixedPoint<NB_OUT, BE_OUT>[DIM] {
 
     let ZERO = fixed_point::from_integer(s2:0);
     let ONE = fixed_point::from_integer(s2:1);
     let MINUS_ONE = fixed_point::from_integer(s2:-1);
+    let minus_threshold = fixed_point_util::negate(threshold);
 
     for (i, acc) in 0..DIM {
-        let y = if (fixed_point_util::greater(x[i], ONE))
+        let y = if (fixed_point_util::greater_or_equal(x[i], threshold))
             { ONE }
-        else if (fixed_point_util::greater(x[i], MINUS_ONE))
+        else if (fixed_point_util::greater(x[i], minus_threshold))
             { ZERO }
         else
             { MINUS_ONE };
