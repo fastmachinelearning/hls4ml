@@ -70,7 +70,8 @@ and Catapult add `optimize`, `streaming` and `quantization`, while Libero regist
 Vitis adds `validation` on top of the ones it inherits from Vivado. Libero is the useful minimal example.
 
 Do not confuse a backend's own `<backend>:optimize` with the unprefixed core `optimize` flow registered in
-`model/optimizer/__init__.py`. Every backend's `init_layers` requires the **core** one.
+`model/optimizer/__init__.py`. Every backend's `init_layers` requires the core `check_support` flow, which
+requires the **core** `optimize` (see [Refusing unsupported cases](#refusing-unsupported-cases)).
 
 Ordering rules worth memorizing:
 
@@ -136,6 +137,30 @@ The user writes the name in pascal case in the config (`ParallelizationFactor`);
 Give the attribute a `description=` from `hls4ml/utils/attribute_descriptions.py`, and regenerate
 `docs/ir/attributes.rst` as [CONTRIBUTING.md](../CONTRIBUTING.md) describes.
 
+## Refusing unsupported cases
+
+Each backend lists what it supports in `backends/<backend>/supported_features.yaml`. A layer without an entry
+is refused, and each limitation under a layer names a case the backend does not support, with the conditions
+under `when` that must all hold. The pass `check_supported_features`
+(`model/optimizer/passes/check_supported_features.py`) checks the model against the table in the core
+`check_support` flow, after the core `optimize` flow and before any pass of the backend, and lists every
+problem in one error. `docs/backend/supported_features.rst` describes the format.
+
+- A case a backend does not support goes into its table, not into an initializer or a template. A custom
+  layer passes its limitations to `register_feature` in the same format.
+- The check runs before the initializers, so a condition reads an attribute as the parser and the
+  configuration set it. `io_type`, `strategy` and `reuse_factor` are read from the configuration, as the
+  backends read them. A value that an initializer computes later cannot be tested.
+- Keep in code only the checks a table cannot express: those that depend on layer sizes or shapes, on
+  precision, or on how the layers are connected, such as Softmax along an axis other than the last. Raise an
+  exception there, not an assert.
+- Base a limitation on a failure you reproduced — a compile error, a C++ assert or a wrong result — not on
+  reading the code alone. A kernel that adds a case the table refuses should narrow or remove the limitation
+  in the same change.
+- A condition on a value that is never set never holds, so a misspelled name turns its limitation off without
+  an error. `test/pytest/test_supported_features.py` checks every name against the attributes the layer
+  declares.
+
 ## Worked example in the tree: the distributed arithmetic strategy
 
 A strategy implemented end to end as passes, useful as a template to copy. The machinery it uses is core to
@@ -150,13 +175,13 @@ attribute names change.
 - Ordering is the interesting part. The codegen pass is registered in the `optimize` flow **after**
   `infer_precision_types`, because it needs final types to generate code from. The template passes are
   registered in `specific_types`, after `transform_types` and `set_pipeline_style`.
-- `VivadoBackend.init_dense` has a `distributed_arithmetic` branch that sets the attribute and raises when
-  the strategy is combined with a reuse factor it cannot support — validation belongs at the point the
-  attribute is set, not in the generated code.
+- `VivadoBackend.init_dense` has a `distributed_arithmetic` branch that only sets the attribute. The reuse
+  factors the strategy cannot use are refused before it runs, by the `da_reuse_factor` limitation in the
+  backend's `supported_features.yaml`.
 - `DenseConfigTemplate.match` returns `False` for this strategy, so the common Dense template steps aside and
   the strategy's own template runs instead. This is how a strategy replaces generated code wholesale.
-- `backends/vitis/passes/feature_check.py` shows the shape of validation passes: match the unsupported
-  combination, then either warn and correct the attribute or raise.
+- `backends/vitis/passes/feature_check.py` shows the shape of a pass that warns and corrects an attribute. A
+  case that must stop the conversion is a limitation in the table instead.
 
 `backends/vivado/passes/unrolled_codegen.py` with the `resource_unrolled` strategy is a second example of the
 same pattern at smaller scale.

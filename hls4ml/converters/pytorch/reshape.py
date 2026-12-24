@@ -1,6 +1,6 @@
 import numpy as np
 
-from hls4ml.converters.pytorch_to_hls import pytorch_handler
+from hls4ml.converters.pytorch_to_hls import get_call_arg, pytorch_handler
 from hls4ml.converters.utils import parse_data_format
 
 reshape_layers = ['View']
@@ -45,15 +45,15 @@ def parse_squeeze_layer(operation, layer_name, input_names, input_shapes, node, 
     layer['inputs'] = input_names
 
     if len(node.args) > 1 or len(node.kwargs) > 0:  # 'dim' argument is specified
-        output_shape = [i for i in input_shapes[0]]
         squeeze_dim = node.kwargs.get('dim', None)
         if squeeze_dim is None:
             squeeze_dim = node.args[1]
-        if isinstance(squeeze_dim, tuple):
-            for dim in squeeze_dim:
-                del output_shape[dim]
-        else:
-            del output_shape[squeeze_dim]
+        if not isinstance(squeeze_dim, (tuple, list)):
+            squeeze_dim = (squeeze_dim,)
+        rank = len(input_shapes[0])
+        squeeze_dims = {dim % rank for dim in squeeze_dim}
+        # As in PyTorch, a listed dimension is only removed if its size is 1
+        output_shape = [size for i, size in enumerate(input_shapes[0]) if not (i in squeeze_dims and size == 1)]
     else:
         output_shape = [i for i in input_shapes[0] if i != 1]
 
@@ -94,6 +94,37 @@ def parse_unsqueeze_layer(operation, layer_name, input_names, input_shapes, node
     return layer, output_shape
 
 
+@pytorch_handler('permute', 'transpose', 'swapaxes', 'swapdims')
+def parse_permute_layer(operation, layer_name, input_names, input_shapes, node, class_object, data_reader, config):
+    assert operation in ['permute', 'transpose', 'swapaxes', 'swapdims']
+
+    layer = {}
+    layer['class_name'] = 'Transpose'
+    layer['name'] = layer_name
+    layer['inputs'] = input_names
+
+    ndim = len(input_shapes[0])
+    if operation == 'permute':
+        dims = node.args[1:] if len(node.args) > 1 else node.kwargs['dims']
+        if len(dims) == 1 and isinstance(dims[0], (tuple, list)):
+            dims = dims[0]
+        perm = [d % ndim for d in dims]
+    else:
+        dim0 = get_call_arg(node, 1, 'axis0' if operation == 'swapaxes' else 'dim0')
+        dim1 = get_call_arg(node, 2, 'axis1' if operation == 'swapaxes' else 'dim1')
+        perm = list(range(ndim))
+        perm[dim0 % ndim], perm[dim1 % ndim] = perm[dim1 % ndim], perm[dim0 % ndim]
+
+    if perm[0] != 0:
+        raise NotImplementedError(f'Layer {layer_name}: {operation} that moves the batch dimension is not supported.')
+
+    # The batch dimension is not part of the hls4ml tensor
+    layer['perm'] = [d - 1 for d in perm[1:]]
+    output_shape = [input_shapes[0][d] for d in perm]
+
+    return layer, output_shape
+
+
 @pytorch_handler('Flatten')
 def parse_flatten_layer(operation, layer_name, input_names, input_shapes, node, class_object, data_reader, config):
     assert operation == 'Flatten'
@@ -105,20 +136,17 @@ def parse_flatten_layer(operation, layer_name, input_names, input_shapes, node, 
     if node.op == 'call_module':
         start_dim = class_object.start_dim
         end_dim = class_object.end_dim
-        if end_dim + 1 == 0 or end_dim + 1 > len(input_shapes[0]):
-            end_dim = len(input_shapes[0])
-        else:
-            end_dim = end_dim + 1
     else:
-        start_dim = node.args[1]
-        if len(node.args) == 3:
-            end_dim = node.args[2]
-        else:
-            end_dim = -1
-        if end_dim + 1 == 0 or end_dim + 1 > len(input_shapes[0]):
-            end_dim = len(input_shapes[0])
-        else:
-            end_dim = end_dim + 1
+        start_dim = get_call_arg(node, 1, 'start_dim', 0)
+        end_dim = get_call_arg(node, 2, 'end_dim', -1)
+
+    if start_dim % len(input_shapes[0]) == 0:
+        raise NotImplementedError(f'Layer {layer_name}: {operation} over the batch dimension is not supported.')
+
+    if end_dim + 1 == 0 or end_dim + 1 > len(input_shapes[0]):
+        end_dim = len(input_shapes[0])
+    else:
+        end_dim = end_dim + 1
 
     layer['target_shape'] = (
         input_shapes[0][0:start_dim] + [np.prod(input_shapes[0][start_dim:end_dim])] + input_shapes[0][end_dim:]

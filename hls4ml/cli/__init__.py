@@ -1,11 +1,10 @@
 #!/usr/bin/env python
 
 import argparse
-import json
 import os
 import sys
+import warnings
 
-import h5py
 import yaml
 
 import hls4ml
@@ -21,6 +20,13 @@ hls4ml_description = """
 
 
 def main():
+    warnings.warn(
+        'The hls4ml command line interface is deprecated and will be removed after hls4ml 1.4.0, together with the '
+        'Keras 2 frontend and the Vivado backend. Use the Python API instead.',
+        FutureWarning,
+        stacklevel=2,
+    )
+
     parser = argparse.ArgumentParser(description=hls4ml_description, formatter_class=argparse.RawDescriptionHelpFormatter)
     subparsers = parser.add_subparsers()
 
@@ -42,7 +48,7 @@ def main():
     config_parser.add_argument('-d', '--dir', help='Project output directory', default='my-hls-test')
     config_parser.add_argument('-f', '--fpga', help='FPGA part', default='xcvu13p-flga2577-2-e')
     config_parser.add_argument('-bo', '--board', help='Board used.', default='pynq-z2')
-    config_parser.add_argument('-ba', '--backend', help='Backend to use (Vivado, VivadoAccelerator)', default='Vivado')
+    config_parser.add_argument('-ba', '--backend', help='Backend to use (e.g. Vitis, VivadoAccelerator)', default='Vitis')
     config_parser.add_argument('-c', '--clock', help='Clock frequency (ns)', type=int, default=5)
     config_parser.add_argument(
         '-g', '--granularity', help='Granularity of configuration. One of "model", "type" or "name"', default='model'
@@ -93,38 +99,33 @@ def _config(args, extra_args):
     )
 
     if args.model.endswith('.h5'):
+        import keras
+
         config['KerasH5'] = args.model
-
-        with h5py.File(args.model, mode='r') as h5file:
-            # Load the configuration from h5 using json's decode
-            model_arch = h5file.attrs.get('model_config')
-            if model_arch is None:
-                print('No model found in the provided h5 file.')
-                sys.exit(1)
-            else:
-                model_arch = json.loads(model_arch.decode('utf-8'))
-
-            config['HLSConfig'] = hls4ml.utils.config_from_keras_model(
-                model_arch,
-                granularity=args.granularity,
-                default_precision=args.precision,
-                default_reuse_factor=args.reuse_factor,
-            )
+        keras_model = keras.models.load_model(args.model)
+        config['HLSConfig'] = hls4ml.utils.config_from_keras_model(
+            keras_model,
+            granularity=args.granularity,
+            default_precision=args.precision,
+            default_reuse_factor=args.reuse_factor,
+        )
     elif args.model.endswith('.json'):
         if args.weights is None:
             print('Weights file (-w or --weights) must be provided when parsing from JSON file.')
             sys.exit(1)
+        import keras
+
         config['KerasJson'] = args.model
         config['KerasH5'] = args.weights
-
         with open(args.model) as json_file:
-            model_arch = json.load(json_file)
-            config['HLSConfig'] = hls4ml.utils.config_from_keras_model(
-                model_arch,
-                granularity=args.granularity,
-                default_precision=args.precision,
-                default_reuse_factor=args.reuse_factor,
-            )
+            keras_model = keras.models.model_from_json(json_file.read())
+        keras_model.load_weights(args.weights)
+        config['HLSConfig'] = hls4ml.utils.config_from_keras_model(
+            keras_model,
+            granularity=args.granularity,
+            default_precision=args.precision,
+            default_reuse_factor=args.reuse_factor,
+        )
     elif args.model.endswith('.onnx'):
         print('Creating configuration for ONNX models is not supported yet.')
         sys.exit(1)
@@ -164,6 +165,7 @@ def _build(args, extra_args):
 
     backend_map = {}
     backend_map['vivado'] = _build_vivado
+    backend_map['vitis'] = _build_vitis
 
     backend = yamlConfig.get('Backend')
 
@@ -173,47 +175,56 @@ def _build(args, extra_args):
         print(f'Backend {backend} does not support building projects.')
 
 
-def _build_vivado(args, extra_args):
-    vivado_parser = argparse.ArgumentParser(prog=f'hls4ml build -p {args.project}', add_help=False)
-    vivado_parser.add_argument('-c', '--simulation', help='Run C simulation', action='store_true', default=False)
-    vivado_parser.add_argument('-s', '--synthesis', help='Run C/RTL synthesis', action='store_true', default=False)
-    vivado_parser.add_argument('-r', '--co-simulation', help='Run C/RTL co-simulation', action='store_true', default=False)
-    vivado_parser.add_argument('-v', '--validation', help='Run C/RTL validation', action='store_true', default=False)
-    vivado_parser.add_argument('-e', '--export', help='Export IP (implies -s)', action='store_true', default=False)
+def _parse_build_options(args, extra_args):
+    build_parser = argparse.ArgumentParser(prog=f'hls4ml build -p {args.project}', add_help=False)
+    build_parser.add_argument('-c', '--simulation', help='Run C simulation', action='store_true', default=False)
+    build_parser.add_argument('-s', '--synthesis', help='Run C/RTL synthesis', action='store_true', default=False)
+    build_parser.add_argument('-r', '--co-simulation', help='Run C/RTL co-simulation', action='store_true', default=False)
+    build_parser.add_argument('-v', '--validation', help='Run C/RTL validation', action='store_true', default=False)
+    build_parser.add_argument('-e', '--export', help='Export IP (implies -s)', action='store_true', default=False)
     # -l is taken by --list-options of hls4ml build
-    vivado_parser.add_argument(
+    build_parser.add_argument(
         '--vivado-synthesis', help='Run Vivado synthesis (implies -s)', action='store_true', default=False
     )
-    vivado_parser.add_argument(
+    build_parser.add_argument(
         '--pnr',
         help='Run Vivado place and route after Vivado synthesis (implies --vivado-synthesis)',
         action='store_true',
         default=False,
     )
-    vivado_parser.add_argument(
+    build_parser.add_argument(
         '-a',
         '--all',
         help='Run C simulation, C/RTL synthesis, C/RTL co-simulation and Vivado synthesis',
         action='store_true',
     )
-    vivado_parser.add_argument('--reset', help='Remove any previous builds', action='store_true', default=False)
+    build_parser.add_argument('--reset', help='Remove any previous builds', action='store_true', default=False)
 
     if args.list_options:
-        vivado_parser.print_help()
+        build_parser.print_help()
         sys.exit(0)
 
-    vivado_args = vivado_parser.parse_args(extra_args)
+    build_args = build_parser.parse_args(extra_args)
 
-    reset = int(vivado_args.reset)
-    csim = int(vivado_args.simulation)
-    synth = int(vivado_args.synthesis)
-    cosim = int(vivado_args.co_simulation)
-    validation = int(vivado_args.validation)
-    export = int(vivado_args.export)
-    vsynth = int(vivado_args.vivado_synthesis)
-    pnr = int(vivado_args.pnr)
-    if vivado_args.all:
-        csim = synth = cosim = validation = export = vsynth = 1
+    opts = {
+        'reset': build_args.reset,
+        'csim': build_args.simulation,
+        'synth': build_args.synthesis,
+        'cosim': build_args.co_simulation,
+        'validation': build_args.validation,
+        'export': build_args.export,
+        'vsynth': build_args.vivado_synthesis,
+        'fifo_opt': False,
+        'pnr': build_args.pnr,
+    }
+    if build_args.all:
+        opts.update(csim=True, synth=True, cosim=True, validation=True, export=True, vsynth=True)
+
+    return {name: int(value) for name, value in opts.items()}
+
+
+def _build_vivado(args, extra_args):
+    opts = _parse_build_options(args, extra_args)
 
     # Check if vivado_hls is available
     if 'linux' in sys.platform or 'darwin' in sys.platform:
@@ -223,22 +234,26 @@ def _build_vivado(args, extra_args):
             sys.exit(1)
 
     # Every option is given, so none is taken from the build_opt.tcl left by an earlier build() from Python
-    os.system(
-        (
-            'cd {dir} && vivado_hls -f build_prj.tcl "reset={reset} csim={csim} synth={synth} cosim={cosim} '
-            'validation={validation} export={export} vsynth={vsynth} fifo_opt=0 pnr={pnr}"'
-        ).format(
-            dir=args.project,
-            reset=reset,
-            csim=csim,
-            synth=synth,
-            cosim=cosim,
-            validation=validation,
-            export=export,
-            vsynth=vsynth,
-            pnr=pnr,
-        )
-    )
+    tcl_args = ' '.join(f'{name}={value}' for name, value in opts.items())
+    os.system(f'cd {args.project} && vivado_hls -f build_prj.tcl "{tcl_args}"')
+
+
+def _build_vitis(args, extra_args):
+    opts = _parse_build_options(args, extra_args)
+
+    # Check if vitis-run is available
+    if 'linux' in sys.platform or 'darwin' in sys.platform:
+        found = os.system('command -v vitis-run > /dev/null')
+        if found != 0:
+            print('Vitis installation not found. Make sure "vitis-run" is on PATH.')
+            sys.exit(1)
+
+    # vitis-run passes no arguments to the script, so the options go to the build_opt.tcl that build_prj.tcl reads
+    lines = ''.join(f'    {name:<10} {value}\n' for name, value in opts.items())
+    with open(os.path.join(args.project, 'build_opt.tcl'), 'w') as f:
+        f.write('array set opt {\n' + lines + '}\n')
+
+    os.system(f'cd {args.project} && vitis-run --tcl build_prj.tcl --mode hls')
 
 
 def _report(args, extra_args):
@@ -254,6 +269,7 @@ def _report(args, extra_args):
 
     backend_map = {}
     backend_map['vivado'] = _report_vivado
+    backend_map['vitis'] = _report_vivado
 
     backend = yamlConfig.get('Backend')
 

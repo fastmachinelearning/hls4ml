@@ -18,6 +18,7 @@ class SymbolicExpressionBackend(FPGABackend):
         vivado_types_flow = register_flow('specific_types', vivado_types, requires=None, backend=self.name)
 
         validation_passes = [
+            'check_supported_features',
             'symbolicexpression:validate_user_lookup_table',
         ]
         validation_flow = register_flow('validation', validation_passes, requires=None, backend=self.name)
@@ -44,7 +45,7 @@ class SymbolicExpressionBackend(FPGABackend):
         clock_period=5,
         clock_uncertainty=None,
         io_type='io_parallel',
-        compiler='vivado_hls',
+        compiler='vitis_hls',
         hls_include_path=None,
         hls_libs_path=None,
     ):
@@ -54,7 +55,7 @@ class SymbolicExpressionBackend(FPGABackend):
         config['ClockPeriod'] = clock_period if clock_period is not None else 5
         config['ClockUncertainty'] = clock_uncertainty
         config['IOType'] = io_type if io_type is not None else 'io_parallel'
-        config['Compiler'] = compiler if compiler is not None else 'vivado_hls'
+        config['Compiler'] = compiler if compiler is not None else 'vitis_hls'
         if config['ClockUncertainty'] is None:
             if config['Compiler'] == 'vivado_hls':
                 config['ClockUncertainty'] = '12.5%'
@@ -62,14 +63,20 @@ class SymbolicExpressionBackend(FPGABackend):
                 config['ClockUncertainty'] = '27%'
 
         if not all([hls_include_path, hls_libs_path]):
-            # Try to infer the include path from Vivado path
-            bin_path = os.popen(f'command -v {compiler}').read().strip()
+            # Try to infer the include path from the compiler path
+            binary = compiler
+            bin_path = os.popen(f'command -v {binary}').read().strip()
+            if not bin_path and compiler == 'vitis_hls':
+                # Vitis 2025.1 and later have no vitis_hls, the files are next to vitis-run instead
+                binary = 'vitis-run'
+                bin_path = os.popen(f'command -v {binary}').read().strip()
+            tool_path = '/opt/Xilinx/Vivado/2020.1' if compiler == 'vivado_hls' else '/opt/Xilinx/Vitis_HLS/2024.1'
             if hls_include_path is None:
-                hls_include_path = bin_path.replace(f'/bin/{compiler}', '/include')
+                hls_include_path = bin_path.replace(f'/bin/{binary}', '/include')
                 if not os.path.exists(hls_include_path + '/hls_math.h'):
                     raise Exception(
-                        'Vivado HLS header files not found. Make sure you pass the proper path '
-                        'to the "include" directory (for example "/opt/Xilinx/Vivado/2020.1/include").'
+                        f'{compiler} header files not found. Make sure you pass the proper path '
+                        f'to the "include" directory (for example "{tool_path}/include").'
                     )
             elif hls_include_path == '':
                 print(
@@ -77,11 +84,11 @@ class SymbolicExpressionBackend(FPGABackend):
                     'Consider using only LUT approximations.'
                 )
             if hls_libs_path is None:
-                hls_libs_path = bin_path.replace(f'/bin/{compiler}', '/lnx64')
+                hls_libs_path = bin_path.replace(f'/bin/{binary}', '/lnx64')
                 if not os.path.exists(hls_libs_path + '/lib/csim/libhlsmc++-GCC46.so'):
                     raise Exception(
-                        'Vivado HLS libraries not found. Make sure you pass the proper path '
-                        'to the "lnx64" directory (for example "/opt/Xilinx/Vivado/2020.1/lnx64").'
+                        f'{compiler} libraries not found. Make sure you pass the proper path '
+                        f'to the "lnx64" directory (for example "{tool_path}/lnx64").'
                     )
         config['HLSIncludePath'] = hls_include_path
         config['HLSLibsPath'] = hls_libs_path

@@ -3,12 +3,19 @@ from hls4ml.model.optimizer import OptimizerPass
 from hls4ml.model.types import UnspecifiedPrecisionType
 
 
+def joins_model_boundaries(node):
+    """Whether removing the single-input, single-output ``node`` would join a model input or output to another
+    model output, which ``ModelGraph.remove_node`` cannot do."""
+    model = node.model
+    return node.outputs[0] in model.outputs and (node.inputs[0] in model.inputs or node.inputs[0] in model.outputs)
+
+
 class EliminateLinearActivation(OptimizerPass):
     def match(self, node):
-        cast = False
-        if isinstance(node, Activation):
-            cast = node.get_input_variable().type.precision != node.get_output_variable().type.precision
-        return isinstance(node, Activation) and node.get_attr('activation') == 'linear' and not cast
+        if not isinstance(node, Activation) or node.get_attr('activation') != 'linear':
+            return False
+        cast = node.get_input_variable().type.precision != node.get_output_variable().type.precision
+        return not cast and not joins_model_boundaries(node)
 
     def transform(self, model, node):
         model.remove_node(node)
@@ -30,7 +37,11 @@ class MergeLinearActivation(OptimizerPass):
         if isinstance(node, Activation) and node.get_attr('activation') == 'linear':
             parent = node.get_input_node(node.inputs[0])
             safe_parent = isinstance(parent, _safe_parents)
-            return safe_parent and isinstance(parent.get_output_variable().type.precision, UnspecifiedPrecisionType)
+            return (
+                safe_parent
+                and isinstance(parent.get_output_variable().type.precision, UnspecifiedPrecisionType)
+                and not joins_model_boundaries(node)
+            )
         else:
             return False
 

@@ -130,7 +130,8 @@ It looks like this:
    InputData: keras/KERAS_3layer_input_features.dat
    OutputPredictions: keras/KERAS_3layer_predictions.dat
 
-   # Backend section (Vivado backend)
+   # Backend section (Vitis backend)
+   Backend: Vitis
    Part: xcvu13p-flga2577-2-e
    ClockPeriod: 5
    IOType: io_parallel # options: io_parallel/io_stream
@@ -154,8 +155,8 @@ There are a number of configuration options that you have.  Let's go through the
   We also support keras model's file obtained just from ``model.save()``. In this case you can just supply the ``h5`` file in ``KerasH5:`` field.
 * **InputData/OutputPredictions**\ : path to your input/predictions of the model. If none is supplied, then hls4ml will create artificial data for simulation. The data used above in the example can be found `here <https://cernbox.cern.ch/index.php/s/2LTJVVwCYFfkg59>`__. We also support ``npy`` data files. We welcome suggestions on more input data types to support.
 
-The backend-specific section of the configuration depends on the backend. You can get a starting point for the necessary settings using, for example, ``hls4ml.backends.get_backend('Vivado').create_initial_config()``.
-For the Vivado backend, the options are:
+The backend-specific section of the configuration depends on the backend. You can get a starting point for the necessary settings using, for example, ``hls4ml.backends.get_backend('Vitis').create_initial_config()``.
+For the Vitis backend, the options are:
 
 * **Part**\ : the particular FPGA part number that you are considering, here it's a Xilinx Virtex UltraScale+ VU13P FPGA
 * **ClockPeriod**\ : the clock period, in ns, at which your algorithm runs

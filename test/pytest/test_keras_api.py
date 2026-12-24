@@ -360,6 +360,33 @@ def test_conv2d(test_case_id, chans, padds, backend, strategy, io_type, synthesi
         )
 
 
+@pytest.mark.parametrize('conv, input_shape, reuse_factor, max_rf', [(Conv1D, (8, 1), 6, 3), (Conv2D, (6, 6, 1), 18, 9)])
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+def test_conv_resource_reuse_factor_io_parallel(test_case_id, conv, input_shape, reuse_factor, max_rf, backend):
+    """
+    The io_parallel Resource kernels of convolutions support a reuse factor up to the kernel size times the number of
+    input channels, so a larger one is replaced by the closest valid one, see #1669.
+    """
+    model = tf.keras.models.Sequential()
+    model.add(conv(2, 3, input_shape=input_shape, name='conv'))
+    model.compile()
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', default_precision='ap_fixed<24,12>')
+    config['LayerName']['conv']['Strategy'] = 'Resource'
+    config['LayerName']['conv']['ReuseFactor'] = reuse_factor
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=output_dir, backend=backend, io_type='io_parallel'
+    )
+    assert hls_model.graph['conv'].get_attr('reuse_factor') == max_rf
+
+    hls_model.compile()
+    X = np.random.uniform(-1, 1, (20, *input_shape))
+    keras_prediction = model.predict(X)
+    hls_prediction = hls_model.predict(X).reshape(keras_prediction.shape)
+    np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0, atol=1e-2)
+
+
 # Currently only Vivado and Vitis is supported for io_stream.
 @pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
 @pytest.mark.parametrize('io_type', ['io_stream'])
