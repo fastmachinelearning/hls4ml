@@ -17,7 +17,10 @@ def _collect_output_index_paths(node, path=(), paths=None):
     for user in node.users:
         if 'getitem' in user.name:
             if len(user.users) > 0:
-                _collect_output_index_paths(user, path + (user.args[1],), paths)
+                index = user.args[1]
+                if index in (-1, -2):  # the output tuple and the LSTM state tuple both have two elements
+                    index += 2
+                _collect_output_index_paths(user, path + (index,), paths)
         else:
             paths.append(path)
     return paths
