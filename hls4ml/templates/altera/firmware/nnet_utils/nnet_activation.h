@@ -377,8 +377,8 @@ template <class data_T, class res_T, typename CONFIG_T> void softplus(const data
     // Index into the lookup table based on data
     #pragma unroll
     for (int ii = 0; ii < CONFIG_T::n_in; ii++) {
-        ac_int<16> data_round = (data[ii] * CONFIG_T::table_size / 16).to_int();
-        ac_int<16> index = data_round + 8 * CONFIG_T::table_size / 16;
+        int data_round = (data[ii] * CONFIG_T::table_size / 16).to_int();
+        int index = data_round + 8 * CONFIG_T::table_size / 16;
         if (index < 0)
             index = 0;
         if (index > CONFIG_T::table_size - 1)
@@ -452,7 +452,7 @@ template <class data_T, class res_T, typename CONFIG_T> void selu(const data_T &
         if (datareg >= 0) {
             res[ii] = static_cast<typename res_T::value_type>(1.0507009873554804934193349852946) * datareg;
         } else {
-            ac_int<16> index = (datareg * CONFIG_T::table_size / -8).to_int();
+            int index = (datareg * CONFIG_T::table_size / -8).to_int();
             if (index > CONFIG_T::table_size - 1)
                 index = CONFIG_T::table_size - 1;
             res[ii] = selu_table[index];

@@ -7,8 +7,9 @@ import pytest
 if keras.__version__ < '3.0.0':
     pytest.skip('This test requires keras 3.0.0 or higher', allow_module_level=True)
 
-from hgq.config import QuantizerConfigScope
+from hgq.config import QuantizerConfig, QuantizerConfigScope
 from hgq.layers import QDense
+from hgq.quantizer import Quantizer
 from hgq.utils import trace_minmax
 from keras.layers import Activation, PReLU, ReLU
 
@@ -64,3 +65,21 @@ def test_bit_exact_activation(test_case_id, activation, io_type, backend):
         np.testing.assert_allclose(y_hls.reshape(y_keras.shape), y_keras, rtol=0, atol=2.5 * 2**-10)
         if activation != 'prelu':  # Without a rule of its own, it gets 127 integer bits
             assert out_var.type.precision.integer < 8
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('activation', ['softplus', 'selu'])
+def test_bit_exact_wide_input(test_case_id, activation, backend):
+    """A 16-bit input gives a table of 65536 entries, which a signed 16-bit index can't address."""
+    config = QuantizerConfig('kif', 'datalane', k0=True, i0=3, f0=12, overflow_mode='WRAP', heterogeneous_axis=())
+    inp = keras.Input((8, 8))
+    model = keras.Model(inp, activations[activation]()(Quantizer(config)(inp)))
+
+    data = np.linspace(-7.9, 7.9, 6400, dtype=np.float32).reshape(-1, 8, 8)
+    y_keras = model.predict(data, verbose=0)
+
+    model_hls = convert_from_keras_model(model, output_dir=str(test_root_path / test_case_id), backend=backend)
+    model_hls.compile()
+    y_hls = model_hls.predict(data).reshape(y_keras.shape)
+
+    np.testing.assert_allclose(y_hls, y_keras, rtol=0, atol=2.5 * 2**-10)
