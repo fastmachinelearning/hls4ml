@@ -438,6 +438,24 @@
 
 </dd></dl>
 
+<dl class="py class">
+<dt class="sig sig-object py" id="hls4ml.converters.keras_v3.core.V2FormatHandler">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hls4ml.converters.keras_v3.core.</span></span><span class="sig-name descname"><span class="pre">V2FormatHandler</span></span><a class="headerlink" href="#hls4ml.converters.keras_v3.core.V2FormatHandler" title="Link to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">KerasV3LayerHandler</span></code></p>
+<p>Keras layers that the handlers of the Keras 2 configuration format parse. Registering them here keeps them from
+the DA fallback, which is tried before those handlers.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.converters.keras_v3.core.V2FormatHandler.handle">
+<span class="sig-name descname"><span class="pre">handle</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">layer</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">keras.Layer</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">in_tensors</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Sequence</span><span class="p"><span class="pre">[</span></span><span class="pre">KerasTensor</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">out_tensors</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Sequence</span><span class="p"><span class="pre">[</span></span><span class="pre">KerasTensor</span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.converters.keras_v3.core.V2FormatHandler.handle" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="hls4ml.converters.keras_v3.core.V2FormatHandler.handles">
+<span class="sig-name descname"><span class="pre">handles</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">('keras.src.layers.normalization.batch_normalization.BatchNormalization',</span> <span class="pre">'keras.src.layers.normalization.layer_normalization.LayerNormalization',</span> <span class="pre">'keras.src.layers.core.embedding.Embedding',</span> <span class="pre">'keras.src.layers.reshaping.zero_padding1d.ZeroPadding1D',</span> <span class="pre">'keras.src.layers.reshaping.zero_padding2d.ZeroPadding2D',</span> <span class="pre">'keras.src.layers.reshaping.cropping1d.Cropping1D',</span> <span class="pre">'keras.src.layers.reshaping.cropping2d.Cropping2D',</span> <span class="pre">'keras.src.layers.reshaping.up_sampling1d.UpSampling1D',</span> <span class="pre">'keras.src.layers.reshaping.up_sampling2d.UpSampling2D')</span></span><a class="headerlink" href="#hls4ml.converters.keras_v3.core.V2FormatHandler.handles" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
 </section>
 <section id="module-hls4ml.converters.keras_v3.einsum_dense">
 <span id="hls4ml-converters-keras-v3-einsum-dense-module"></span><h2>hls4ml.converters.keras_v3.einsum_dense module<a class="headerlink" href="#module-hls4ml.converters.keras_v3.einsum_dense" title="Link to this heading"></a></h2>
