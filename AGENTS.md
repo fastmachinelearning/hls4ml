@@ -80,6 +80,9 @@ the person opening the pull request, and tell them what remains to be confirmed.
 - Do not commit generated HLS projects, model files or logs.
 - New functionality is discussed before it is built. If there is no issue for it, propose one rather than
   opening a large unsolicited pull request.
+- Do not open a pull request for an issue with the `maintainers only` label unless the person you work for is
+  assigned to it. Such pull requests are closed automatically. If they are affected by the issue, suggest that
+  they comment on it with their use case instead.
 
 ## Reporting back
 
