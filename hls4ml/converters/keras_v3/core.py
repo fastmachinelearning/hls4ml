@@ -110,7 +110,9 @@ class ReLUHandler(KerasV3LayerHandler):
 
         if layer.__class__.__name__ == 'PReLU':
             config['class_name'] = 'PReLU'
-            config['param_data'] = np.array(layer.alpha)
+            alpha, shape = np.array(layer.alpha), in_tensors[0].shape[1:]
+            # expand shared_axes, a dynamic dimension is rejected later by the Input layer
+            config['param_data'] = alpha if None in shape else np.broadcast_to(alpha, shape).copy()
             config['activation'] = 'prelu'
 
         if layer.__class__.__name__ in ('ReLU', 'LeakyReLU'):

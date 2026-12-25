@@ -1763,3 +1763,47 @@ def test_prelu_on_multi_element_input(test_case_id, backend, num_parameters):
 
     hls_prediction = np.reshape(hls_model.predict(X_input), pytorch_prediction.shape)
     np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=0, atol=0.05)
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+def test_prelu_per_channel_weights_between_convs(test_case_id, backend, io_type):
+    prelu = nn.PReLU(num_parameters=4)
+    prelu.weight.data = torch.tensor([0.1, 0.6, 0.3, 0.9])
+    model = nn.Sequential(nn.Conv2d(2, 4, 3, padding=1), prelu, nn.Conv2d(4, 2, 3, padding=1)).eval()
+    X_input = (np.random.default_rng(0).random((2, 2, 4, 4)) * 2 - 1).astype('float32')
+    pytorch_prediction = model(torch.Tensor(X_input)).detach().numpy()
+
+    config = config_from_pytorch_model(model, (2, 4, 4), default_precision='ap_fixed<32,12>')
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = convert_from_pytorch_model(model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type)
+    hls_model.compile()
+
+    layers = list(hls_model.get_layers())
+    names = [layer.class_name for layer in layers]
+    convs = [i for i, name in enumerate(names) if name.startswith('Conv')]
+    assert 'Transpose' not in names[convs[0] : convs[1]]
+    # only the io_parallel kernel reads one weight per channel, io_stream still stores one per element
+    weights = layers[names.index('PReLU')].get_weights('param').data
+    assert weights.size == (4 if io_type == 'io_parallel' else 64)
+
+    hls_prediction = hls_model.predict(X_input)
+    np.testing.assert_allclose(np.reshape(hls_prediction, pytorch_prediction.shape), pytorch_prediction, rtol=0, atol=0.01)
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+def test_prelu_channel_axis_not_stored_last(test_case_id, backend):
+    # weights belong to axis 1 of a (3, 4) tensor which stays in that order, so they can not be read modulo 3
+    prelu = nn.PReLU(num_parameters=3)
+    prelu.weight.data = torch.tensor([0.1, 0.6, 0.9])
+    model = nn.Sequential(nn.Linear(4, 4), prelu).eval()
+    X_input = (np.random.default_rng(0).random((5, 3, 4)) * 2 - 1).astype('float32')
+    pytorch_prediction = model(torch.Tensor(X_input)).detach().numpy()
+
+    config = config_from_pytorch_model(model, (3, 4), default_precision='ap_fixed<32,12>')
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = convert_from_pytorch_model(model, hls_config=config, output_dir=output_dir, backend=backend)
+    hls_model.compile()
+
+    hls_prediction = np.reshape(hls_model.predict(X_input), pytorch_prediction.shape)
+    np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=0, atol=0.01)
