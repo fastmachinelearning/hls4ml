@@ -73,6 +73,11 @@ def build_table(
     # we adjust the range to account for that.
     recompute_range = True
     while recompute_range:
+        if raw_x_min == raw_x_max:
+            # The output precision makes the function constant over the range
+            raw_log2_step = 0
+            raw_range = [raw_x_min]
+            break
         raw_log2_step = math.ceil(math.log2((raw_x_max - raw_x_min) / (table_size - 1)))
         if raw_log2_step < 0:
             raw_log2_step = 0

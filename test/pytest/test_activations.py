@@ -110,6 +110,30 @@ def test_activation_table_wide_input(test_case_id, activation, precision):
     np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0, atol=4e-2)
 
 
+@pytest.mark.parametrize('activation', ['softsign', 'softplus'])
+def test_activation_table_integer_output(test_case_id, activation):
+    # An integer output type truncates every entry of the XLS lookup tables of these functions to 0
+    X = np.random.default_rng(0).uniform(-16, 16, (1000, 8))
+
+    input = Input(shape=(8,))
+    keras_model = Model(inputs=input, outputs=Activation(activation, name='act')(input))
+
+    hls_config = hls4ml.utils.config_from_keras_model(
+        keras_model, granularity='name', default_precision='fixed<16,6>', backend='XLS'
+    )
+    hls_config['LayerName']['act']['Precision']['result'] = 'fixed<8,8>'
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        keras_model, hls_config=hls_config, output_dir=output_dir, backend='XLS'
+    )
+    hls_model.compile()
+
+    keras_prediction = keras_model.predict(X)
+    hls_prediction = hls_model.predict(X).reshape(keras_prediction.shape)
+
+    np.testing.assert_allclose(hls_prediction, np.floor(keras_prediction), rtol=0, atol=1)
+
+
 @pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Catapult', 'Altera'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_hard_tanh(test_case_id, backend, io_type):
