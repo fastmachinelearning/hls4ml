@@ -17,6 +17,7 @@ from qonnx.transformation.gemm_to_matmul import GemmToMatMul
 from qonnx.util.cleanup import cleanup_model
 
 import hls4ml
+from hls4ml.converters.onnx.pooling import parse_pool_layer
 
 test_root_path = Path(__file__).parent
 example_model_path = (test_root_path / '../../example-models').resolve()
@@ -433,14 +434,66 @@ def test_max_pool1d_default_attributes(test_case_id):
     np.testing.assert_array_equal(hls_model.predict(inputs), expected.ravel())
 
 
-@pytest.mark.parametrize('attrs, match', [({'dilations': [2]}, 'dilation'), ({'ceil_mode': 1}, 'ceil_mode')])
-def test_max_pool1d_unsupported_attributes(test_case_id, attrs, match):
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Catapult', 'Altera', 'XLS'])
+@pytest.mark.parametrize('attrs, rule', [({'dilations': [2]}, 'dilation'), ({'ceil_mode': 1}, 'ceil_mode')])
+def test_max_pool1d_unsupported_attributes(test_case_id, attrs, rule, backend):
     model = make_max_pool1d_model(pad=0, **attrs)
-    with pytest.raises(NotImplementedError, match=match):
-        config = hls4ml.utils.config_from_onnx_model(model, backend='Vitis')
+    config = hls4ml.utils.config_from_onnx_model(model, backend=backend)
+    with pytest.raises(NotImplementedError, match=f'{backend}.Pooling1D.{rule}'):
         hls4ml.converters.convert_from_onnx_model(
-            model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend='Vitis'
+            model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend=backend
         )
+
+
+def test_pool2d_different_dilations_rejected():
+    node = onnx.helper.make_node(
+        'MaxPool',
+        ['x'],
+        ['y'],
+        name='pool',
+        domain='qonnx.custom_op.channels_last',
+        kernel_shape=[2, 2],
+        strides=[1, 1],
+        pads=[0, 0, 0, 0],
+        dilations=[1, 2],
+    )
+    with pytest.raises(NotImplementedError, match='different dilations per axis'):
+        parse_pool_layer(node, ['x'], [[1, 8, 8, 3]], None)
+
+
+@pytest.mark.parametrize('count_include_pad', [0, 1])
+def test_average_pool1d_count_include_pad(test_case_id, count_include_pad):
+    node = onnx.helper.make_node(
+        'AveragePool',
+        ['x'],
+        ['y'],
+        name='pool',
+        domain='qonnx.custom_op.channels_last',
+        kernel_shape=[3],
+        strides=[1],
+        pads=[1, 1],
+        count_include_pad=count_include_pad,
+    )
+    graph = onnx.helper.make_graph(
+        [node],
+        'average_pool1d',
+        [onnx.helper.make_tensor_value_info('x', onnx.TensorProto.FLOAT, [1, 6, 2])],
+        [onnx.helper.make_tensor_value_info('y', onnx.TensorProto.FLOAT, [1, 6, 2])],
+    )
+    model = ModelWrapper(onnx.helper.make_model(graph))
+    inputs = np.arange(1, 13, dtype=np.float32).reshape(1, 6, 2)
+    padded = np.pad(inputs[0], ((1, 1), (0, 0)))
+    sums = np.stack([padded[i : i + 3].sum(axis=0) for i in range(6)])
+    counts = np.full((6, 1), 3) if count_include_pad else np.array([2, 3, 3, 3, 3, 2]).reshape(6, 1)
+
+    hls_model = hls4ml.converters.convert_from_onnx_model(
+        model,
+        hls_config=hls4ml.utils.config_from_onnx_model(model, backend='Vitis'),
+        output_dir=str(test_root_path / test_case_id),
+        backend='Vitis',
+    )
+    hls_model.compile()
+    np.testing.assert_allclose(hls_model.predict(inputs).reshape(6, 2), sums / counts, rtol=0, atol=1e-2)
 
 
 @pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])

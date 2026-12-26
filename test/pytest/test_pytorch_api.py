@@ -8,6 +8,7 @@ import torch.nn as nn
 from torch.nn import AvgPool1d, AvgPool2d, MaxPool1d, MaxPool2d
 
 from hls4ml.converters import convert_from_pytorch_model
+from hls4ml.converters.utils import compute_pooling_output
 from hls4ml.utils.config import config_from_pytorch_model
 
 test_root_path = Path(__file__).parent
@@ -1422,6 +1423,7 @@ def test_functional_pooling_arguments(test_case_id, pool):
 pooling_rejects = {
     'ceil_mode': (lambda: nn.MaxPool2d(2, ceil_mode=True), 'ceil_mode'),
     'dilation': (lambda: nn.MaxPool1d(3, stride=1, dilation=2), 'dilation'),
+    'dilation_per_axis': (lambda: nn.MaxPool2d(3, stride=1, dilation=(1, 2)), 'different dilations per axis'),
     'divisor_override': (lambda: nn.AvgPool2d(2, divisor_override=3), 'divisor_override'),
 }
 
@@ -1459,6 +1461,24 @@ def test_functional_pooling_option_rejected(test_case_id, reject):
 
     with pytest.raises(NotImplementedError, match=match):
         _convert_parse_only(model, test_case_id, input_shape)
+
+
+def test_pooling_ceil_mode_before_other_layers(test_case_id):
+    """The error names the pooling layer, also when later layers depend on its output size."""
+    model = nn.Sequential(nn.MaxPool2d(2, ceil_mode=True), nn.Flatten(), nn.Linear(2 * 4 * 4, 3))
+    model.eval()
+
+    with pytest.raises(NotImplementedError, match='Pooling2D.ceil_mode'):
+        _convert_parse_only(model, test_case_id, (2, 7, 7))
+
+
+@pytest.mark.parametrize('ceil_mode', [False, True])
+@pytest.mark.parametrize(
+    'in_size, pool_size, stride, padding, dilation', [(7, 2, 2, 0, 1), (6, 3, 2, 1, 2), (5, 2, 4, 1, 1)]
+)
+def test_pooling_output_size(in_size, pool_size, stride, padding, dilation, ceil_mode):
+    expected = nn.MaxPool1d(pool_size, stride, padding, dilation, ceil_mode=ceil_mode)(torch.zeros(1, 1, in_size)).shape[-1]
+    assert compute_pooling_output(in_size, stride, pool_size, padding, padding, dilation, ceil_mode) == expected
 
 
 def test_view_literal_batch_size(test_case_id):

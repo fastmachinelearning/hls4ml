@@ -889,6 +889,7 @@ class Pooling1D(Layer):
         Attribute('pad_left'),
         Attribute('pad_right'),
         Attribute('count_pad', value_type=bool, default=False),
+        Attribute('ceil_mode', value_type=bool, default=False),
         ChoiceAttribute('pool_op', ['Max', 'Average'], configurable=False),
     ]
 
@@ -917,6 +918,7 @@ class Pooling2D(Layer):
         Attribute('pad_left'),
         Attribute('pad_right'),
         Attribute('count_pad', value_type=bool, default=False),
+        Attribute('ceil_mode', value_type=bool, default=False),
         ChoiceAttribute('pool_op', ['Max', 'Average'], configurable=False),
     ]
 
