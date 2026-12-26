@@ -145,6 +145,9 @@ class KerasV3HandlerDispatcher:
         ret = self.v3_call(layer, in_tensors, out_tensors)
         if ret is not None:
             return ret
+        ret = self.time_distributed_call(layer, in_tensors, out_tensors)
+        if ret is not None:
+            return ret
         ret = self.fallback_handler(layer, in_tensors, out_tensors)
         if ret is not None:
             return ret
@@ -177,6 +180,61 @@ class KerasV3HandlerDispatcher:
         handler.backend = self.backend
 
         return handler(layer, inp_tensors, out_tensors)
+
+    def time_distributed_call(
+        self, layer: 'keras.layers.Layer', inp_tensors: Sequence['KerasTensor'], out_tensors: Sequence['KerasTensor']
+    ):
+        """Convert a TimeDistributed layer, with the layer it wraps converted for a single time step."""
+        import keras
+        from keras.src.models.functional import Functional
+
+        if not isinstance(layer, keras.layers.TimeDistributed):
+            return None
+
+        in_shape = list(inp_tensors[0].shape)
+        out_shape = list(out_tensors[0].shape)
+        wrapped = layer.layer
+        if isinstance(wrapped, (keras.Sequential, Functional)):
+            layer_list, input_layers, output_layers, _ = parse_keras_v3_model(
+                wrapped, self.allow_da_fallback, self.allow_v2_fallback
+            )
+            wrapped_name = wrapped.name
+        else:
+            step_in = keras.KerasTensor([None] + in_shape[2:], name=f'{inp_tensors[0].name}_step')
+            step_out = keras.KerasTensor([None] + out_shape[2:], name=f'{out_tensors[0].name}_step')
+            layer_list = list(self(wrapped, [step_in], [step_out]))
+            if len(layer_list) == 1:
+                wrapped_layer = layer_list[0]
+                layer_list = None
+            else:
+                # Several layers, such as a layer and its activation, are wrapped as a group after an input layer
+                wrapped_name = f'{wrapped.name}_group'
+                input_layer = {'class_name': 'InputLayer', 'name': f'{wrapped.name}_input', 'input_shape': in_shape[2:]}
+                layer_list = [input_layer] + layer_list
+                input_layers, output_layers = [input_layer['name']], [layer_list[-1]['name']]
+        if layer_list is not None:
+            wrapped_layer = {
+                'class_name': 'LayerGroup',
+                'name': wrapped_name,
+                'layer_list': layer_list,
+                'input_layers': input_layers,
+                'output_layers': output_layers,
+                'data_reader': None,
+                'output_shape': out_shape[2:],
+            }
+
+        return (
+            {
+                'class_name': 'TimeDistributed',
+                'name': layer.name,
+                'input_keras_tensor_names': [t.name for t in inp_tensors],
+                'output_keras_tensor_names': [t.name for t in out_tensors],
+                'input_shape': [in_shape[1:]],
+                'wrapped_layer': wrapped_layer,
+                'output_shape': out_shape[1:],
+                'n_time_steps': out_shape[1],
+            },
+        )
 
     def fallback_handler(
         self, layer: 'keras.layers.Layer', inp_tensors: Sequence['KerasTensor'], out_tensors: Sequence['KerasTensor']
