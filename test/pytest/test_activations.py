@@ -68,7 +68,7 @@ def test_activations(test_case_id, backend, activation, name, shape, io_type):
     # so we need to increase the table size for some activations
     # (note that other backends use a hardcoded range [-8; 8]).
     # See hls4ml/backends/xls/passes/build_tables.py
-    if backend == 'XLS' and name in ['selu', 'tanh']:
+    if backend == 'XLS' and name == 'selu':
         for layer_cfg in hls_config['LayerName'].values():
             if 'TableSize' in layer_cfg:
                 layer_cfg['TableSize'] = 2048
@@ -108,6 +108,70 @@ def test_activation_table_wide_input(test_case_id, activation, precision):
     hls_prediction = hls_model.predict(X).reshape(keras_prediction.shape)
 
     np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0, atol=4e-2)
+
+
+@pytest.mark.parametrize(
+    'activation, precision, result',
+    [
+        ('tanh', 'fixed<16,6>', None),
+        ('tanh', 'fixed<24,10>', None),
+        ('sigmoid', 'fixed<24,10>', None),
+        ('tanh', 'fixed<16,6>', 'fixed<8,1>'),
+        ('sigmoid', 'fixed<24,10>', 'fixed<8,1>'),
+        ('softplus', 'fixed<16,4>', None),
+    ],
+)
+def test_activation_table_saturation(test_case_id, activation, precision, result):
+    # Within the input range, these functions saturate, at 1 or at the largest value the output type holds
+    in_width, in_integer = (int(n) for n in precision[6:-1].split(','))
+    out_width, out_integer = (int(n) for n in (result or precision)[6:-1].split(','))
+    out_step = 2.0 ** (out_integer - out_width)
+    x_max = 2.0 ** (in_integer - 1) - 2.0 ** (in_integer - in_width)
+    rng = np.random.default_rng(0)
+    X = np.concatenate([rng.uniform(-4, 4, (1000, 8)), rng.uniform(-x_max, x_max, (100, 8)), np.full((1, 8), x_max)])
+
+    input = Input(shape=(8,))
+    keras_model = Model(inputs=input, outputs=Activation(activation, name='act')(input))
+
+    hls_config = hls4ml.utils.config_from_keras_model(
+        keras_model, granularity='name', default_precision=precision, backend='XLS'
+    )
+    if result is not None:
+        hls_config['LayerName']['act']['Precision']['result'] = result
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        keras_model, hls_config=hls_config, output_dir=output_dir, backend='XLS'
+    )
+    hls_model.compile()
+
+    keras_prediction = np.minimum(keras_model.predict(X), 2.0 ** (out_integer - 1) - out_step)
+    hls_prediction = hls_model.predict(X).reshape(keras_prediction.shape)
+
+    np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0, atol=1e-2 + out_step)
+
+
+def test_selu_wide_type(test_case_id):
+    # The precision of the SELU scale on XLS grows with the input type
+    X = np.random.default_rng(0).uniform(-64, 64, (1000, 8))
+
+    input = Input(shape=(8,))
+    keras_model = Model(inputs=input, outputs=Activation('selu', name='act')(input))
+
+    hls_config = hls4ml.utils.config_from_keras_model(
+        keras_model, granularity='name', default_precision='fixed<32,16>', backend='XLS'
+    )
+    # As in test_activations, the table for negative inputs needs more entries on XLS
+    hls_config['LayerName']['act']['TableSize'] = 2048
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        keras_model, hls_config=hls_config, output_dir=output_dir, backend='XLS'
+    )
+    hls_model.compile()
+
+    keras_prediction = keras_model.predict(X)
+    hls_prediction = hls_model.predict(X).reshape(keras_prediction.shape)
+
+    np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0, atol=2e-2)
 
 
 @pytest.mark.parametrize('activation', ['softsign', 'softplus'])

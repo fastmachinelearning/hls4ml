@@ -203,6 +203,9 @@ def xls_extra_func_params(node: Layer) -> list[XLSConstDefinition]:
         return [
             XLSConstDefinition(name=f'PERM_{i}', value=perm, type='u32') for i, perm in enumerate(layer.get_attr('perm'))
         ]
+    elif class_name == 'Activation' and layer.get_attr('activation').lower() == 'binary_tanh':
+        use_01 = (layer.get_attr('activation_quantizer') or {}).get('config', {}).get('use_01', False)
+        return [XLSConstDefinition(name='USE_01', value=str(bool(use_01)).lower(), type='bool')]
     else:
         return []
 

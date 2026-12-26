@@ -54,8 +54,11 @@ def onnx_model(tmp_path):
     return onnx_model
 
 
+@pytest.mark.parametrize('backend', ['Vitis', 'XLS'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
-def test_multiout_onnx(test_case_id, onnx_model, io_type):
+def test_multiout_onnx(test_case_id, onnx_model, io_type, backend):
+    if backend == 'XLS' and io_type != 'io_parallel':
+        pytest.skip(f'XLS backend only supports IOType: io_parallel, but got: {io_type}')
     X = np.random.rand(1, 16)
     X = (np.round(X * 2**16) * 2**-16).astype(np.float32)
 
@@ -64,7 +67,7 @@ def test_multiout_onnx(test_case_id, onnx_model, io_type):
     y_qonnx = [exe_out[onnx_model.graph.output[1].name], exe_out[onnx_model.graph.output[0].name]]
 
     config = hls4ml.utils.config_from_onnx_model(
-        onnx_model, granularity='name', default_precision='fixed<32, 16>', backend='Vitis'
+        onnx_model, granularity='name', default_precision='fixed<32, 16>', backend=backend
     )
     for i in range(5):
         config['LayerName'][f'MatMul_{i}']['Precision']['weight'] = 'fixed<17,1,RND_CONV>'
@@ -77,7 +80,7 @@ def test_multiout_onnx(test_case_id, onnx_model, io_type):
         hls_config=config,
         io_type=io_type,
         output_dir=output_dir,
-        backend='Vitis',
+        backend=backend,
     )
 
     hls_model.compile()

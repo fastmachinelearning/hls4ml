@@ -510,6 +510,9 @@ class XLSWeightVarConverter:
     def convert(self, weight_var, node: Layer, weights_key: str):
         if isinstance(weight_var, XLSWeightVariableDefinition):  # Already converted
             return weight_var
+        if isinstance(weight_var.type.precision, ExponentPrecisionType):
+            # Power-of-two weights are stored as the fixed-point values they stand for
+            weight_var.update_precision(weight_var.type.precision.value_precision(weight_var.data))
         weight_var.type = self.type_converter.convert(weight_var.type)
         weight_cls_fqn = weight_var.__class__.__module__ + '.' + weight_var.__class__.__qualname__
         weight_var.__class__ = type(

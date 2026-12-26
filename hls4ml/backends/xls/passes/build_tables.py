@@ -41,9 +41,12 @@ def build_table(
     # raw_x == x.significand == int(x * 2**precision.fractional)
 
     raw_to_float = 2**input_precision.xls_binary_exponent
+    out_min = XLSFixedPointDefinition.min_value(output_precision).significand * 2**output_precision.xls_binary_exponent
+    out_max = XLSFixedPointDefinition.max_value(output_precision).significand * 2**output_precision.xls_binary_exponent
 
     def raw_func(raw_x: int) -> int:
-        return float_to_significand(func(raw_x * raw_to_float), output_precision)
+        # The entries saturate, as a value the output type can't hold would otherwise wrap
+        return float_to_significand(min(max(func(raw_x * raw_to_float), out_min), out_max), output_precision)
 
     raw_minus_inf = XLSFixedPointDefinition.min_value(input_precision).significand
     raw_plus_inf = XLSFixedPointDefinition.max_value(input_precision).significand
@@ -245,11 +248,13 @@ def build_activation_table(node: Layer) -> XLSLookupTableDefinition:
                 return x / (1 + abs(x))
         case 'tanh':
             table_range = LookupTableRange.NON_NEGATIVE
+            clamp_top = True
 
             def func(x):
                 return math.tanh(x)
         case 'sigmoid':
             table_range = LookupTableRange.FULL
+            clamp_top = True
 
             def func(x):
                 # 1 / (1 + exp(-x)), avoid overflow
