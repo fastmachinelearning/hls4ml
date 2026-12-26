@@ -57,15 +57,20 @@ The first run of a hook installs its own environment and needs network access. C
 hooks apply; pull requests that fail these checks are not reviewed.
 
 **That command does not run everything CI runs.** CI splits the hooks between two services: pre-commit.ci
-runs the default-stage hooks on every pull request, and the `Check manifest` workflow runs the one hook
-pre-commit.ci cannot, `check-manifest`. That hook is marked `stages: [manual]` in `.pre-commit-config.yaml`,
-so it is skipped by a plain local run. It builds an sdist and compares it against the files git tracks, so
-**adding, moving or renaming anything outside the packaged directories can fail CI while every local check
+runs the default-stage hooks on every pull request, and the `Check manifest and workflows` workflow runs the
+two hooks marked `stages: [manual]` in `.pre-commit-config.yaml`, which a plain local run skips:
+`check-manifest` and `zizmor`. `check-manifest` builds an sdist and compares it against the files git tracks,
+so **adding, moving or renaming anything outside the packaged directories can fail CI while every local check
 passes**. If your change touches the repository layout, run what CI runs:
 
 ```
-pre-commit run --hook-stage manual --all-files
+pre-commit run --hook-stage manual --all-files check-manifest
 ```
+
+`zizmor` audits the GitHub Actions workflows. If you change anything under `.github/`, run
+`pre-commit run --hook-stage manual --all-files zizmor`. Its hook needs Python 3.11 or later, so it fails to
+install on a pre-commit that runs on Python 3.10; name the hook, as above, so that a run for
+`check-manifest` does not try to install it.
 
 When `check-manifest` reports files "missing from sdist", decide which is right: content that ships with the
 package belongs in `MANIFEST.in`, while documentation and repository furniture belong in the
