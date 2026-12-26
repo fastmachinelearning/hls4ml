@@ -128,6 +128,35 @@ def test_activations(test_case_id, activation_function, backend, io_type):
     assert list(hls_model.get_layers())[2].attributes['class_name'] == activation_function.__class__.__name__
 
 
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'Catapult', 'XLS'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+def test_hard_sigmoid(test_case_id, backend, io_type):
+    if backend == 'XLS' and io_type != 'io_parallel':
+        pytest.skip(f'XLS backend only supports IOType: io_parallel, but got: {io_type}')
+    # The activation of a layer and an activation layer are converted separately
+    model = keras.Sequential(
+        [
+            keras.layers.Input((8,)),
+            Dense(8, activation='hard_sigmoid', kernel_initializer='identity'),
+            Activation('hard_sigmoid'),
+        ]
+    )
+
+    X_input = np.arange(-512, 512).reshape(128, 8) / 128
+    keras_prediction = model.predict(X_input, verbose=0)  # type: ignore
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend=backend)
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type
+    )
+    hls_model.compile()
+
+    hls_prediction = hls_model.predict(X_input)
+
+    np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0, atol=0.005)
+
+
 padds_options = ['same', 'valid']
 
 
@@ -902,3 +931,24 @@ def test_prelu_shared_axes_dynamic_shape():
         hls4ml.converters.convert_from_keras_model(
             model, hls_config=config, output_dir=str(test_root_path / 'hls4mlprj_keras_v3_prelu_dynamic'), backend='Vivado'
         )
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('shape', [(2, 2, 1), (2, 1, 3), (2, 1, 1), (1, 1, 3), (3,)])
+@pytest.mark.parametrize('swap_inputs', [False, True])
+def test_merge_broadcast_io_parallel(test_case_id, backend, shape, swap_inputs):
+    inputs = [keras.layers.Input((2, 2, 3)), keras.layers.Input(shape)]
+    data = [np.arange(1, 25).reshape(2, 2, 2, 3) / 8, np.arange(1, 2 * np.prod(shape) + 1).reshape(2, *shape) / 4]
+    if swap_inputs:
+        inputs, data = inputs[::-1], data[::-1]
+    model = keras.Model(inputs, keras.layers.Subtract()(inputs))
+
+    config = hls4ml.utils.config_from_keras_model(model, default_precision='fixed<32,16>', granularity='name')
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend=backend, io_type='io_parallel'
+    )
+    hls_model.compile()
+
+    padded = [x.reshape(2, *(1,) * (4 - x.ndim), *x.shape[1:]) for x in data]  # align ranks as Keras does
+    expected = padded[0] - padded[1]
+    np.testing.assert_array_equal(hls_model.predict(data).reshape(expected.shape), expected)
