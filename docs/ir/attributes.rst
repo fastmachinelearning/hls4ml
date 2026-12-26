@@ -3297,13 +3297,13 @@ Backend-specific attributes
 
   * Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Coyote
 
-* table_t: NamedType (Default: ufixed<8,5,RND_CONV,SAT,0>)
+* table_t: NamedType (Default: ufixed<16,6,RND_CONV,SAT,0>)
 
   * The datatype (precision) used for the values of the lookup table.
 
   * Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Coyote
 
-* accum_t: NamedType (Default: fixed<14,4,RND_CONV,SAT,0>)
+* accum_t: NamedType (Default: fixed<26,16,RND_CONV,SAT,0>)
 
   * The datatype (precision) used to store intermediate results of the computation within the layer.
 

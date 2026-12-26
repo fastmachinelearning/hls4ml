@@ -136,7 +136,7 @@ class VivadoBackend(FPGABackend):
                 TypeAttribute(
                     'accum',
                     default=FixedPrecisionType(
-                        32, 16, signed=True, rounding_mode=RoundingMode.RND_CONV, saturation_mode=SaturationMode.SAT
+                        26, 16, signed=True, rounding_mode=RoundingMode.RND_CONV, saturation_mode=SaturationMode.SAT
                     ),
                     description=descriptions.accum_type,
                 )

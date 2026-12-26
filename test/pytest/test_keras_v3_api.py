@@ -987,3 +987,18 @@ def test_layernorm_input_range(test_case_id, backend):
     keras_prediction = keras.ops.convert_to_numpy(model(X_input))
     hls_prediction = np.reshape(hls_model.predict(X_input), keras_prediction.shape)
     np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0.0, atol=5e-2)
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+def test_layernorm_config_types(test_case_id, backend):
+    """The table type given for the layer was ignored."""
+    model = keras.Sequential([keras.layers.Input((4, 16)), LayerNormalization(name='ln')])
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend=backend)
+    config['LayerName']['ln']['Precision'] = {'table': 'ufixed<18,8>', 'accum': 'fixed<24,12>'}
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend=backend
+    )
+
+    layer = next(layer for layer in hls_model.get_layers() if layer.class_name == 'LayerNormalization')
+    assert layer.get_attr('table_t').precision == hls_model.config.backend.convert_precision_string('ufixed<18,8>')
+    assert layer.get_attr('accum_t').precision == hls_model.config.backend.convert_precision_string('fixed<24,12>')
