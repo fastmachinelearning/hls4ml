@@ -128,6 +128,35 @@ def test_activations(test_case_id, activation_function, backend, io_type):
     assert list(hls_model.get_layers())[2].attributes['class_name'] == activation_function.__class__.__name__
 
 
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'Catapult', 'XLS'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+def test_hard_sigmoid(test_case_id, backend, io_type):
+    if backend == 'XLS' and io_type != 'io_parallel':
+        pytest.skip(f'XLS backend only supports IOType: io_parallel, but got: {io_type}')
+    # The activation of a layer and an activation layer are converted separately
+    model = keras.Sequential(
+        [
+            keras.layers.Input((8,)),
+            Dense(8, activation='hard_sigmoid', kernel_initializer='identity'),
+            Activation('hard_sigmoid'),
+        ]
+    )
+
+    X_input = np.arange(-512, 512).reshape(128, 8) / 128
+    keras_prediction = model.predict(X_input, verbose=0)  # type: ignore
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend=backend)
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type
+    )
+    hls_model.compile()
+
+    hls_prediction = hls_model.predict(X_input)
+
+    np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0, atol=0.005)
+
+
 padds_options = ['same', 'valid']
 
 
