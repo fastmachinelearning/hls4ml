@@ -86,6 +86,9 @@ class InferPrecisionTypes(ConfigurableOptimizerPass):
         if node_class in ['Dot']:
             return self._infer_dot_precision(node, types_to_infer)
 
+        if node_class in ['Input']:
+            return self._infer_input_precision(node, types_to_infer)
+
         if node_class in ['Embedding']:
             return self._infer_embedding_precision(node, types_to_infer)
 
@@ -614,6 +617,16 @@ class InferPrecisionTypes(ConfigurableOptimizerPass):
                 inferred_types.append(type_name)
 
         return inferred_types
+
+    def _infer_input_precision(self, node, types_to_infer):
+        # An input that only feeds Embedding layers holds indices into their tables
+        consumers = node.get_output_nodes()
+        if 'result_t' not in types_to_infer or not consumers or any(n.class_name != 'Embedding' for n in consumers):
+            return []
+
+        max_index = max(n.get_attr('vocab_size') for n in consumers) - 1
+        node.types['result_t'].precision = IntegerPrecisionType(width=max(max_index.bit_length(), 1), signed=False)
+        return ['result_t']
 
     def _infer_embedding_precision(self, node, types_to_infer):
         inferred_types = []

@@ -200,7 +200,7 @@ class FuseConsecutiveBatchNormalization(OptimizerPass):
         prev_node = node.get_input_node()
 
         prev_map = prev_node.get_output_use_map()
-        if len(prev_map[prev_node.outputs[0]]) > 1:
+        if len(prev_map[prev_node.outputs[0]]) > 1 or prev_node.outputs[0] in model.outputs:
             return False
 
         s0 = prev_node.weights['scale'].data_unquantized
