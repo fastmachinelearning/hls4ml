@@ -49,6 +49,7 @@ KERAS3_LIST = {
     'test_keras_v3_profiling',
     'test_sparsepixels',
     'test_conv_transpose',
+    'test_keras_nested_model',
 }
 QKERAS3_LIST = {'test_qkerasV3'}
 KERAS3_BACKEND_SPECIFIC_LIST = {
