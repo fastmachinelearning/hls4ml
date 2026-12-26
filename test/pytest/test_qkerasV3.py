@@ -54,6 +54,7 @@ from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import LabelEncoder, StandardScaler
 
 import hls4ml
+from hls4ml.contrib.garnet import GarNet, GarNetStack
 from hls4ml.model.types import ExponentWeightVariable, XnorPrecisionType
 
 _original_init = QDense.__init__
@@ -1753,3 +1754,44 @@ def test_qkeras_pruning(test_case_id, backend, io_type):
         rtol=1e-2,
         atol=0.02,
     )
+
+
+@pytest.mark.parametrize('garnet_cls, n_units', [(GarNet, (8, 4, 4)), (GarNetStack, ([4, 4, 8], [4, 4, 8], [8, 8, 4]))])
+def test_garnet_quantized(test_case_id, garnet_cls, n_units):
+    """
+    Test GarNet and GarNetStack with quantize_transforms, whose transforms are QDense layers
+    """
+    keras.utils.set_random_seed(0)
+    vmax, feat = 16, 3
+    x = Input(shape=(vmax, feat))
+    n = Input(shape=(1,), dtype='uint16')
+    outputs = garnet_cls(
+        *n_units,
+        simplified=True,
+        collapse='mean',
+        input_format='xn',
+        output_activation=None,
+        name='gar_1',
+        quantize_transforms=True,
+        total_bits=8,
+        int_bits=2,
+    )([x, n])
+    model = Model(inputs=[x, n], outputs=outputs)
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vivado')
+    config['Model']['ReuseFactor'] = 1
+    config['Model']['Strategy'] = 'Latency'
+    config['Model']['Precision'] = 'ap_fixed<32,6>'
+    config['LayerName']['gar_1']['Precision'] = {'default': 'ap_fixed<32, 6, AP_RND, AP_SAT>', 'result': 'ap_fixed<32, 6>'}
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=output_dir, backend='Vivado', part='xc7z020clg400-1'
+    )
+    hls_model.compile()
+
+    rng = np.random.default_rng(0)
+    X = [rng.uniform(-1, 1, (100, vmax, feat)), rng.integers(1, vmax, (100, 1))]
+    y_keras = model.predict(X)
+    y_hls4ml = hls_model.predict([X[0], X[1].astype(np.float64)]).reshape(y_keras.shape)
+
+    np.testing.assert_allclose(y_hls4ml, y_keras, rtol=0, atol=0.1)

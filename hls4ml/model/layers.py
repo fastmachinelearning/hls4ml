@@ -1896,7 +1896,13 @@ class GarNet(Layer):
         int_width = find_minimum_width(data, signed=signed)
 
         if quantize:
-            precision = IntegerPrecisionType(width=int_width, signed=signed)
+            # Products of two quantized values, which need twice the fractional bits of the quantizer
+            quantizer_type = self.get_attr('quantizer').hls_type
+            q_frac_width = 2 * (quantizer_type.width - quantizer_type.integer)
+            if q_frac_width > 0:
+                precision = FixedPrecisionType(width=int_width + q_frac_width, integer=int_width, signed=signed)
+            else:
+                precision = IntegerPrecisionType(width=int_width, signed=signed)
         else:
             width = int_width + frac_width
             precision = FixedPrecisionType(
