@@ -108,6 +108,42 @@ def test_dot_auto_accum(test_case_id, backend):
     np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0, atol=0.001)
 
 
+@pytest.mark.parametrize('merge_layer', [Add, Average, Maximum, Minimum, Multiply, Subtract])
+@pytest.mark.parametrize(
+    'input_shape1, input_shape2',
+    [
+        ((2, 2, 3), (2, 2, 1)),
+        ((2, 1, 3), (2, 2, 3)),
+        ((2, 2, 3), (2, 1, 1)),
+        ((1, 1, 3), (2, 2, 3)),
+        ((2, 2, 3), (3,)),
+        ((1, 3), (4, 3)),
+    ],
+)
+@pytest.mark.parametrize('backend', ['Catapult'])
+def test_merge_broadcast(test_case_id, merge_layer, input_shape1, input_shape2, backend):
+    in1 = Input(shape=input_shape1)
+    in2 = Input(shape=input_shape2)
+    model = tf.keras.models.Model(inputs=[in1, in2], outputs=merge_layer()([in1, in2]))
+
+    config = hls4ml.utils.config_from_keras_model(model, default_precision='fixed<32,16>')
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=output_dir, io_type='io_parallel', backend=backend
+    )
+    hls_model.compile()
+
+    # Multiples of 1/8 keep every result exact
+    rng = np.random.default_rng(0)
+    X_input1 = rng.integers(-64, 64, (20, *input_shape1)) / 8
+    X_input2 = rng.integers(-64, 64, (20, *input_shape2)) / 8
+
+    keras_prediction = model.predict([X_input1, X_input2])
+    hls_prediction = hls_model.predict([X_input1, X_input2]).reshape(keras_prediction.shape)
+
+    np.testing.assert_array_equal(hls_prediction, keras_prediction)
+
+
 @pytest.mark.parametrize('input_shape1, input_shape2', [((10,), (8,)), ((4,), (5,))])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 @pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'Catapult', 'XLS'])

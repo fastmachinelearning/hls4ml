@@ -801,7 +801,7 @@ def gru_reference(X, kernel, recurrent_kernel, bias, reset_before):
 
 
 @pytest.mark.parametrize('reset_after', [True, False])
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Catapult'])
 @pytest.mark.parametrize(
     'io_type, strategy, static, reuse_factor',
     [
@@ -815,6 +815,8 @@ def gru_reference(X, kernel, recurrent_kernel, bias, reset_before):
 )
 def test_gru_reset_after_accuracy(test_case_id, reset_after, backend, io_type, strategy, static, reuse_factor):
     """GRU matches Keras for both reset_after settings."""
+    if backend == 'Catapult' and strategy == 'resource_unrolled':
+        pytest.skip('Catapult has no resource_unrolled strategy')
     model, X = create_gru_reset_model(reset_after)
 
     hls_config = hls4ml.utils.config_from_keras_model(
