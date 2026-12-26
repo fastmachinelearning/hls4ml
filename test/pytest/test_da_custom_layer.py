@@ -64,25 +64,39 @@ def test_qdense_t_after_dense(backend, test_case_id):
     np.testing.assert_equal(data_out, data_out_hls)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
-def test_batchnorm_after_dense(backend, test_case_id):
-    inp = keras.Input(shape=(8,))
-    x = keras.layers.Dense(4)(inp)
-    out = keras.layers.BatchNormalization()(x)
+@pytest.mark.parametrize(
+    'layer_cls, kwargs, input_shape',
+    [
+        (keras.layers.BatchNormalization, {}, (4,)),
+        (keras.layers.ZeroPadding1D, {'padding': 1}, (4, 2)),
+        (keras.layers.ZeroPadding2D, {'padding': 1}, (4, 4, 2)),
+        (keras.layers.Cropping1D, {'cropping': 1}, (6, 2)),
+        (keras.layers.Cropping2D, {'cropping': 1}, (6, 6, 2)),
+        (keras.layers.UpSampling1D, {'size': 2}, (3, 2)),
+        (keras.layers.UpSampling2D, {'size': 2}, (3, 3, 2)),
+    ],
+)
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+def test_keras_layer_after_dense_not_da(layer_cls, kwargs, input_shape, io_type, test_case_id):
+    """Keras layers that hls4ml implements are converted to those implementations, not by the DA fallback."""
+    inp = keras.Input(shape=input_shape)
+    x = keras.layers.Dense(input_shape[-1])(inp)
+    out = layer_cls(**kwargs)(x)
     model = keras.Model(inputs=inp, outputs=out)
     rng = np.random.default_rng(0)
-    gamma, beta, mean = (rng.uniform(-1, 1, 4) for _ in range(3))
-    model.layers[-1].set_weights([gamma, beta, mean, rng.uniform(0.5, 2, 4)])
+    if layer_cls is keras.layers.BatchNormalization:
+        gamma, beta, mean = (rng.uniform(-1, 1, 4) for _ in range(3))
+        model.layers[-1].set_weights([gamma, beta, mean, rng.uniform(0.5, 2, 4)])
 
-    config = config_from_keras_model(model, granularity='name', backend=backend, default_precision='fixed<32,16>')
+    config = config_from_keras_model(model, granularity='name', backend='Vitis', default_precision='fixed<32,16>')
     model_hls = convert_from_keras_model(
-        model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend=backend
+        model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend='Vitis', io_type=io_type
     )
-    assert model_hls.graph[model.layers[-1].name].class_name == 'DACombinational'
+    assert all(node.class_name != 'DACombinational' for node in model_hls.graph.values())
     model_hls.compile()
 
-    data_in = rng.uniform(-4, 4, (1000, 8)).astype(np.float32)
+    data_in = rng.uniform(-4, 4, (1000, *input_shape)).astype(np.float32)
     data_out = model.predict(data_in, batch_size=1000)
-    data_out_hls = model_hls.predict(data_in)
+    data_out_hls = model_hls.predict(data_in).reshape(data_out.shape)
 
     np.testing.assert_allclose(data_out, data_out_hls, rtol=0, atol=1e-3)
