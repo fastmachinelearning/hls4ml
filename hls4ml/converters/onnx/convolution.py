@@ -20,6 +20,10 @@ def parse_conv_layer(node, input_names, input_shapes, graph):
     dilations = get_onnx_attribute(node, 'dilations')
     if dilations is None:
         dilations = [1] * len(layer['kernel_shape'])
+    if len(set(dilations)) > 1:
+        # The conv config structs carry a single dilation value
+        raise NotImplementedError(f'Layer {node.name}: Conv with different dilations per axis is not supported.')
+    layer['dilation'] = dilations[0]
 
     layer['in_width'] = input_shapes[0][-2]
     layer['n_chan'] = input_shapes[0][-1]
@@ -42,7 +46,7 @@ def parse_conv_layer(node, input_names, input_shapes, graph):
     if layer['n_dim'] == 1:
         # this is 1D convolution
         full_width = layer['in_width'] + pads[0] + pads[1]
-        eff_kernel_width = kernel_shape[0] * dilations[0]
+        eff_kernel_width = (kernel_shape[0] - 1) * dilations[0] + 1
         layer['out_width'] = int(np.ceil((full_width - eff_kernel_width + 1) / strides[0]))
         # for compatibility interpret some variables
         layer['pad_left'] = pads[0]
@@ -52,16 +56,14 @@ def parse_conv_layer(node, input_names, input_shapes, graph):
         layer['dilation_width'] = dilations[0]
     else:
         # 2d
-        if any(d != 1 for d in dilations):
-            raise NotImplementedError(f'Layer {node.name}: Conv2D with dilations other than 1 is not supported.')
         layer['in_height'] = input_shapes[0][-3]
         full_height = layer['in_height'] + pads[0] + pads[2]
-        eff_kernel_height = kernel_shape[0] * dilations[0]
+        eff_kernel_height = (kernel_shape[0] - 1) * dilations[0] + 1
         out_height = int(np.ceil((full_height - eff_kernel_height + 1) / strides[0]))
         layer['out_height'] = out_height
 
         full_width = input_shapes[0][-2] + pads[1] + pads[3]
-        eff_kernel_width = kernel_shape[1] * dilations[1]
+        eff_kernel_width = (kernel_shape[1] - 1) * dilations[1] + 1
         out_width = int(np.ceil((full_width - eff_kernel_width + 1) / strides[1]))
         layer['out_width'] = out_width
         # for compatibility interpret some variables
