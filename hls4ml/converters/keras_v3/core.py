@@ -275,3 +275,37 @@ class NoOp(KerasV3LayerHandler):
             'n_in': prod(in_tensors[0].shape[1:]),  # type: ignore
         }
         return config
+
+
+class V2FormatHandler(KerasV3LayerHandler):
+    """Keras layers that the handlers of the Keras 2 configuration format parse. Registering them here keeps them from
+    the DA fallback, which is tried before those handlers."""
+
+    handles = (
+        'keras.src.layers.normalization.batch_normalization.BatchNormalization',
+        'keras.src.layers.normalization.layer_normalization.LayerNormalization',
+        'keras.src.layers.core.embedding.Embedding',
+        'keras.src.layers.reshaping.zero_padding1d.ZeroPadding1D',
+        'keras.src.layers.reshaping.zero_padding2d.ZeroPadding2D',
+        'keras.src.layers.reshaping.cropping1d.Cropping1D',
+        'keras.src.layers.reshaping.cropping2d.Cropping2D',
+        'keras.src.layers.reshaping.up_sampling1d.UpSampling1D',
+        'keras.src.layers.reshaping.up_sampling2d.UpSampling2D',
+    )
+
+    def handle(
+        self,
+        layer: 'keras.Layer',
+        in_tensors: Sequence['KerasTensor'],
+        out_tensors: Sequence['KerasTensor'],
+    ):
+        from hls4ml.converters.keras_v2_to_hls import layer_handlers as v2_layer_handlers
+        from hls4ml.converters.utils import IsolatedLayerReader
+
+        layer_dict = {'config': layer.get_config(), 'class_name': layer.__class__.__name__}
+        input_shapes = [list(t.shape) for t in in_tensors]
+        input_names = [t.name for t in in_tensors]
+        config, _ = v2_layer_handlers[layer.__class__.__name__](
+            layer_dict, input_names, input_shapes, IsolatedLayerReader(layer)
+        )
+        return config
