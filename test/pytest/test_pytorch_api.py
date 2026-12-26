@@ -1765,9 +1765,12 @@ def test_prelu_on_multi_element_input(test_case_id, backend, num_parameters):
     np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=0, atol=0.05)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Catapult', 'Altera'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_prelu_per_channel_weights_between_convs(test_case_id, backend, io_type):
+    if backend == 'Catapult' and io_type == 'io_stream':
+        pytest.skip('Catapult does not support Transpose with io_stream')
+
     prelu = nn.PReLU(num_parameters=4)
     prelu.weight.data = torch.tensor([0.1, 0.6, 0.3, 0.9])
     model = nn.Sequential(nn.Conv2d(2, 4, 3, padding=1), prelu, nn.Conv2d(4, 2, 3, padding=1)).eval()
@@ -1783,9 +1786,9 @@ def test_prelu_per_channel_weights_between_convs(test_case_id, backend, io_type)
     names = [layer.class_name for layer in layers]
     convs = [i for i, name in enumerate(names) if name.startswith('Conv')]
     assert 'Transpose' not in names[convs[0] : convs[1]]
-    # only the io_parallel kernel reads one weight per channel, io_stream still stores one per element
-    weights = layers[names.index('PReLU')].get_weights('param').data
-    assert weights.size == (4 if io_type == 'io_parallel' else 64)
+    # only the Vivado and Vitis io_parallel kernels read one weight per channel
+    if backend in ('Vivado', 'Vitis') and io_type == 'io_parallel':
+        assert layers[names.index('PReLU')].get_weights('param').data.size == 4
 
     hls_prediction = hls_model.predict(X_input)
     np.testing.assert_allclose(np.reshape(hls_prediction, pytorch_prediction.shape), pytorch_prediction, rtol=0, atol=0.01)

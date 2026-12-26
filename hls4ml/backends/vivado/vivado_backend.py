@@ -740,7 +740,7 @@ class VivadoBackend(FPGABackend):
     @layer_optimizer(PReLU)
     def compact_prelu_weights(self, node):
         """Store one PReLU weight per channel instead of one per element."""
-        # ponytail: io_parallel only, the io_stream kernel still indexes one weight per element
+        # io_parallel only, the io_stream kernel still indexes one weight per element
         if node.model.config.get_config_value('IOType') != 'io_parallel' or node.get_attr('n_filt') is not None:
             return
 

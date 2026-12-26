@@ -873,7 +873,7 @@ def test_keras3_no_keras2_deprecation_warning(test_case_id):
     assert not [w for w in caught if 'Keras 2 frontend is deprecated' in str(w.message)]
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Catapult', 'Altera'])
 def test_prelu_shared_axes(test_case_id: str, backend: str):
     model = keras.Sequential([keras.layers.Input((4, 4, 3)), PReLU(shared_axes=[1, 2])])
     model.layers[-1].set_weights([np.array([[[0.1, 0.6, 0.9]]])])
@@ -885,8 +885,10 @@ def test_prelu_shared_axes(test_case_id: str, backend: str):
     hls_model = hls4ml.converters.convert_from_keras_model(model, hls_config=config, output_dir=output_dir, backend=backend)
     hls_model.compile()
 
-    prelu = next(layer for layer in hls_model.get_layers() if layer.class_name == 'PReLU')
-    assert prelu.get_weights('param').data.size == 3
+    # only Vivado and Vitis store one weight per channel
+    if backend in ('Vivado', 'Vitis'):
+        prelu = next(layer for layer in hls_model.get_layers() if layer.class_name == 'PReLU')
+        assert prelu.get_weights('param').data.size == 3
     hls_prediction = np.reshape(hls_model.predict(X_input), keras_prediction.shape)
     np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0.0, atol=0.01)
 
