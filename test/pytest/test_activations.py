@@ -68,7 +68,7 @@ def test_activations(test_case_id, backend, activation, name, shape, io_type):
     # so we need to increase the table size for some activations
     # (note that other backends use a hardcoded range [-8; 8]).
     # See hls4ml/backends/xls/passes/build_tables.py
-    if backend == 'XLS' and name in ['softsign', 'selu', 'tanh']:
+    if backend == 'XLS' and name in ['selu', 'tanh']:
         for layer_cfg in hls_config['LayerName'].values():
             if 'TableSize' in layer_cfg:
                 layer_cfg['TableSize'] = 2048
@@ -82,6 +82,56 @@ def test_activations(test_case_id, backend, activation, name, shape, io_type):
     hls_prediction = hls_model.predict(X).reshape(keras_prediction.shape)
 
     np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=2e-2, atol=2e-2)
+
+
+@pytest.mark.parametrize('precision', ['fixed<16,6>', 'fixed<24,10>'])
+@pytest.mark.parametrize('activation', ['softsign', 'softplus'])
+def test_activation_table_wide_input(test_case_id, activation, precision):
+    # The XLS lookup tables of these functions must stay accurate with a wide input type, up to its ends
+    rng = np.random.default_rng(0)
+    x_max = 2.0 ** (int(precision.split(',')[1].rstrip('>')) - 1)
+    X = np.concatenate([rng.uniform(-16, 16, (1000, 8)), rng.uniform(-x_max, x_max, (100, 8))])
+
+    input = Input(shape=(8,))
+    keras_model = Model(inputs=input, outputs=Activation(activation)(input))
+
+    hls_config = hls4ml.utils.config_from_keras_model(
+        keras_model, granularity='name', default_precision=precision, backend='XLS'
+    )
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        keras_model, hls_config=hls_config, output_dir=output_dir, backend='XLS'
+    )
+    hls_model.compile()
+
+    keras_prediction = keras_model.predict(X)
+    hls_prediction = hls_model.predict(X).reshape(keras_prediction.shape)
+
+    np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0, atol=4e-2)
+
+
+@pytest.mark.parametrize('activation', ['softsign', 'softplus'])
+def test_activation_table_integer_output(test_case_id, activation):
+    # An integer output type truncates every entry of the XLS lookup tables of these functions to 0
+    X = np.random.default_rng(0).uniform(-16, 16, (1000, 8))
+
+    input = Input(shape=(8,))
+    keras_model = Model(inputs=input, outputs=Activation(activation, name='act')(input))
+
+    hls_config = hls4ml.utils.config_from_keras_model(
+        keras_model, granularity='name', default_precision='fixed<16,6>', backend='XLS'
+    )
+    hls_config['LayerName']['act']['Precision']['result'] = 'fixed<8,8>'
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        keras_model, hls_config=hls_config, output_dir=output_dir, backend='XLS'
+    )
+    hls_model.compile()
+
+    keras_prediction = keras_model.predict(X)
+    hls_prediction = hls_model.predict(X).reshape(keras_prediction.shape)
+
+    np.testing.assert_allclose(hls_prediction, np.floor(keras_prediction), rtol=0, atol=1)
 
 
 @pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Catapult', 'Altera'])

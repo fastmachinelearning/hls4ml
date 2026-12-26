@@ -175,11 +175,19 @@ pub fn softplus
     DIM: u32,
     TABLE_SIZE: u32, TABLE_LOG2_STEP: s32>(
         x: FixedPoint<NB_IN, BE_IN>[DIM],
-        lut: LookupTable<NB_IN, BE_IN, NB_OUT, BE_OUT, TABLE_SIZE, TABLE_LOG2_STEP>
+        lut_non_positive: LookupTable<NB_IN, BE_IN, NB_OUT, BE_OUT, TABLE_SIZE, TABLE_LOG2_STEP>
     ) -> FixedPoint<NB_OUT, BE_OUT>[DIM] {
 
+    // softplus(x) = x + softplus(-x)
     for (i, acc) in 0..DIM {
-        let y = fixed_point_util::resize<NB_OUT, BE_OUT, ROUNDING, OVERFLOW>(lookup_table::eval(lut, x[i]));
+        let y = if (x[i].significand > 0) {
+            let minus_x = fixed_point_util::negate_with_overflow<OverflowMode::SAT>(x[i]);
+            fixed_point_util::resize<NB_OUT, BE_OUT, ROUNDING, OVERFLOW>(
+                fixed_point::add(x[i], lookup_table::eval(lut_non_positive, minus_x))
+            )
+        } else {
+            fixed_point_util::resize<NB_OUT, BE_OUT, ROUNDING, OVERFLOW>(lookup_table::eval(lut_non_positive, x[i]))
+        };
         update(acc, i, y)
     }(zero!<FixedPoint<NB_OUT, BE_OUT>[DIM]>())
 }
