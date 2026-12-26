@@ -871,3 +871,24 @@ def test_keras3_no_keras2_deprecation_warning(test_case_id):
         warnings.simplefilter('always')
         hls4ml.converters.convert_from_keras_model(model, backend='Vitis', output_dir=str(test_root_path / test_case_id))
     assert not [w for w in caught if 'Keras 2 frontend is deprecated' in str(w.message)]
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('shape', [(2, 2, 1), (2, 1, 3), (2, 1, 1), (1, 1, 3), (3,)])
+@pytest.mark.parametrize('swap_inputs', [False, True])
+def test_merge_broadcast_io_parallel(test_case_id, backend, shape, swap_inputs):
+    inputs = [keras.layers.Input((2, 2, 3)), keras.layers.Input(shape)]
+    data = [np.arange(1, 25).reshape(2, 2, 2, 3) / 8, np.arange(1, 2 * np.prod(shape) + 1).reshape(2, *shape) / 4]
+    if swap_inputs:
+        inputs, data = inputs[::-1], data[::-1]
+    model = keras.Model(inputs, keras.layers.Subtract()(inputs))
+
+    config = hls4ml.utils.config_from_keras_model(model, default_precision='fixed<32,16>', granularity='name')
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend=backend, io_type='io_parallel'
+    )
+    hls_model.compile()
+
+    padded = [x.reshape(2, *(1,) * (4 - x.ndim), *x.shape[1:]) for x in data]  # align ranks as Keras does
+    expected = padded[0] - padded[1]
+    np.testing.assert_array_equal(hls_model.predict(data).reshape(expected.shape), expected)
