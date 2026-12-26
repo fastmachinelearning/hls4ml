@@ -71,9 +71,13 @@ def test_bit_exact_activation(test_case_id, activation, io_type, backend):
 @pytest.mark.parametrize('activation', ['softplus', 'selu'])
 def test_bit_exact_wide_input(test_case_id, activation, backend):
     """A 16-bit input gives a table of 65536 entries, which a signed 16-bit index can't address."""
-    config = QuantizerConfig('kif', 'datalane', k0=True, i0=3, f0=12, overflow_mode='WRAP', heterogeneous_axis=())
+    kwargs = {'k0': True, 'f0': 12, 'overflow_mode': 'WRAP', 'heterogeneous_axis': ()}
     inp = keras.Input((8, 8))
-    model = keras.Model(inp, activations[activation]()(Quantizer(config)(inp)))
+    x = Quantizer(QuantizerConfig('kif', 'datalane', i0=3, **kwargs))(inp)
+    x = activations[activation]()(x)
+    # Altera can't read back a type wider than 128 bits
+    out = Quantizer(QuantizerConfig('kif', 'datalane', i0=4, **kwargs))(x)
+    model = keras.Model(inp, out)
 
     data = np.linspace(-7.9, 7.9, 6400, dtype=np.float32).reshape(-1, 8, 8)
     y_keras = model.predict(data, verbose=0)
