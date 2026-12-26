@@ -1,3 +1,5 @@
+import operator
+
 import numpy as np
 
 from hls4ml.converters.utils import is_depthwise_conv
@@ -243,7 +245,47 @@ def parse_pytorch_model(config, verbose=True):
                     return tmp_node.args[0]
         raise Exception(f'Could not find source node for getitem: {node_name}')
 
+    # Getitem nodes are skipped below, which is only correct when they unpack the outputs of a recurrent layer or drop
+    # the (size one) layer dimension of its final state. Any other indexing would be silently ignored.
+    safe_getitems = set()
+    keeps_layer_dim = (
+        'linear',
+        'dropout',
+        'relu',
+        'leakyrelu',
+        'prelu',
+        'elu',
+        'sigmoid',
+        'tanh',
+        'softmax',
+        'relu6',
+        'hardtanh',
+        'threshold',
+    )
+    rnn_tuples = {}  # node holding a tuple of recurrent layer outputs -> what each element is
+    rnn_states = set()  # nodes that still have the layer dimension of a final state
     for node in traced_model.nodes:
+        if node.op == 'call_module':
+            module_type = type(model.get_submodule(node.target)).__name__
+            if module_type in ['RNN', 'LSTM', 'GRU']:
+                rnn_tuples[node] = ('sequence', 'state_pair' if module_type == 'LSTM' else 'state')
+            elif module_type.lower() in keeps_layer_dim and node.args and node.args[0] in rnn_states:
+                rnn_states.add(node)
+        elif node.target is operator.getitem:
+            source, index = node.args
+            if source in rnn_tuples and index in (0, 1, -1, -2):
+                safe_getitems.add(node)
+                if rnn_tuples[source][index] == 'state_pair':
+                    rnn_tuples[node] = ('state', 'state')
+                elif rnn_tuples[source][index] == 'state':
+                    rnn_states.add(node)
+            elif source in rnn_states and index in (0, -1):
+                safe_getitems.add(node)
+        elif node.op in ['call_function', 'call_method'] and node.args and node.args[0] in rnn_states:
+            name = node.target if node.op == 'call_method' else node.target.__name__
+            if name.replace('_', '') in keeps_layer_dim:
+                rnn_states.add(node)
+
         if node.op == 'call_module':
             # modules that are part of a torch.nn.Sequential with name 'name' have target names 'name.x',
             # where x is an integer numbering the elements of the Sequential
@@ -402,6 +444,8 @@ def parse_pytorch_model(config, verbose=True):
 
             # only a limited number of functions are supported
             if operation == 'getitem':
+                if node not in safe_getitems:
+                    raise NotImplementedError(f'Layer {node.name}: indexing or slicing a tensor is not supported.')
                 continue
             if operation not in supported_layers:
                 raise Exception(f'Unsupported function {operation}')
