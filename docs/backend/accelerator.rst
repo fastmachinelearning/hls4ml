@@ -111,7 +111,8 @@ This overlay can be used to provide inputs, run inference and retrieve the predi
 function to load the model bitstream and driver for some clusters. On others, the users need to manually load the bitstream and driver.
 For guidance, see the `Coyote documentation <https://fpgasystems.github.io/Coyote/intro/quick-start.html#deploying-coyote>`_.
 
-.. note:: To use the Coyote backend, hls4ml must be cloned with submodules using ``git clone --recurse-submodules``.
+.. note:: To use the Coyote backend, hls4ml must be cloned with submodules using ``git clone --recurse-submodules``
+   and installed from that clone with ``pip install -e .``, because the Coyote sources are not part of the hls4ml package.
    Additionally, a full Vivado/Vitis installation is required to synthesize the hardware and compile the host software.
 
 C++ binary
