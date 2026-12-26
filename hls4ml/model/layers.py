@@ -1378,11 +1378,7 @@ class Merge(Layer):
         assert len(self.inputs) == 2
         inp1 = self.get_input_variable(self.inputs[0])
         inp2 = self.get_input_variable(self.inputs[1])
-        if np.prod(inp2.shape) > np.prod(inp1.shape):
-            shape = inp2.shape
-        else:
-            shape = inp1.shape
-        self.add_output_variable(shape)
+        self.add_output_variable(np.broadcast_shapes(inp1.shape, inp2.shape))
 
 
 class MatMul(Layer):

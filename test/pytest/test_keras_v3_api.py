@@ -903,11 +903,23 @@ def test_keras3_no_keras2_deprecation_warning(test_case_id):
 
 
 @pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
-@pytest.mark.parametrize('shape', [(2, 2, 1), (2, 1, 3), (2, 1, 1), (1, 1, 3), (3,)])
+@pytest.mark.parametrize(
+    'shape1, shape2',
+    [
+        ((2, 2, 3), (2, 2, 1)),
+        ((2, 2, 3), (2, 1, 3)),
+        ((2, 2, 3), (2, 1, 1)),
+        ((2, 2, 3), (1, 1, 3)),
+        ((2, 2, 3), (3,)),
+        ((2, 1, 3), (1, 2, 1)),
+        ((2, 1, 3), (1, 2, 3)),
+    ],
+)
 @pytest.mark.parametrize('swap_inputs', [False, True])
-def test_merge_broadcast_io_parallel(test_case_id, backend, shape, swap_inputs):
-    inputs = [keras.layers.Input((2, 2, 3)), keras.layers.Input(shape)]
-    data = [np.arange(1, 25).reshape(2, 2, 2, 3) / 8, np.arange(1, 2 * np.prod(shape) + 1).reshape(2, *shape) / 4]
+def test_merge_broadcast_io_parallel(test_case_id, backend, shape1, shape2, swap_inputs):
+    inputs = [keras.layers.Input(shape1), keras.layers.Input(shape2)]
+    data = [np.arange(1, 2 * np.prod(shape) + 1).reshape(2, *shape) / 8 for shape in (shape1, shape2)]
+    data[1] *= 2
     if swap_inputs:
         inputs, data = inputs[::-1], data[::-1]
     model = keras.Model(inputs, keras.layers.Subtract()(inputs))
@@ -921,3 +933,12 @@ def test_merge_broadcast_io_parallel(test_case_id, backend, shape, swap_inputs):
     padded = [x.reshape(2, *(1,) * (4 - x.ndim), *x.shape[1:]) for x in data]  # align ranks as Keras does
     expected = padded[0] - padded[1]
     np.testing.assert_array_equal(hls_model.predict(data).reshape(expected.shape), expected)
+
+
+def test_merge_broadcast_io_stream_rejected(test_case_id):
+    inputs = [keras.layers.Input((2, 1, 3)), keras.layers.Input((1, 2, 3))]
+    model = keras.Model(inputs, keras.layers.Add()(inputs))
+    with pytest.raises(NotImplementedError, match='Merge with io_stream'):
+        hls4ml.converters.convert_from_keras_model(
+            model, output_dir=str(test_root_path / test_case_id), backend='Vitis', io_type='io_stream'
+        )
