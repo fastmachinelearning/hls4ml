@@ -22,6 +22,9 @@ from hls4ml.model.optimizer.passes.bit_exact import produce_kif  # noqa: E402
 
 test_root_path = Path(__file__).parent
 
+# The Keras 3 converter rejects grouped convolutions other than depthwise ones, which it misparsed before (#1534)
+grouped_rejected = pytest.mark.xfail(raises=NotImplementedError, strict=True, reason='grouped convolution is not supported')
+
 
 def _assert_exactly_representable(values, k, i, f):
     """Assert every value lands exactly on the signed fixed-point grid (k, i, f)."""
@@ -49,7 +52,9 @@ def _find(hls_model, cls, name):
 
 
 @pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
-@pytest.mark.parametrize('n_chan, groups', [(16, 16), (16, 4), (16, 1)], ids=['depthwise', 'grouped', 'dense'])
+@pytest.mark.parametrize(
+    'n_chan, groups', [(16, 16), pytest.param(16, 4, marks=grouped_rejected), (16, 1)], ids=['depthwise', 'grouped', 'dense']
+)
 def test_bit_exact_grouped_conv1d(test_case_id, backend, n_chan, groups):
     with QuantizerConfigScope(f0=4, i0=4):
         inp = Input((16, n_chan))
@@ -76,7 +81,9 @@ def test_bit_exact_grouped_conv1d(test_case_id, backend, n_chan, groups):
 
 
 @pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
-@pytest.mark.parametrize('n_chan, groups', [(4, 4), (4, 2), (4, 1)], ids=['depthwise', 'grouped', 'dense'])
+@pytest.mark.parametrize(
+    'n_chan, groups', [(4, 4), pytest.param(4, 2, marks=grouped_rejected), (4, 1)], ids=['depthwise', 'grouped', 'dense']
+)
 def test_bit_exact_grouped_conv2d(test_case_id, backend, n_chan, groups):
     with QuantizerConfigScope(f0=4, i0=4):
         inp = Input((8, 8, n_chan))

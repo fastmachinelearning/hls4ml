@@ -4,8 +4,8 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from tensorflow.keras.layers import Dense, Input
-from tensorflow.keras.models import Model, Sequential
+from keras.layers import Dense, Input
+from keras.models import Model, Sequential
 
 import hls4ml
 
@@ -140,6 +140,7 @@ def test_nested_model(test_case_id, randX_20_15, backend, io_type):
         keras_model, hls_config=config, output_dir=output_dir, io_type=io_type, backend=backend
     )
     hls_model.compile()
+    assert all(layer.class_name in ('Input', 'Dense') for layer in hls_model.get_layers())
 
     X = randX_20_15
     y_keras = keras_model.predict(X)
@@ -162,6 +163,35 @@ def test_sub_nested_model(test_case_id, randX_20_15, backend, io_type):
         keras_model, hls_config=config, output_dir=output_dir, io_type=io_type, backend=backend
     )
     hls_model.compile()
+    assert all(layer.class_name in ('Input', 'Dense') for layer in hls_model.get_layers())
+
+    X = randX_20_15
+    y_keras = keras_model.predict(X)
+    y_hls4ml = hls_model.predict(X)
+
+    np.testing.assert_allclose(y_keras.ravel(), y_hls4ml.ravel(), rtol=1e-2, atol=0.02)
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Catapult'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+def test_shared_nested_model(test_case_id, randX_20_15, backend, io_type):
+    """A nested model called twice becomes two copies of its layers."""
+    shared = Sequential([Input(shape=(6,)), Dense(6, activation='linear', name='shared_dense')], name='shared')
+
+    inp = Input(shape=(15,), name='model_input')
+    x = Dense(6, activation='linear', name='first_dense')(inp)
+    x = shared(x)
+    x = shared(x)
+    x = Dense(4, activation='linear', name='last_dense')(x)
+    keras_model = Model(inputs=inp, outputs=x)
+
+    config = hls4ml.utils.config_from_keras_model(keras_model, default_precision='fixed<24,12>')
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        keras_model, hls_config=config, output_dir=output_dir, io_type=io_type, backend=backend
+    )
+    hls_model.compile()
+    assert [layer.class_name for layer in hls_model.get_layers()].count('Dense') == 4
 
     X = randX_20_15
     y_keras = keras_model.predict(X)

@@ -14,20 +14,18 @@ You will need to initialise these objects by using a trained model, loading a mo
 .. code-block:: python
 
    from hls4ml.model.profiling import numerical
-   from hls4ml.converters import keras_v2_to_hls
+   from hls4ml.converters import convert_from_config, parse_yaml_config
    import matplotlib.pyplot as plt
-   import yaml
 
    # pseudo code:
    model = load_model()
    X = load_data()
 
    # real code:
-   # load your hls4ml .yml config file with yaml
-   with open("keras-config.yml", 'r') as ymlfile:
-       config = yaml.safe_load(ymlfile)
+   # load your hls4ml .yml config file
+   config = parse_yaml_config('keras-config.yml')
 
-   hls_model = keras_v2_to_hls(config)
+   hls_model = convert_from_config(config)
 
    # produce 4 plots
    plots = numerical(model=model, hls_model=hls_model, X=X)

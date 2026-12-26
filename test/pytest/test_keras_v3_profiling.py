@@ -110,7 +110,6 @@ def test_keras_v3_numerical_profiling_with_hls_model(test_case_id):
         output_dir=str(Path(__file__).parent / test_case_id),
         backend='Vivado',
         allow_da_fallback=True,
-        allow_v2_fallback=True,
     )
 
     # Test profiling with both models

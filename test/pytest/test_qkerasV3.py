@@ -6,11 +6,15 @@ import numpy as np
 import pytest
 from jet_tagging_data import fetch_jet_tagging_data
 from keras.layers import (
+    GRU,
+    LSTM,
     Add,
     AveragePooling2D,
     BatchNormalization,
+    Bidirectional,
     Concatenate,
     Cropping2D,
+    Dense,
     Dot,
     EinsumDense,
     GlobalMaxPooling2D,
@@ -20,6 +24,7 @@ from keras.layers import (
     Permute,
     ReLU,
     Reshape,
+    SimpleRNN,
     UpSampling2D,
     ZeroPadding2D,
 )
@@ -54,6 +59,7 @@ from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import LabelEncoder, StandardScaler
 
 import hls4ml
+from hls4ml.contrib.garnet import GarNet, GarNetStack
 from hls4ml.model.types import ExponentWeightVariable, XnorPrecisionType
 
 _original_init = QDense.__init__
@@ -172,13 +178,15 @@ def randX_100_16():
 # https://github.com/fastmachinelearning/hls4ml/issues/381
 # @pytest.mark.parametrize('bits', [4, 6, 8])
 @pytest.mark.parametrize('bits,alpha', [(4, 1), (4, 'auto_po2')])
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'XLS'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_single_dense_activation_exact(test_case_id, randX_100_16, bits, alpha, backend, io_type):
     """
     Test a single Dense -> Activation layer topology for
     bit exactness with number of bits parameter
     """
+    if backend == 'XLS' and io_type != 'io_parallel':
+        pytest.skip(f'XLS backend only supports IOType: io_parallel, but got: {io_type}')
     X = randX_100_16
     model = Sequential(
         [
@@ -215,6 +223,41 @@ def test_single_dense_activation_exact(test_case_id, randX_100_16, bits, alpha, 
         np.testing.assert_allclose(y_qkeras.ravel(), y_hls4ml.ravel(), atol=2**-bits, rtol=1.0)
 
 
+@pytest.mark.parametrize('activation', ['relu', 'softmax'])
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+def test_dense_keras_activation(test_case_id, randX_100_16, activation, backend, io_type):
+    """
+    Test a QDense layer with a Keras activation, which is not a quantizer and becomes a separate activation layer
+    """
+    X = randX_100_16
+    model = Sequential(
+        [
+            QActivation(activation=quantized_bits(8, 0, alpha=1), input_shape=(16,), name='inp_quant'),
+            QDense(
+                8,
+                name='fc1',
+                kernel_quantizer=quantized_bits(6, 0, alpha=1),
+                bias_quantizer=quantized_bits(6, 0, alpha=1),
+                activation=activation,
+            ),
+        ]
+    )
+    model.compile()
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend=backend)
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type
+    )
+    hls_model.compile()
+
+    y_qkeras = model.predict(X)
+    y_hls4ml = hls_model.predict(X).reshape(y_qkeras.shape)
+
+    np.testing.assert_allclose(y_qkeras, y_hls4ml, rtol=0, atol=0.02)
+
+
 @pytest.fixture
 def make_btnn(test_no, N, kernel_quantizer, bias_quantizer, activation_quantizer, use_batchnorm, is_xnor):
     shape = (N,)
@@ -235,7 +278,7 @@ def randX_100_10():
 @pytest.mark.parametrize(
     'quantizer', [(quantized_tanh(8)), (quantized_sigmoid(5)), (quantized_sigmoid(7, use_real_sigmoid=True))]
 )
-@pytest.mark.parametrize('backend', ['Vivado', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vivado', 'Altera', 'Catapult'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_quantizer_special(test_case_id, randX_1000_1, quantizer, backend, io_type):
     """
@@ -292,6 +335,106 @@ def test_btnn(test_case_id, make_btnn, randX_100_10, backend, io_type):
     y_ker = model.predict(X)
     wrong = (y_hls != y_ker).ravel()
     assert sum(wrong) / len(wrong) < 0.005
+
+
+@pytest.mark.parametrize(
+    'quantizer', ['ternary()', 'ternary(threshold=0.5)', 'ternary(alpha=1, threshold=0.2)', 'binary(alpha=1)']
+)
+@pytest.mark.parametrize('position', ['output', 'before_dense'])
+@pytest.mark.parametrize('backend', ['Vivado', 'XLS'])
+def test_binary_ternary_activation(test_case_id, quantizer, position, backend):
+    """A binary or ternary QActivation as the model output and before a Dense layer, over the whole range of
+    ap_fixed<16,6>, with inputs it holds exactly."""
+    X = np.random.default_rng(0).integers(-(2**15), 2**15, (1000, 8)) * 2.0**-10
+
+    inp = Input(shape=(8,))
+    x = QActivation(quantizer, name='act')(inp)
+    if position == 'before_dense':
+        x = Dense(4, name='fc')(x)
+    model = Model(inputs=inp, outputs=x)
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend=backend)
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(model, hls_config=config, output_dir=output_dir, backend=backend)
+    hls_model.compile()
+
+    y_qkeras = model.predict(X)
+    y_hls4ml = hls_model.predict(X).reshape(y_qkeras.shape)
+    if position == 'output':
+        np.testing.assert_array_equal(y_hls4ml, y_qkeras)
+    else:
+        np.testing.assert_allclose(y_hls4ml, y_qkeras, rtol=0, atol=1e-2)
+
+
+@pytest.mark.xfail(
+    reason='insert_node gives the ApplyAlpha of the QDense only to the first layer that reads it, not to the model output',
+    strict=True,
+)
+def test_ternary_after_scaled_model_output(test_case_id):
+    """On XLS, a scaled layer before a ternary activation that is also a model output keeps its scale."""
+    backend = 'XLS'
+    X = np.random.default_rng(0).uniform(-4, 4, (1000, 8))
+
+    inp = Input(shape=(8,))
+    x = QDense(1, kernel_quantizer=quantized_bits(8, 0, alpha='auto'), use_bias=False, name='fc')(inp)
+    y = QActivation('ternary(alpha=1, threshold=0.5)', name='act')(x)
+    model = Model(inputs=inp, outputs=[x, y])
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend=backend)
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(model, hls_config=config, output_dir=output_dir, backend=backend)
+    hls_model.compile()
+
+    x_qkeras, y_qkeras = model.predict(X)
+    x_hls4ml, y_hls4ml = hls_model.predict(X)
+    np.testing.assert_allclose(x_hls4ml.reshape(x_qkeras.shape), x_qkeras, rtol=0, atol=1e-2)
+    np.testing.assert_array_equal(y_hls4ml.reshape(y_qkeras.shape), y_qkeras)
+
+
+class BinaryDense(Dense):
+    """A Dense layer with binary weights and bias, which hls4ml recognizes by its class name and binarizes itself."""
+
+    def call(self, inputs):
+        return keras.ops.matmul(inputs, keras.ops.where(self.kernel >= 0, 1.0, -1.0)) + keras.ops.where(
+            self.bias >= 0, 1.0, -1.0
+        )
+
+
+@pytest.mark.parametrize('backend', ['Vitis', 'Catapult', 'Altera'])
+@pytest.mark.parametrize('position', ['last', 'between'])
+def test_binary_dense_bias(test_case_id, position, backend):
+    """
+    Test a BinaryDense layer with a bias after a binary activation, as the last layer or followed by batch normalization
+    and a binary activation, into which hls4ml moves the bias.
+    """
+
+    model = Sequential([Input((16,)), BatchNormalization(), QActivation(binary()), BinaryDense(8)])
+    if position == 'between':
+        model.add(BatchNormalization())
+        model.add(QActivation(binary()))
+    rng = np.random.default_rng(0)
+    for layer in model.layers:
+        if isinstance(layer, BatchNormalization):
+            n = layer.get_weights()[0].shape[0]
+            layer.set_weights(
+                [rng.uniform(0.5, 1.5, n), rng.uniform(-1, 1, n), rng.uniform(-1, 1, n), rng.uniform(0.5, 1.5, n)]
+            )
+        elif layer.get_weights():
+            layer.set_weights([rng.uniform(-1, 1, w.shape) for w in layer.get_weights()])
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend=backend)
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(model, hls_config=config, output_dir=output_dir, backend=backend)
+    hls_model.compile()
+
+    # Inputs on a grid of 1/16, which the default precision holds exactly
+    X = np.round(rng.uniform(-1, 1, (100, 16)) * 16) / 16
+    y_keras = model.predict(X)
+    y_hls = hls_model.predict(X).reshape(y_keras.shape)
+    if position == 'between':
+        # The binary output stores -1 as 0
+        y_hls = 2 * y_hls - 1
+    np.testing.assert_array_equal(y_hls, y_keras)
 
 
 @pytest.fixture(scope='module')
@@ -388,6 +531,12 @@ def test_relu_negative_slope(test_case_id, randX_1000_1, quantizer, backend, io_
     ],
 )
 def test_qactivation_kwarg(test_case_id, randX_100_10, activation_quantizer, weight_quantizer):
+    if activation_quantizer in ['binary']:
+        name = 'bnbt_qdense_alpha'
+    elif activation_quantizer in ['ternary']:
+        name = 'bnbt_qdense_activation_scale'
+    else:
+        name = 'qdense_activation'
 
     inputs = Input(shape=(10,))
 
@@ -407,6 +556,9 @@ def test_qactivation_kwarg(test_case_id, randX_100_10, activation_quantizer, wei
 
     hls_model = hls4ml.converters.convert_from_keras_model(model, hls_config=config, output_dir=out_dir)
     hls_model.compile()
+
+    # Verify if activation in hls_model
+    assert name in [layer.name for layer in hls_model.get_layers()]
 
     # Output tests
     X = randX_100_10
@@ -464,24 +616,65 @@ def test_qkeras_einsum_dense(test_case_id, randX_100_10, backend, io_type):
     np.testing.assert_array_equal(y_qkeras, y_hls4ml.reshape(y_qkeras.shape))
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+ALL_BACKENDS = ['Vivado', 'Vitis', 'Altera']
+RNN_LAYERS = ('QSimpleRNN', 'QLSTM', 'QGRU')
+
+# Q layers built without quantizers: name -> (input shape, layer factory, supported backends)
+NO_QUANT_LAYERS = {
+    'QDense': (
+        (10,),
+        lambda: QDense(8, kernel_initializer='ones', bias_initializer='zeros', activation='quantized_relu(8, 0)'),
+        ALL_BACKENDS,
+    ),
+    'QConv1D': ((8, 3), lambda: QConv1D(4, 3), ALL_BACKENDS),
+    'QConv2D': ((8, 8, 3), lambda: QConv2D(4, (3, 3)), ALL_BACKENDS),
+    'QDepthwiseConv2D': ((8, 8, 3), lambda: QDepthwiseConv2D((3, 3)), ['Vivado', 'Vitis']),
+    'QSeparableConv1D': ((8, 3), lambda: QSeparableConv1D(4, 3), ['Vivado', 'Vitis']),
+    'QSeparableConv2D': ((8, 8, 3), lambda: QSeparableConv2D(4, (3, 3)), ['Vivado', 'Vitis']),
+    'QSimpleRNN': ((5, 3), lambda: QSimpleRNN(4, activation='relu'), ALL_BACKENDS),
+    'QLSTM': (
+        (5, 3),
+        lambda: QLSTM(4, activation='tanh', recurrent_activation='sigmoid'),
+        ALL_BACKENDS,
+    ),
+    'QGRU': (
+        (5, 3),
+        # QKeras' QGRUCell falls back to the input kernel when recurrent_quantizer is None
+        # match the default fixed<24,8> since the Quartus GRU kernel shares one weight type
+        lambda: QGRU(
+            4,
+            activation='tanh',
+            recurrent_activation='sigmoid',
+            reset_after=True,
+            recurrent_quantizer='quantized_bits(24, 7, alpha=1)',
+        ),
+        ALL_BACKENDS,
+    ),
+    'QBatchNormalization': (
+        (10,),
+        lambda: QBatchNormalization(beta_quantizer=None, gamma_quantizer=None, mean_quantizer=None, variance_quantizer=None),
+        ALL_BACKENDS,
+    ),
+    'QConv2DBatchnorm': ((8, 8, 3), lambda: QConv2DBatchnorm(4, (3, 3)), ALL_BACKENDS),
+}
+
+
+@pytest.mark.parametrize('layer', NO_QUANT_LAYERS)
+@pytest.mark.parametrize('backend', ALL_BACKENDS)
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
-def test_quantizer_parsing(test_case_id, randX_100_10, backend, io_type):
-    X = randX_100_10
-    X = np.round(X * 2**10) * 2**-10  # make it an exact ap_fixed<16,6>
-    model = Sequential()
-    model.add(
-        QDense(
-            8,
-            input_shape=(10,),
-            kernel_quantizer=None,  # Incorrect usage, but shouldn't break hls4ml
-            kernel_initializer='ones',
-            bias_quantizer=None,
-            bias_initializer='zeros',
-            activation='quantized_relu(8, 0)',
-        )
-    )
+def test_quantizer_parsing(test_case_id, layer, backend, io_type):
+    shape, make_layer, backends = NO_QUANT_LAYERS[layer]
+    if backend not in backends:
+        pytest.skip(f'{layer} is not supported on {backend}')
+    if io_type == 'io_stream' and layer in RNN_LAYERS:
+        pytest.skip('RNN layers are only tested with io_parallel')
+
+    x_in = Input(shape)
+    model = Model(x_in, make_layer()(x_in))
     model.compile()
+
+    X = np.random.rand(100, *shape)
+    X = np.round(X * 2**10) * 2**-10  # make it an exact ap_fixed<16,6>
 
     config = hls4ml.utils.config_from_keras_model(
         model, granularity='name', default_precision='fixed<24,8>', backend=backend
@@ -493,9 +686,12 @@ def test_quantizer_parsing(test_case_id, randX_100_10, backend, io_type):
     hls_model.compile()
 
     y_qkeras = model.predict(X)
-    y_hls4ml = hls_model.predict(X)
+    y_hls4ml = hls_model.predict(X).reshape(y_qkeras.shape)
 
-    np.testing.assert_array_equal(y_qkeras, y_hls4ml.reshape(y_qkeras.shape))
+    if layer == 'QDense':
+        np.testing.assert_array_equal(y_qkeras, y_hls4ml)
+    else:
+        np.testing.assert_allclose(y_hls4ml, y_qkeras, rtol=2e-2, atol=2e-2)
 
 
 @pytest.fixture(scope='module')
@@ -591,6 +787,50 @@ def test_qconv2dbn(test_case_id, randX_100_8_8_1, backend, io_type):
     y_hls4ml = hls_model.predict(X)
 
     np.testing.assert_array_equal(y_qkeras, y_hls4ml.reshape(y_qkeras.shape))
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+def test_qconv2dbn_no_quantizer(test_case_id, randX_100_8_8_1, backend, io_type):
+    """
+    QConv2DBatchnorm without kernel_quantizer/bias_quantizer used to either crash
+    (weight_quantizer called as None) or silently skip BN folding for the bias
+    (bias_quantizer is None), see #928.
+    """
+    X = randX_100_8_8_1
+    X = np.round(X * 2**10) * 2**-10  # make it an exact ap_fixed<16,6>
+    model = Sequential()
+    model.add(
+        QConv2DBatchnorm(
+            4,
+            kernel_size=(3, 3),
+            input_shape=(8, 8, 1),
+            kernel_initializer='ones',
+            bias_initializer='zeros',
+        )
+    )
+    model.compile()
+
+    # Non-trivial BN stats so folding actually changes the weights/bias
+    bn = model.layers[0].batchnorm
+    bn.moving_mean.assign(np.array([1.0, -2.0, 0.5, 0.2], dtype=np.float32))
+    bn.moving_variance.assign(np.array([4.0, 9.0, 1.0, 0.25], dtype=np.float32))
+    bn.gamma.assign(np.array([2.0, 0.5, 1.5, 1.0], dtype=np.float32))
+    bn.beta.assign(np.array([0.1, 0.2, -0.3, 0.05], dtype=np.float32))
+
+    config = hls4ml.utils.config_from_keras_model(
+        model, granularity='name', default_precision='fixed<24,8>', backend=backend
+    )
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type
+    )
+    hls_model.compile()
+
+    y_qkeras = model.predict(X)
+    y_hls4ml = hls_model.predict(X)
+
+    np.testing.assert_allclose(y_qkeras, y_hls4ml.reshape(y_qkeras.shape), rtol=0, atol=2e-2)
 
 
 @pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Catapult'])
@@ -1083,11 +1323,56 @@ def test_qlstm_altera_gate_quantizers(test_case_id):
             assert (w.type.precision.width, w.type.precision.integer) == (bits[name], 1)
 
 
+@pytest.mark.parametrize('rnn_layer', ['SimpleRNN', 'LSTM', 'GRU', 'Bidirectional'])
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+@pytest.mark.parametrize('strategy', ['Latency', 'Resource'])
+def test_binary_input_rnn(test_case_id, rnn_layer, backend, io_type, strategy):
+    """A binary input to a recurrent layer does not make its recurrent multiplication treat the state as binary.
+
+    BatchNormalization followed by a binary activation is merged into one layer whose output has the 1-bit binary type.
+    """
+    if rnn_layer == 'Bidirectional' and io_type == 'io_stream':
+        pytest.skip('Bidirectional is only supported with io_parallel')
+
+    layers = {
+        'SimpleRNN': lambda: SimpleRNN(8, name='rnn'),
+        'LSTM': lambda: LSTM(8, name='rnn'),
+        'GRU': lambda: GRU(8, name='rnn'),
+        'Bidirectional': lambda: Bidirectional(LSTM(8), name='rnn'),
+    }
+    x_in = Input((6, 4))
+    x = BatchNormalization()(x_in)
+    x = QActivation('binary')(x)
+    model = Model(x_in, layers[rnn_layer]()(x))
+    model.compile()
+
+    # Exact in the input type and never zero, so the binary activation gives the same sign in Keras and hls4ml
+    X = np.round((np.random.rand(50, 6, 4) * 2 - 1) * 2**8) * 2**-8
+    X[X == 0] = 2**-8
+
+    config = hls4ml.utils.config_from_keras_model(
+        model, granularity='name', default_precision='ap_fixed<24,10>', backend=backend
+    )
+    config['LayerName']['rnn']['Strategy'] = strategy
+    config['LayerName']['rnn']['ReuseFactor'] = 1 if strategy == 'Latency' else 4
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type
+    )
+    hls_model.compile()
+
+    y_keras = model.predict(X)
+    y_hls4ml = hls_model.predict(X).reshape(y_keras.shape)
+    np.testing.assert_allclose(y_hls4ml, y_keras, rtol=0, atol=5e-2)
+
+
 @pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
 @pytest.mark.parametrize('io_type', ['io_stream'])
-def test_qseparableconv1d(test_case_id, backend, io_type):
+@pytest.mark.parametrize('activation', [None, 'quantized_relu(8,3)'])
+def test_qseparableconv1d(test_case_id, backend, io_type, activation):
     """
-    Test proper handling of QSeparableConv1D.
+    Test proper handling of QSeparableConv1D, also with a quantized activation, which is split off.
     """
     x_in = Input((13, 20), name='input_layer')
     x = QSeparableConv1D(
@@ -1096,6 +1381,7 @@ def test_qseparableconv1d(test_case_id, backend, io_type):
         depthwise_quantizer=quantized_bits(8, 3, alpha=1),
         pointwise_quantizer=quantized_bits(8, 3, alpha=1),
         bias_quantizer=quantized_bits(8, 3, alpha=1),
+        activation=activation,
         name='qsepconv_1',
     )(x_in)
     model = Model(inputs=x_in, outputs=x)
@@ -1173,6 +1459,127 @@ def test_qseparableconv2d(test_case_id, backend, io_type):
     y_hls4ml = hls_model.predict(dataq)
 
     np.testing.assert_allclose(y_qkeras, y_hls4ml.reshape(y_qkeras.shape), rtol=0, atol=0)
+
+
+def test_qconv_dilation_parse():
+    """QConv delegates to the base conv parser, so dilation is ingested there (into the
+    'dilation' attribute, with the output shape following the dilated kernel extent). The
+    backends refuse dilation, so only the parser is run."""
+    model = Sequential()
+    model.add(
+        QConv2D(
+            4,
+            kernel_size=(3, 3),
+            dilation_rate=(2, 2),
+            input_shape=(8, 8, 1),
+            kernel_quantizer='quantized_bits(8, 0, alpha=1)',
+            bias_quantizer='quantized_bits(8, 0, alpha=1)',
+        )
+    )
+    model.compile()
+
+    layer_list, *_ = hls4ml.converters.parse_keras_v3_model(model)
+    conv_layer = [layer for layer in layer_list if 'Conv' in layer['class_name']][0]
+    assert conv_layer['dilation'] == 2
+    assert [conv_layer['out_height'], conv_layer['out_width'], conv_layer['n_filt']] == list(model.output_shape[1:])
+
+
+@pytest.mark.parametrize('backend', ['Vivado'])
+@pytest.mark.parametrize('io_type', ['io_stream'])
+def test_qconv_grouped_depthwise(test_case_id, backend, io_type):
+    """A depthwise-shaped grouped QConv (groups == in_channels == filters) is routed to
+    DepthwiseConv, carrying its kernel quantizer along as the depthwise quantizer."""
+    X = np.random.rand(10, 8, 8, 4)
+    X = np.round(X * 2**10) * 2**-10  # make it an exact ap_fixed<16,6>
+    model = Sequential()
+    model.add(
+        QConv2D(
+            4,
+            kernel_size=(3, 3),
+            groups=4,
+            input_shape=(8, 8, 4),
+            kernel_quantizer='quantized_bits(8, 0, alpha=1)',
+            bias_quantizer='quantized_bits(8, 0, alpha=1)',
+        )
+    )
+    model.compile()
+
+    config = hls4ml.utils.config_from_keras_model(
+        model, granularity='name', default_precision='fixed<24,8>', backend=backend
+    )
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type
+    )
+    assert 'DepthwiseConv2D' in [layer.class_name for layer in hls_model.get_layers()]
+    hls_model.compile()
+
+    y_qkeras = model.predict(X)
+    y_hls4ml = hls_model.predict(X)
+
+    np.testing.assert_allclose(y_qkeras, y_hls4ml.reshape(y_qkeras.shape), rtol=0, atol=1e-3)
+
+
+@pytest.mark.parametrize('backend', ['Vivado'])
+def test_qlstm_no_bias(test_case_id, backend):
+    """use_bias=False previously crashed the parser instead of substituting zeros."""
+    X = np.linspace(-0.5, 0.5, 5)
+    X = np.stack([X, X], axis=1).reshape(1, 5, 2)
+
+    model = Sequential()
+    model.add(Input(shape=(5, 2)))
+    model.add(
+        QLSTM(
+            4,
+            use_bias=False,
+            kernel_quantizer='quantized_bits(16, 0, alpha=1)',
+            recurrent_quantizer='quantized_bits(16, 0, alpha=1)',
+            state_quantizer='quantized_bits(16, 0, alpha=1)',
+            activation='tanh',
+            recurrent_activation='sigmoid',
+        )
+    )
+    model.compile()
+
+    config = hls4ml.utils.config_from_keras_model(
+        model, granularity='name', default_precision='ap_fixed<16,1>', backend=backend
+    )
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(model, hls_config=config, output_dir=output_dir, backend=backend)
+    hls_model.compile()
+
+    y_qkeras = model.predict(X)
+    y_hls4ml = hls_model.predict(X)
+
+    np.testing.assert_allclose(y_qkeras, y_hls4ml.reshape(y_qkeras.shape), atol=0.1)
+
+
+def test_qgru_reset_after_false_parse(test_case_id):
+    """reset_after=False is parsed faithfully (apply_reset_gate='before', flat bias,
+    zero recurrent bias); backends are responsible for implementing or rejecting it."""
+    model = Sequential()
+    model.add(Input(shape=(5, 2)))
+    model.add(
+        QGRU(
+            4,
+            kernel_quantizer='quantized_bits(8, 0, alpha=1)',
+            recurrent_quantizer='quantized_bits(8, 0, alpha=1)',
+            bias_quantizer='quantized_bits(8, 0, alpha=1)',
+            state_quantizer='quantized_bits(8, 0, alpha=1)',
+            activation='tanh',
+            recurrent_activation='sigmoid',
+            reset_after=False,
+        )
+    )
+    model.compile()
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vivado')
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(model, hls_config=config, output_dir=output_dir)
+    gru_layer = [layer for layer in hls_model.get_layers() if layer.class_name == 'GRU'][0]
+    assert gru_layer.get_attr('apply_reset_gate') == 'before'
+    assert gru_layer.get_weights('bias').data.shape == (12,)
+    assert not gru_layer.get_weights('recurrent_bias').data.any()
 
 
 def binary_input_model(input_shape, layer, seed=0):
@@ -1753,3 +2160,44 @@ def test_qkeras_pruning(test_case_id, backend, io_type):
         rtol=1e-2,
         atol=0.02,
     )
+
+
+@pytest.mark.parametrize('garnet_cls, n_units', [(GarNet, (8, 4, 4)), (GarNetStack, ([4, 4, 8], [4, 4, 8], [8, 8, 4]))])
+def test_garnet_quantized(test_case_id, garnet_cls, n_units):
+    """
+    Test GarNet and GarNetStack with quantize_transforms, whose transforms are QDense layers
+    """
+    keras.utils.set_random_seed(0)
+    vmax, feat = 16, 3
+    x = Input(shape=(vmax, feat))
+    n = Input(shape=(1,), dtype='uint16')
+    outputs = garnet_cls(
+        *n_units,
+        simplified=True,
+        collapse='mean',
+        input_format='xn',
+        output_activation=None,
+        name='gar_1',
+        quantize_transforms=True,
+        total_bits=8,
+        int_bits=2,
+    )([x, n])
+    model = Model(inputs=[x, n], outputs=outputs)
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vivado')
+    config['Model']['ReuseFactor'] = 1
+    config['Model']['Strategy'] = 'Latency'
+    config['Model']['Precision'] = 'ap_fixed<32,6>'
+    config['LayerName']['gar_1']['Precision'] = {'default': 'ap_fixed<32, 6, AP_RND, AP_SAT>', 'result': 'ap_fixed<32, 6>'}
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=output_dir, backend='Vivado', part='xc7z020clg400-1'
+    )
+    hls_model.compile()
+
+    rng = np.random.default_rng(0)
+    X = [rng.uniform(-1, 1, (100, vmax, feat)), rng.integers(1, vmax, (100, 1))]
+    y_keras = model.predict(X)
+    y_hls4ml = hls_model.predict([X[0], X[1].astype(np.float64)]).reshape(y_keras.shape)
+
+    np.testing.assert_allclose(y_hls4ml, y_keras, rtol=0, atol=0.1)

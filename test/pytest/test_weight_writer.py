@@ -21,7 +21,7 @@ def test_weight_writer(test_case_id, k, i, f):
     hls_config = {'LayerName': {'dense': {'Precision': {'weight': dtype}}}}
 
     model = keras.Sequential([keras.layers.Dense(1, input_shape=(1,), name='dense')])
-    model.layers[0].kernel.assign(keras.backend.constant(w))
+    model.layers[0].kernel.assign(w)
     output_dir = str(test_root_path / test_case_id)
 
     model_hls = hls4ml.converters.convert_from_keras_model(

@@ -44,18 +44,14 @@ The ``hls4ml`` library requires python 3.10 or later, and depends on a number of
 
 The following Python packages are all optional and are only required if you intend to use the corresponding converter.
 
-* `Keras <https://pypi.org/project/keras/>`_ is required by the Keras converter.
-   * `TensorFlow <https://pypi.org/project/tensorflow/>`_ (version 2.8 to 2.14) is required by the Keras v2 converter (keras v2 is included in TensorFlow). The Keras v2 converter is deprecated and will be removed after ``hls4ml`` 1.4.0.
-   * `Keras <https://pypi.org/project/keras/>`_ 3.10 or above is required by the Keras v3 converter. Keras v3 supports multiple backends for training and inference, and the conversion is not tied to any specific backend. Note that Keras v3 may **not** coexist with Keras v2 in the same Python environment.
+* `Keras <https://pypi.org/project/keras/>`_ 3.10 or above is required by the Keras converter. Keras v3 supports multiple backends for training and inference, and the conversion is not tied to any specific backend. Keras v2 models are no longer supported; ``hls4ml`` 1.4.0 is the last release that converts them.
 
 * `ONNX <https://pypi.org/project/onnx/>`_ (version 1.4.0 and newer) is required by the ONNX converter.
 
 * `PyTorch <https://pytorch.org/get-started>`_ is required by the PyTorch converter.
 
 * Quantization support
-   * `QKeras <https://github.com/fastmachinelearning/qkeras>`_: based on Keras v2, deprecated and removed after ``hls4ml`` 1.4.0 together with the Keras v2 converter; use QKeras-v3 instead. See `frontend/keras <../frontend/keras.html>`_ for more details
    * `QKeras-v3 <https://github.com/fastmachinelearning/qkeras-v3>`_: based on Keras v3. See `frontend/keras <../frontend/keras.html>`_ for more details
-   * `HGQ <https://github.com/calad0i/HGQ>`_: Based on Keras v2, deprecated and removed after ``hls4ml`` 1.4.0 together with the Keras v2 converter; use HGQ2 instead. See `advanced/HGQ <../advanced/hgq.html>`_ for more details.
    * `HGQ2 <https://github.com/calad0i/HGQ2>`_: Based on Keras v3. See `advanced/HGQ2 <../advanced/hgq.html>`_ for more details.
    * `Brevitas <https://xilinx.github.io/brevitas/>`_: Based on PyTorch. See `frontend/pytorch <../frontend/pytorch.html>`_ for more details.
    * `QONNX <https://github.com/fastmachinelearning/qonnx>`_: Based on ONNX. See `frontend/qonnx <../frontend/qonnx.html>`_ for more details.
@@ -168,15 +164,12 @@ Optional Dependencies
 ``hls4ml`` provides several optional dependency groups that can be installed based on your specific needs. Multiple groups can be installed simultaneously by specifying them in a comma-separated list (``pip install hls4ml[xxx,yyy,zzz]``).
 
 .. warning::
-   Some optional dependencies may conflict with each other. For example, Keras v2 and Keras v3 cannot coexist in the same Python environment; ``qkeras`` requires certain versions of TensorFlow that may conflict with other packages. For example, ``pip install hls4ml[qkeras,hgq2]`` will not work.
+   Some optional dependencies may conflict with each other. For example, ``qkeras-v3`` and ``hgq2`` both install a Python package named ``qkeras``, so they should not be installed in the same environment.
 
 .. code-block::
 
    # For distributed arithmetic
    pip install hls4ml[da]
-
-   # For HGQ frontend
-   pip install hls4ml[hgq]
 
    # For HGQ2 frontend
    pip install hls4ml[hgq2]
@@ -195,9 +188,6 @@ Optional Dependencies
 
    # For weights and activation range visualization
    pip install hls4ml[profiling]
-
-   # For QKeras frontend
-   pip install hls4ml[qkeras]
 
    # For QKeras-v3 frontend
    pip install hls4ml[qkeras-v3]
@@ -219,9 +209,6 @@ Optional Dependencies
 
    # For testing (developers)
    pip install hls4ml[testing]
-
-   # For Keras testing (developers)
-   pip install hls4ml[testing-keras2]
 
    # For Keras v3 testing (developers)
    pip install hls4ml[testing-keras3]

@@ -35,22 +35,18 @@ n_test_files_per_yml = int(os.environ.get('N_TESTS_PER_YAML', 4))
 BLACKLIST = {'test_reduction'}
 
 # Long-running tests will not be bundled with other tests
-LONGLIST = {'test_hgq_layers', 'test_hgq_players', 'test_qkeras', 'test_pytorch_api', 'test_altera_external_parameters'}
-KERAS3_LIST = {
-    'test_keras_v3_api',
-    'test_hgq2_1bit',
-    'test_hgq2_mha',
-    'test_hgq2_softmax',
-    'test_hgq2_unary_lut',
-    'test_da_custom_layer',
-    'test_einsum_dense',
-    'test_qeinsum',
-    'test_multiout_onnx',
-    'test_keras_v3_profiling',
-    'test_sparsepixels',
-    'test_conv_transpose',
+LONGLIST = {'test_pytorch_api', 'test_altera_external_parameters'}
+QKERAS3_LIST = {
+    'test_qkerasV3',
+    'test_binary_cnn',
+    'test_cnn_mnist_qkeras',
+    'test_serialization_qkeras',
+    'test_altera_external_parameters_qkeras',
+    'test_masking',
+    'test_optimize_model',
+    'test_regularizers',
+    'test_weight_sharing',
 }
-QKERAS3_LIST = {'test_qkerasV3'}
 KERAS3_BACKEND_SPECIFIC_LIST = {
     'test_pquant_keras': 'tensorflow',
     'test_pquant_pytorch': 'torch',
@@ -61,6 +57,10 @@ KERAS3_BACKEND_SPECIFIC_LIST = {
 SPLIT_BY_TEST_CASE = {
     'test_keras_api': 1,
     'test_qkerasV3': 10,
+    'test_binary_cnn': 1,
+    'test_cnn_mnist_qkeras': 1,
+    'test_serialization_qkeras': 3,
+    'test_altera_external_parameters_qkeras': 5,
 }
 
 
@@ -107,11 +107,7 @@ def generate_test_yaml(test_root='.'):
         for path in test_root.glob('**/test_*.py')
         if path.stem
         not in (
-            BLACKLIST
-            | LONGLIST
-            | set(SPLIT_BY_TEST_CASE.keys())
-            | KERAS3_LIST
-            | set(KERAS3_BACKEND_SPECIFIC_LIST.keys() | QKERAS3_LIST)
+            BLACKLIST | LONGLIST | set(SPLIT_BY_TEST_CASE.keys()) | set(KERAS3_BACKEND_SPECIFIC_LIST.keys() | QKERAS3_LIST)
         )
     ]
     need_example_models = [uses_example_model(path) for path in test_paths]
@@ -165,25 +161,6 @@ def generate_test_yaml(test_root='.'):
             else:
                 yml.update(diff_yml)
 
-    keras3_paths = [path for path in test_root.glob('**/test_*.py') if path.stem in KERAS3_LIST]
-    keras3_need_examples = [uses_example_model(path) for path in keras3_paths]
-    keras3_need_coyote = [uses_coyote(path) for path in keras3_paths]
-
-    k3_idxs = list(range(len(keras3_need_examples)))
-    k3_idxs = sorted(k3_idxs, key=lambda i: f'{keras3_need_examples[i]}_{path_to_name(keras3_paths[i])}')
-
-    for batch_idxs in batched(k3_idxs, n_test_files_per_yml):
-        batch_paths: list[Path] = [keras3_paths[i] for i in batch_idxs]
-        names = [path_to_name(path) for path in batch_paths]
-        name = 'keras3-' + '+'.join(names)
-        test_files = ' '.join([str(path.relative_to(test_root)) for path in batch_paths])
-        batch_need_example_model = int(any([keras3_need_examples[i] for i in batch_idxs]))
-        batch_need_coyote = int(any([keras3_need_coyote[i] for i in batch_idxs]))
-        diff_yml = yaml.safe_load(
-            template.format(name, '.pytest-keras3-only', test_files, batch_need_example_model, batch_need_coyote)
-        )
-        yml.update(diff_yml)
-
     qkeras3_paths = [
         path for path in test_root.glob('**/test_*.py') if path.stem in QKERAS3_LIST - SPLIT_BY_TEST_CASE.keys()
     ]
@@ -196,7 +173,7 @@ def generate_test_yaml(test_root='.'):
     for batch_idxs in batched(qk3_idxs, n_test_files_per_yml):
         batch_paths: list[Path] = [qkeras3_paths[i] for i in batch_idxs]
         names = [path_to_name(path) for path in batch_paths]
-        name = 'qkerasV3'
+        name = 'qkerasV3-' + '+'.join(names)
         test_files = ' '.join([str(path.relative_to(test_root)) for path in batch_paths])
         batch_need_example_model = int(any([qkeras3_need_examples[i] for i in batch_idxs]))
         batch_need_coyote = int(any([qkeras3_need_coyote[i] for i in batch_idxs]))
@@ -213,9 +190,7 @@ def generate_test_yaml(test_root='.'):
         needs_coyote = uses_coyote(path)
         backend = KERAS3_BACKEND_SPECIFIC_LIST[path.stem]
         diff_yml = yaml.safe_load(
-            template_keras3_backend.format(
-                name, '.pytest-keras3-only', test_file, int(needs_examples), int(needs_coyote), backend
-            )
+            template_keras3_backend.format(name, '.pytest', test_file, int(needs_examples), int(needs_coyote), backend)
         )
         yml.update(diff_yml)
 

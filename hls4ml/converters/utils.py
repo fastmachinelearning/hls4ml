@@ -1,7 +1,5 @@
 import math
 
-import numpy as np
-
 
 def parse_data_format(input_shape, data_format='channels_last'):
     """Parses the given input shape according to the specified data format.
@@ -345,15 +343,3 @@ def is_depthwise_conv(class_object):
         and groups == getattr(class_object, 'in_channels', 1)
         and groups == getattr(class_object, 'out_channels', 1)
     )
-
-
-class IsolatedLayerReader:
-    def __init__(self, layer):
-        self.layer = layer
-
-    def get_weights_data(self, layer_name, var_name):
-        assert layer_name == self.layer.name, f'Processing {self.layer.name}, but handler tried to read {layer_name}'
-        for w in self.layer.weights:
-            if var_name in w.name:
-                return np.array(w)
-        return None
