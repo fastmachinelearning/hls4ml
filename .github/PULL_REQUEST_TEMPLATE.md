@@ -38,7 +38,7 @@ Fixes #  <!-- or: Relates to # -->
 **Components:**
 - [ ] IR (layers + model graph) / optimizer passes
 - [ ] C++ templates / HLS sources under `hls4ml/templates/`
-- [ ] Profiling, reporting or the CLI
+- [ ] Profiling or reporting
 - [ ] Packaging, build or CI
 
 ## Configurations affected and exercised

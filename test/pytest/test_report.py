@@ -327,3 +327,20 @@ def test_csynth_interface(tmp_path):
     )
     report = _parse_csynth_xml(tmp_path / 'myproject_csynth.xml')
     assert report['BramInterfaces'] == {'w2_PORTA': {'DataWidth': 96, 'AddressWidth': 32}}
+
+
+@pytest.mark.parametrize(
+    'reader, project_file, content',
+    [
+        (hls4ml.report.read_vivado_report, 'project.tcl', 'set project_name "myproject"\nset backend "vitis"\n'),
+        (hls4ml.report.parse_vivado_report, 'project.tcl', 'set project_name "myproject"\nset backend "vitis"\n'),
+        (hls4ml.report.read_catapult_report, 'build_prj.tcl', 'project new -name myproject_prj\nset design_top myproject\n'),
+        (hls4ml.report.parse_catapult_report, 'hls4ml_config.yml', 'ProjectDir: null\nProjectName: myproject\n'),
+    ],
+)
+def test_report_of_unbuilt_project(reader, project_file, content, tmp_path, capsys):
+    """A project that was written but not built points to build()."""
+    (tmp_path / project_file).write_text(content)
+
+    assert reader(str(tmp_path)) is None
+    assert f'Project myproject_prj does not exist in {tmp_path}. Run build() on the model first.' in capsys.readouterr().out

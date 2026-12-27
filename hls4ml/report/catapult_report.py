@@ -23,7 +23,7 @@ def read_catapult_report(hls_dir, full_report=False):
 
     sln_dir = hls_dir + '/' + prj_dir
     if not os.path.exists(sln_dir):
-        print(f'Project {prj_dir} does not exist. Rerun "hls4ml build -p {hls_dir}".')
+        print(f'Project {prj_dir} does not exist in {hls_dir}. Run build() on the model first.')
         return
 
     solutions = _find_solutions(sln_dir, hls_dir)
@@ -145,7 +145,7 @@ def parse_catapult_report(output_dir):
 
     sln_dir = output_dir + '/' + ProjectDir
     if not os.path.exists(sln_dir):
-        print(f'Project {ProjectDir} does not exist. Rerun "hls4ml build -p {output_dir}".')
+        print(f'Project {ProjectDir} does not exist in {output_dir}. Run build() on the model first.')
         return
 
     solutions = _find_solutions(sln_dir, output_dir)
