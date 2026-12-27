@@ -12,6 +12,8 @@ struct merge_config {
     static const unsigned n_elem1 = 10;
     static const unsigned n_elem2 = 10;
     static const unsigned reuse_factor = 1;
+    static unsigned index1(unsigned ii) { return ii; }
+    static unsigned index2(unsigned ii) { return ii; }
 };
 
 struct dot_config {
@@ -39,7 +41,7 @@ void add(input1_T data1[CONFIG_T::n_elem1], input2_T data2[CONFIG_T::n_elem2], r
     #pragma HLS PIPELINE
 
     for (int ii = 0; ii < CONFIG_T::n_elem; ii++) {
-        res[ii] = data1[ii % CONFIG_T::n_elem1] + data2[ii % CONFIG_T::n_elem2];
+        res[ii] = data1[CONFIG_T::index1(ii)] + data2[CONFIG_T::index2(ii)];
     }
 }
 
@@ -48,7 +50,7 @@ void subtract(input1_T data1[CONFIG_T::n_elem1], input2_T data2[CONFIG_T::n_elem
     #pragma HLS PIPELINE
 
     for (int ii = 0; ii < CONFIG_T::n_elem; ii++) {
-        res[ii] = data1[ii % CONFIG_T::n_elem1] - data2[ii % CONFIG_T::n_elem2];
+        res[ii] = data1[CONFIG_T::index1(ii)] - data2[CONFIG_T::index2(ii)];
     }
 }
 
@@ -57,7 +59,7 @@ void multiply(input1_T data1[CONFIG_T::n_elem1], input2_T data2[CONFIG_T::n_elem
     #pragma HLS PIPELINE
 
     for (int ii = 0; ii < CONFIG_T::n_elem; ii++) {
-        res[ii] = data1[ii % CONFIG_T::n_elem1] * data2[ii % CONFIG_T::n_elem2];
+        res[ii] = data1[CONFIG_T::index1(ii)] * data2[CONFIG_T::index2(ii)];
     }
 }
 
@@ -66,7 +68,7 @@ void average(input1_T data1[CONFIG_T::n_elem1], input2_T data2[CONFIG_T::n_elem2
     #pragma HLS PIPELINE
 
     for (int ii = 0; ii < CONFIG_T::n_elem; ii++) {
-        res[ii] = (data1[ii % CONFIG_T::n_elem1] + data2[ii % CONFIG_T::n_elem2]) * ap_ufixed<1, 0>(0.5);
+        res[ii] = (data1[CONFIG_T::index1(ii)] + data2[CONFIG_T::index2(ii)]) * ap_ufixed<1, 0>(0.5);
     }
 }
 
@@ -75,9 +77,9 @@ void maximum(input1_T data1[CONFIG_T::n_elem1], input2_T data2[CONFIG_T::n_elem2
     #pragma HLS PIPELINE
 
     for (int ii = 0; ii < CONFIG_T::n_elem; ii++) {
-        res[ii] = (data1[ii % CONFIG_T::n_elem1] > data2[ii % CONFIG_T::n_elem2])
-                      ? static_cast<res_T>(data1[ii % CONFIG_T::n_elem1])
-                      : static_cast<res_T>(data2[ii % CONFIG_T::n_elem2]);
+        res[ii] = (data1[CONFIG_T::index1(ii)] > data2[CONFIG_T::index2(ii)])
+                      ? static_cast<res_T>(data1[CONFIG_T::index1(ii)])
+                      : static_cast<res_T>(data2[CONFIG_T::index2(ii)]);
     }
 }
 
@@ -86,9 +88,9 @@ void minimum(input1_T data1[CONFIG_T::n_elem1], input2_T data2[CONFIG_T::n_elem2
     #pragma HLS PIPELINE
 
     for (int ii = 0; ii < CONFIG_T::n_elem; ii++) {
-        res[ii] = (data1[ii % CONFIG_T::n_elem1] < data2[ii % CONFIG_T::n_elem2])
-                      ? static_cast<res_T>(data1[ii % CONFIG_T::n_elem1])
-                      : static_cast<res_T>(data2[ii % CONFIG_T::n_elem2]);
+        res[ii] = (data1[CONFIG_T::index1(ii)] < data2[CONFIG_T::index2(ii)])
+                      ? static_cast<res_T>(data1[CONFIG_T::index1(ii)])
+                      : static_cast<res_T>(data2[CONFIG_T::index2(ii)]);
     }
 }
 

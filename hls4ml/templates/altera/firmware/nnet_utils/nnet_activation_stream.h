@@ -156,8 +156,7 @@ SeluActLoop:
         for (int j = 0; j < std::tuple_size<typename ExtractPipeType<res_pipe>::value_type>{}; j++) {
             [[intel::fpga_register]] typename ExtractPipeType<data_pipe>::value_type::value_type datareg = in_data[j];
             if (datareg >= 0) {
-                out_data[j] =
-                    typename ExtractPipeType<data_pipe>::value_type::value_type(1.0507009873554804934193349852946) * datareg;
+                out_data[j] = ac_fixed<16, 1, false>(1.0507009873554804934193349852946) * datareg;
             } else {
                 int index = (datareg * CONFIG_T::table_size / -8).to_int();
                 if (index > CONFIG_T::table_size - 1)

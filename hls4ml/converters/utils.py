@@ -284,6 +284,31 @@ def compute_padding_2d_pytorch(
     return (out_height, out_width, pad_top, pad_bottom, pad_left, pad_right)
 
 
+def compute_pooling_output(in_size, stride, pool_size, pad_before, pad_after, dilation=1, ceil_mode=False):
+    """Compute the output size of a pooling layer along one dimension, as defined by PyTorch and ONNX.
+
+    Args:
+        in_size (int): Input size.
+        stride (int): Stride length.
+        pool_size (int): Length of the pooling window.
+        pad_before (int): Padding before the input.
+        pad_after (int): Padding after the input.
+        dilation (int, optional): Dilation factor of the window. Defaults to 1.
+        ceil_mode (bool, optional): Round the output size up instead of down. Defaults to False.
+
+    Returns:
+        int: The output size.
+    """
+    span = in_size + pad_before + pad_after - dilation * (pool_size - 1) - 1
+    if not ceil_mode:
+        return span // stride + 1
+    out_size = -(-span // stride) + 1
+    # A window that would start in the padding after the input is dropped
+    if (out_size - 1) * stride >= in_size + pad_before:
+        out_size -= 1
+    return out_size
+
+
 def compute_conv_transpose_output(pad_type, in_size, stride, filt_size, dilation=1, output_padding=None):
     """Computes the output size of a Keras transposed convolution along one axis, and the number of positions removed
     from the start of its full output.
