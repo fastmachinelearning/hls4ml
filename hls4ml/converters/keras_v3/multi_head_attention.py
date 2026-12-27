@@ -2,7 +2,7 @@ import typing
 from collections.abc import Sequence
 from math import prod
 
-from hls4ml.utils.einsum_utils import strip_batch_dim
+from hls4ml.utils.einsum_utils import _validate_einsum_expr, strip_batch_dim
 
 from ._base import KerasV3LayerHandler
 from .einsum_dense import EinsumDenseHandler
@@ -10,12 +10,6 @@ from .einsum_dense import EinsumDenseHandler
 if typing.TYPE_CHECKING:
     import keras
     from keras import KerasTensor
-
-
-def einsum_output_shape(equation: str, shape0: tuple, shape1: tuple):
-    inputs, output = equation.split('->')
-    sizes = dict(zip(inputs.replace(',', ''), (*shape0, *shape1)))
-    return tuple(sizes[axis] for axis in output)
 
 
 class MultiHeadAttentionHandler(KerasV3LayerHandler):
@@ -46,10 +40,11 @@ class MultiHeadAttentionHandler(KerasV3LayerHandler):
         key_proj = tensor('key', (*key.shape[:-1], layer.num_heads, layer.key_dim))
         value_proj = tensor('value', (*value.shape[:-1], layer.num_heads, layer.value_dim))
 
-        score_shape = einsum_output_shape(layer._dot_product_equation, key_proj.shape, query_proj.shape)
+        _, score_shape = _validate_einsum_expr(layer._dot_product_equation, key_proj.shape, query_proj.shape)
+        _, attention_shape = _validate_einsum_expr(layer._combine_equation, score_shape, value_proj.shape)
         score = tensor('score', score_shape)
         weights = tensor('weights', score_shape)
-        attention = tensor('attention', einsum_output_shape(layer._combine_equation, score_shape, value_proj.shape))
+        attention = tensor('attention', attention_shape)
 
         dense_handler = EinsumDenseHandler()
         (to_query,) = dense_handler(layer.query_dense, [query], [query_proj])
