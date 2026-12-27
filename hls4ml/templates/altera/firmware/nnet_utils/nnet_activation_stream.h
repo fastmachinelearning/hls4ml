@@ -107,7 +107,6 @@ ThresholdedReLUActLoop:
 //       ELU Activation
 // *************************************************
 template <class data_pipe, class res_pipe, typename CONFIG_T> void elu_stream(typename CONFIG_T::param_t alpha) {
-#include "activation_tables/elu_table.tb"
 
     constexpr unsigned multiplier_limit =
         DIV_ROUNDUP(std::tuple_size<typename ExtractPipeType<data_pipe>::value_type>{}, CONFIG_T::reuse_factor);
@@ -131,7 +130,7 @@ EluActLoop:
                 int index = (datareg * CONFIG_T::table_size / -8).to_int();
                 if (index > CONFIG_T::table_size - 1)
                     index = CONFIG_T::table_size - 1;
-                out_data[j] = alpha * elu_table[index];
+                out_data[j] = alpha * CONFIG_T::activation_table[index];
             }
         }
 
@@ -143,7 +142,6 @@ EluActLoop:
 //       SeLU Activation
 // *************************************************
 template <class data_pipe, class res_pipe, typename CONFIG_T> void selu_stream() {
-#include "activation_tables/selu_table.tb"
 
 SeluActLoop:
     [[intel::initiation_interval(
@@ -161,7 +159,7 @@ SeluActLoop:
                 int index = (datareg * CONFIG_T::table_size / -8).to_int();
                 if (index > CONFIG_T::table_size - 1)
                     index = CONFIG_T::table_size - 1;
-                out_data[j] = selu_table[index];
+                out_data[j] = CONFIG_T::activation_table[index];
             }
         }
 
@@ -202,7 +200,6 @@ PReLUActLoop:
 //       Softplus Activation
 // *************************************************
 template <class data_pipe, class res_pipe, typename CONFIG_T> void softplus_stream() {
-#include "activation_tables/softplus_table.tb"
 
 SoftplusActLoop:
     [[intel::initiation_interval(
@@ -219,7 +216,7 @@ SoftplusActLoop:
                 index = 0;
             else if (index > CONFIG_T::table_size - 1)
                 index = CONFIG_T::table_size - 1;
-            out_data[j] = softplus_table[index];
+            out_data[j] = CONFIG_T::activation_table[index];
         }
 
         res_pipe::write(out_data);
@@ -230,7 +227,6 @@ SoftplusActLoop:
 //       Softsign Activation
 // *************************************************
 template <class data_pipe, class res_pipe, typename CONFIG_T> void softsign_stream() {
-#include "activation_tables/softsign_table.tb"
 
     static const int MAX_VALUE = 8;
 
@@ -254,10 +250,11 @@ SoftsignActLoop:
             if (absValue > MAX_VALUE)
                 index = CONFIG_T::table_size - 1;
             if (in_data[j] < 0) {
-                out_data[j] =
-                    static_cast<typename ExtractPipeType<res_pipe>::value_type::value_type>(-softsign_table[index]);
+                out_data[j] = static_cast<typename ExtractPipeType<res_pipe>::value_type::value_type>(
+                    -CONFIG_T::activation_table[index]);
             } else {
-                out_data[j] = static_cast<typename ExtractPipeType<res_pipe>::value_type::value_type>(softsign_table[index]);
+                out_data[j] = static_cast<typename ExtractPipeType<res_pipe>::value_type::value_type>(
+                    CONFIG_T::activation_table[index]);
             }
         }
 
@@ -521,7 +518,6 @@ template <class data_pipe, class res_pipe, typename CONFIG_T> void softmax_strea
 //       TanH Activation
 // *************************************************
 template <class data_pipe, class res_pipe, typename CONFIG_T> void dense_tanh_stream() {
-#include "activation_tables/tanh_table.tb"
     static const int MAX_VALUE = 4;
 
     constexpr unsigned multiplier_limit =
@@ -554,9 +550,9 @@ TanHActLoop:
                 index = CONFIG_T::table_size - 1;
 
             if (in_data[j] > 0)
-                out_data[j] = tanh_table[index];
+                out_data[j] = CONFIG_T::activation_table[index];
             else
-                out_data[j] = -tanh_table[index];
+                out_data[j] = -CONFIG_T::activation_table[index];
         }
 
         res_pipe::write(out_data);
@@ -567,7 +563,6 @@ TanHActLoop:
 //       Sigmoid Activation
 // *************************************************
 template <class data_pipe, class res_pipe, typename CONFIG_T> void sigmoid_stream() {
-#include "activation_tables/sigmoid_table.tb"
     static const int MAX_VALUE = 8;
 
     constexpr unsigned multiplier_limit =
@@ -599,9 +594,9 @@ SigmoidActLoop:
                 index = CONFIG_T::table_size - 1;
 
             if (in_data[j] > 0)
-                out_data[j] = sigmoid_table[index];
+                out_data[j] = CONFIG_T::activation_table[index];
             else
-                out_data[j] = 1 - sigmoid_table[index];
+                out_data[j] = 1 - CONFIG_T::activation_table[index];
         }
 
         res_pipe::write(out_data);

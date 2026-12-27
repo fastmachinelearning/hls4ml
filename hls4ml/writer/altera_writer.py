@@ -11,7 +11,7 @@ import yaml
 
 from hls4ml.backends import get_backend
 from hls4ml.backends.altera.passes.external_parameters import get_external_parameters, get_external_type
-from hls4ml.model.layers import Softmax
+from hls4ml.model.layers import GRU, LSTM, Activation, ParametrizedActivation, SimpleRNN, Softmax
 from hls4ml.model.types import ExponentPrecisionType, ExponentWeightVariable
 from hls4ml.utils.fixed_point_utils import FixedPointEmulator, ceil_log2, uint_to_binary
 from hls4ml.utils.string_utils import convert_to_pascal_case
@@ -847,143 +847,48 @@ class AlteraWriter(Writer):
             dstpath = f'{model.config.get_output_dir()}/src/firmware/{dst}'
             copyfile(srcpath, dstpath)
 
-    def __get_table_size(self, model, activation, size_attr_name='table_size'):
+    def __get_activation_tables(self, model, activation):
+        table_activations = {'dense_tanh': 'tanh'}
         for layer in model.get_layers():
-            if (
-                layer.get_attr('activation') == activation or layer.get_attr('recurrent_activation') == activation
-            ) and layer.get_attr(size_attr_name) is not None:
-                return int(layer.get_attr(size_attr_name))
-        return 1024
+            if not isinstance(layer, (Activation, ParametrizedActivation, GRU, LSTM, SimpleRNN)):
+                continue
+            for attr, suffix in (('activation', 'activation'), ('recurrent_activation', 'recurrent_activation')):
+                layer_activation = layer.get_attr(attr)
+                if table_activations.get(layer_activation, layer_activation) != activation:
+                    continue
+                table_size = layer.get_attr('table_size')
+                if table_size is None:
+                    table_size = 1024
+                yield f'{layer.name}_{suffix}_table', int(table_size)
 
-    def __get_table_header(self, table_name, table_size, table_type='table_t'):
-        table_header = f'static const typename CONFIG_T::{table_type} {table_name}[{table_size}] = {{'
-        return table_header
+    def __write_activation_table(self, model, path, activation):
+        for table_name, table_size in self.__get_activation_tables(model, activation):
+            values = []
+            for i in range(table_size):
+                if activation == 'elu':
+                    in_val = -8.0 * i / table_size
+                    value = np.exp(in_val) - 1.0
+                elif activation == 'sigmoid':
+                    in_val = 8.0 * (i + 0.5) / table_size
+                    value = 1.0 / (1 + np.exp(-in_val))
+                elif activation == 'tanh':
+                    in_val = 4.0 * (i + 0.5) / table_size
+                    value = np.tanh(in_val)
+                elif activation == 'softplus':
+                    in_val = 16.0 * (i - table_size / 2.0) / table_size
+                    value = np.log(np.exp(in_val) + 1.0)
+                elif activation == 'softsign':
+                    in_val = 8.0 * (i + 0.5) / table_size
+                    value = in_val / (np.fabs(in_val) + 1.0)
+                elif activation == 'selu':
+                    in_val = -8.0 * i / table_size
+                    value = 1.0507009873554804934193349852946 * (1.6732632423543772848170429916717 * (np.exp(in_val) - 1.0))
+                else:
+                    raise ValueError(f'Unsupported activation table: {activation}')
+                values.append(str(value))
 
-    def __write_elu_table(self, model, path):
-        table_name = 'elu_table'
-        table_size = self.__get_table_size(model, 'elu')
-
-        h_file = open(f'{path}/{table_name}.tb', 'w')
-        h_file.write(self.__get_table_header(table_name, table_size))
-
-        sep = ''
-        for i in range(table_size):
-            in_val = -8.0 * i / float(table_size)
-            real_val = np.exp(in_val) - 1.0
-            h_file.write(sep + str(real_val))
-            sep = ', '
-
-        h_file.write('};\n')
-        h_file.close()
-
-    def __write_sigmoid_table(self, model, path):
-        MAX_VALUE = 8
-        MIN_VALUE = 0
-
-        table_name = 'sigmoid_table'
-        table_size = self.__get_table_size(model, 'sigmoid')
-
-        h_file = open(f'{path}/{table_name}.tb', 'w')
-        h_file.write(self.__get_table_header(table_name, table_size))
-
-        sep = ''
-        for i in range(int(table_size)):
-            in_val = (
-                i * (MAX_VALUE - MIN_VALUE) / float(table_size)
-                + (MAX_VALUE - MIN_VALUE) / (float(table_size) * 2)
-                + MIN_VALUE
-            )
-            real_val = 1.0 / (1 + np.exp(-in_val))
-            if real_val >= 0.5:
-                h_file.write(sep + str(real_val))
-                sep = ', '
-
-        h_file.write('};\n')
-        h_file.close()
-
-    def __write_tanh_table(self, model, path):
-        MAX_VALUE = 4
-        MIN_VALUE = 0
-
-        table_name = 'tanh_table'
-        table_size = self.__get_table_size(model, 'tanh')
-
-        h_file = open(f'{path}/{table_name}.tb', 'w')
-        h_file.write(self.__get_table_header(table_name, table_size))
-
-        sep = ''
-        for i in range(table_size):
-            in_val = (
-                i * (MAX_VALUE - MIN_VALUE) / float(table_size)
-                + (MAX_VALUE - MIN_VALUE) / (float(table_size) * 2)
-                + MIN_VALUE
-            )
-            real_val = np.tanh(in_val)
-            if real_val >= 0:
-                h_file.write(sep + str(real_val))
-                sep = ', '
-
-        h_file.write('};\n')
-        h_file.close()
-
-    def __write_softplus_table(self, model, path):
-        table_name = 'softplus_table'
-        table_size = self.__get_table_size(model, 'softplus')
-
-        h_file = open(f'{path}/{table_name}.tb', 'w')
-        h_file.write(self.__get_table_header(table_name, table_size))
-
-        sep = ''
-        for i in range(table_size):
-            in_val = 2 * 8.0 * (i - float(table_size) / 2.0) / float(table_size)
-            real_val = np.log(np.exp(in_val) + 1.0)
-            h_file.write(sep + str(real_val))
-            sep = ', '
-
-        h_file.write('};\n')
-        h_file.close()
-
-    def __write_softsign_table(self, model, path):
-        MAX_VALUE = 8
-        MIN_VALUE = 0
-        table_name = 'softsign_table'
-        table_size = self.__get_table_size(model, 'softsign')
-
-        h_file = open(f'{path}/{table_name}.tb', 'w')
-        h_file.write(self.__get_table_header(table_name, table_size))
-
-        sep = ''
-        for i in range(table_size):
-            in_val = (
-                i * (MAX_VALUE - MIN_VALUE) / float(table_size)
-                + (MAX_VALUE - MIN_VALUE) / (float(table_size) * 2)
-                + MIN_VALUE
-            )
-
-            real_val = in_val / (np.fabs(in_val) + 1.0)
-            if real_val >= 0:
-                h_file.write(sep + str(real_val))
-                sep = ', '
-
-        h_file.write('};\n')
-        h_file.close()
-
-    def __write_selu_table(self, model, path):
-        table_name = 'selu_table'
-        table_size = self.__get_table_size(model, 'selu')
-
-        h_file = open(f'{path}/{table_name}.tb', 'w')
-        h_file.write(self.__get_table_header(table_name, table_size))
-
-        sep = ''
-        for i in range(table_size):
-            in_val = -8.0 * i / float(table_size)
-            real_val = 1.0507009873554804934193349852946 * (1.6732632423543772848170429916717 * (np.exp(in_val) - 1.0))
-            h_file.write(sep + str(real_val))
-            sep = ', '
-
-        h_file.write('};\n')
-        h_file.close()
+            with open(f'{path}/{table_name}.tb', 'w') as h_file:
+                h_file.write(', '.join(values))
 
     def __write_softmax_tables(self, model, path):
         for layer in model.get_layers():
@@ -1099,14 +1004,8 @@ class AlteraWriter(Writer):
         if not os.path.exists(dstpath):
             os.mkdir(dstpath)
 
-        # Tables
-        # TODO - Only write tables needed by model, not all of them
-        self.__write_elu_table(model, dstpath)
-        self.__write_sigmoid_table(model, dstpath)
-        self.__write_tanh_table(model, dstpath)
-        self.__write_softplus_table(model, dstpath)
-        self.__write_softsign_table(model, dstpath)
-        self.__write_selu_table(model, dstpath)
+        for activation in ('elu', 'sigmoid', 'tanh', 'softplus', 'softsign', 'selu'):
+            self.__write_activation_table(model, dstpath, activation)
         self.__write_softmax_tables(model, dstpath)
 
     def write_generated_code(self, model):

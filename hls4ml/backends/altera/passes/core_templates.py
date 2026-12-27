@@ -218,6 +218,7 @@ activ_config_template = """struct {type}_config{index} : nnet::activ_config {{
     static constexpr unsigned io_type = nnet::{iotype};
     static constexpr unsigned reuse_factor = {reuse};
     typedef {table_t.name} table_t;
+{activation_table}
 }};\n"""
 
 param_activ_config_template = """struct {type}_config{index} : nnet::activ_config {{
@@ -227,6 +228,7 @@ param_activ_config_template = """struct {type}_config{index} : nnet::activ_confi
     static constexpr unsigned reuse_factor = {reuse};
     typedef {table_t.name} table_t;
     typedef {param_t.name} param_t;
+{activation_table}
 }};\n"""
 
 hard_activ_config_template = """struct {type}_config{index} : nnet::activ_config {{
@@ -296,6 +298,15 @@ class ActivationConfigTemplate(LayerConfigTemplate):
     def format(self, node):
         params = self._default_config_params(node)
         params['type'] = node.get_attr('activation')
+        activation = params['type'].lower()
+        if activation in ('elu', 'sigmoid', 'dense_tanh', 'softplus', 'softsign', 'selu'):
+            params['activation_table'] = (
+                f'    static constexpr table_t activation_table[table_size] = {{\n'
+                f'#include "nnet_utils/activation_tables/{node.name}_activation_table.tb"\n'
+                f'    }};'
+            )
+        else:
+            params['activation_table'] = ''
 
         if params['type'].lower() == 'softmax':
             # The per-table sizes are set by fix_softmax_table_size
@@ -337,6 +348,14 @@ class ParamActivationConfigTemplate(LayerConfigTemplate):
     def format(self, node):
         params = self._default_config_params(node)
         params['type'] = node.get_attr('activation')
+        if params['type'].lower() == 'elu':
+            params['activation_table'] = (
+                f'    static constexpr table_t activation_table[table_size] = {{\n'
+                f'#include "nnet_utils/activation_tables/{node.name}_activation_table.tb"\n'
+                f'    }};'
+            )
+        else:
+            params['activation_table'] = ''
 
         return self.template.format(**params)
 
