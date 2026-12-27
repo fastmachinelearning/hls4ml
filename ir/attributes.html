@@ -3956,12 +3956,6 @@
 <section id="id214">
 <h3>Backend-specific attributes<a class="headerlink" href="#id214" title="Link to this heading"></a></h3>
 <ul class="simple">
-<li><p>accum_t: NamedType</p>
-<ul>
-<li><p>The datatype (precision) used to store intermediate results of the computation within the layer.</p></li>
-<li><p>Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, SymbolicExpression, Altera, Coyote, Libero, XLS</p></li>
-</ul>
-</li>
 <li><p>reuse_factor: int (Default: 1)</p>
 <ul>
 <li><p>The number of times each multiplier is used by controlling the amount of pipelining/unrolling. A lower number results in more parallelism and lower latency at the expense of the resources used. Reuse factor = 1 corresponds to all multiplications executed in parallel, and hence, the lowest possible latency.</p></li>
@@ -3980,13 +3974,13 @@
 <li><p>Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Coyote</p></li>
 </ul>
 </li>
-<li><p>table_t: NamedType (Default: ufixed&lt;8,5,RND_CONV,SAT,0&gt;)</p>
+<li><p>table_t: NamedType (Default: ufixed&lt;16,6,RND_CONV,SAT,0&gt;)</p>
 <ul>
 <li><p>The datatype (precision) used for the values of the lookup table.</p></li>
 <li><p>Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Coyote</p></li>
 </ul>
 </li>
-<li><p>accum_t: NamedType (Default: fixed&lt;14,4,RND_CONV,SAT,0&gt;)</p>
+<li><p>accum_t: NamedType (Default: auto)</p>
 <ul>
 <li><p>The datatype (precision) used to store intermediate results of the computation within the layer.</p></li>
 <li><p>Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Coyote</p></li>
