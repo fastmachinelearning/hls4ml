@@ -571,6 +571,47 @@ def test_jet_tagging(test_case_id, jettagging_model, backend):
     np.testing.assert_allclose(y_qonnx.ravel(), y_hls4ml.ravel(), atol=1e-2, rtol=1)
 
 
+@pytest.mark.parametrize(
+    'dilations, group, match',
+    [
+        ([2], 1, 'Vitis.Conv1D.dilation'),
+        ([2, 2], 1, 'Vitis.Conv2D.dilation'),
+        ([2], 3, 'Vitis.DepthwiseConv1D.dilation'),
+        ([2, 2], 3, 'Vitis.DepthwiseConv2D.dilation'),
+        ([1, 2], 1, 'different dilations per axis'),
+    ],
+)
+def test_conv_dilation_rejected(test_case_id, dilations, group, match):
+    n_dim = len(dilations)
+    weights = np.ones([3] + [3] * n_dim + [3 // group], dtype=np.float32)
+    node = onnx.helper.make_node(
+        'Conv',
+        ['x', 'w'],
+        ['y'],
+        name='conv',
+        domain='qonnx.custom_op.channels_last',
+        kernel_shape=[3] * n_dim,
+        strides=[1] * n_dim,
+        pads=[0] * (2 * n_dim),
+        dilations=dilations,
+        group=group,
+    )
+    graph = onnx.helper.make_graph(
+        [node],
+        'conv_dilation',
+        [onnx.helper.make_tensor_value_info('x', onnx.TensorProto.FLOAT, [1] + [8] * n_dim + [3])],
+        [onnx.helper.make_tensor_value_info('y', onnx.TensorProto.FLOAT, [1] + [8 - 2 * d for d in dilations] + [3])],
+        [onnx.numpy_helper.from_array(weights, 'w')],
+        value_info=[onnx.helper.make_tensor_value_info('w', onnx.TensorProto.FLOAT, weights.shape)],
+    )
+    model = ModelWrapper(onnx.helper.make_model(graph))
+    with pytest.raises(NotImplementedError, match=match):
+        config = hls4ml.utils.config_from_onnx_model(model, backend='Vitis')
+        hls4ml.converters.convert_from_onnx_model(
+            model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend='Vitis'
+        )
+
+
 @pytest.mark.parametrize('backend', ['Vitis'])
 def test_sep_conv(test_case_id, sep_conv_model, backend):
     model = sep_conv_model
