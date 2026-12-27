@@ -180,8 +180,8 @@ def get_out_layer_name(graph):
     Get the output layer's name for the model.
     graph.output only returns the output's node index
     """
-    output_index_list = [x.name for x in graph.output]
-    return [node.name for node in graph.node if node.output[0] in output_index_list]
+    producers = {node.output[0]: node.name for node in graph.node}
+    return [producers[x.name] for x in graph.output if x.name in producers]
 
 
 def parse_onnx_model(onnx_model):
