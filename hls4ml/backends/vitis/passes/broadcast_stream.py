@@ -75,7 +75,7 @@ class BroadcastStream(OptimizerPass):
             return False
 
     def transform(self, model, node):
-        if model.config.backend.name != 'Vitis' or model.config.get_config_value('IOType') != 'io_stream':
+        if model.config.get_config_value('IOType') != 'io_stream':
             return False
 
         inp = [node.get_input_variable(inp_name) for inp_name in node.inputs]

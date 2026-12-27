@@ -252,8 +252,7 @@ def _report(args, extra_args):
         sys.exit(1)
 
     backend_map = {}
-    backend_map['vivado'] = _report_vivado
-    backend_map['vitis'] = _report_vivado
+    backend_map['vitis'] = _report_vitis
 
     backend = yamlConfig.get('Backend')
 
@@ -263,7 +262,7 @@ def _report(args, extra_args):
         print(f'Backend {backend} does not support reading reports.')
 
 
-def _report_vivado(args, extra_args):
+def _report_vitis(args, extra_args):
     vivado_parser = argparse.ArgumentParser(prog=f'hls4ml report -p {args.project}', add_help=False)
     vivado_parser.add_argument('-f', '--full', help='Show full report', action='store_true', default=False)
 

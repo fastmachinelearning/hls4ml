@@ -1,4 +1,3 @@
-import subprocess
 import tempfile
 
 math_lut_julia = """
@@ -164,20 +163,10 @@ def generate_operator_complexity(
                 part=part,
                 hls_include_path=hls_include_path,
                 hls_libs_path=hls_libs_path,
-                hls_compiler='vivado_hls',
             )
             hls_model.write()
-            subprocess.run(
-                ['vivado_hls', '-f', 'build_prj.tcl', '"reset=1 synth=1 csim=0 cosim=0 validation=0 export=0"'],
-                cwd=tmp_dir,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.STDOUT,
-            )
-            result = subprocess.check_output(
-                ['awk', 'NR==32', 'myproject_prj/solution1/syn/report/myproject_csynth.rpt'], cwd=tmp_dir
-            )
-            cc = result.decode('utf-8').replace(' ', '').split('|')[1]
-            complexity_of_operators[fn_name] = max(int(cc), 1)
+            report = hls_model.build(reset=True, csim=False, synth=True, log_to_stdout=False)
+            complexity_of_operators[fn_name] = max(int(report['CSynthesisReport']['BestLatency']), 1)
 
         for fn_name, sympy_expr in unary_ops.items():
             print(f'Estimating complexity of {fn_name}')
@@ -195,19 +184,9 @@ def generate_operator_complexity(
                 part=part,
                 hls_include_path=hls_include_path,
                 hls_libs_path=hls_libs_path,
-                hls_compiler='vivado_hls',
             )
             hls_model.write()
-            subprocess.run(
-                ['vivado_hls', '-f', 'build_prj.tcl', '"reset=1 synth=1 csim=0 cosim=0 validation=0 export=0"'],
-                cwd=tmp_dir,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.STDOUT,
-            )
-            result = subprocess.check_output(
-                ['awk', 'NR==32', 'myproject_prj/solution1/syn/report/myproject_csynth.rpt'], cwd=tmp_dir
-            )
-            cc = result.decode('utf-8').replace(' ', '').split('|')[1]
-            complexity_of_operators[fn_name] = max(int(cc), 1)
+            report = hls_model.build(reset=True, csim=False, synth=True, log_to_stdout=False)
+            complexity_of_operators[fn_name] = max(int(report['CSynthesisReport']['BestLatency']), 1)
 
     return complexity_of_operators

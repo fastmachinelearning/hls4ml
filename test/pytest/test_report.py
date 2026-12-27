@@ -17,7 +17,7 @@ test_root_path = Path(__file__).parent
 def copy_vivado_report(output_dir, test_report_dir):
     # copy pregenerated Vivado reports
     os.makedirs(f'{output_dir}/myproject_prj/solution1/syn/report', exist_ok=True)
-    shutil.copy(test_report_dir / 'vivado_hls.app', f'{output_dir}/myproject_prj/vivado_hls.app')
+    shutil.copy(test_report_dir / 'hls.app', f'{output_dir}/myproject_prj/hls.app')
     shutil.copy(
         test_report_dir / 'myproject_csynth.rpt', f'{output_dir}/myproject_prj/solution1/syn/report/myproject_csynth.rpt'
     )
@@ -177,7 +177,7 @@ vivado_report_dir = test_root_path / 'test_report/Vivado'
 def make_vivado_project_dir(output_dir, project_name, backend):
     """Create the files parse_vivado_report needs to find an HLS project, without writing a model."""
     os.makedirs(f'{output_dir}/{project_name}_prj/solution1', exist_ok=True)
-    shutil.copy(vivado_report_dir / 'vivado_hls.app', f'{output_dir}/{project_name}_prj/vivado_hls.app')
+    shutil.copy(vivado_report_dir / 'hls.app', f'{output_dir}/{project_name}_prj/hls.app')
     with open(f'{output_dir}/project.tcl', 'w') as f:
         f.write(f'set project_name "{project_name}"\nset backend "{backend}"\n')
 
