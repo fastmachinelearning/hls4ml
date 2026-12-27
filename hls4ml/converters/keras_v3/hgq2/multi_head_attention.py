@@ -67,9 +67,10 @@ class QMultiHeadAttentionHandler(QLayerHandler):
         )
         assert n_mask_def <= 1, f'Layer {layer.name} has {n_mask_def} masks defined, expected at most 1'
 
-        return self._handle(layer, tensor_q, tensor_O, node_index, tensor_k, tensor_v)
+        causal = bool(bound.arguments.get('use_causal_mask', False))
+        return self._handle(layer, tensor_q, tensor_O, node_index, tensor_k, tensor_v, causal)
 
-    def _handle(self, layer, tensor_q, tensor_O, node_index, tensor_k, tensor_v):
+    def _handle(self, layer, tensor_q, tensor_O, node_index, tensor_k, tensor_v, causal=False):
         from hgq.layers import QEinsum
         from keras import KerasTensor
 
@@ -87,7 +88,11 @@ class QMultiHeadAttentionHandler(QLayerHandler):
         n_head = layer.num_heads
         score_batch_shape = (None, n_head, *Q_batch_shape[1:-2], *K_batch_shape[1:-2])
 
-        einsum_QK = QEinsum(layer._dot_product_equation, name=f'{layer.name}_QK', enable_iq=False, enable_oq=False)
+        # keras does einsum(equation, key, query) but causal einsum needs query first, so swap the subscripts
+        # to keep the same score layout
+        eq_in, eq_out = layer._dot_product_equation.split('->')
+        eq_k, eq_q = eq_in.split(',')
+        einsum_QK = QEinsum(f'{eq_q},{eq_k}->{eq_out}', name=f'{layer.name}_QK', enable_iq=False, enable_oq=False)
         einsum_sV = QEinsum(layer._combine_equation, name=f'{layer.name}_aV', enable_iq=False, enable_oq=False)
 
         tensor_Q = KerasTensor(name=f'{unique_name}_Q', shape=Q_batch_shape)
@@ -107,7 +112,7 @@ class QMultiHeadAttentionHandler(QLayerHandler):
         config_to_Q = einsum_dense_handler(to_Q, [tensor_q], [tensor_Q])
         config_to_K = einsum_dense_handler(to_K, [tensor_k], [tensor_K])
         config_to_V = einsum_dense_handler(to_V, [tensor_v], [tensor_V])
-        config_einsum_KQ = einsum_handler(einsum_QK, [tensor_K, tensor_Q], [tensor_pre_score])
+        config_einsum_KQ = einsum_handler(einsum_QK, [tensor_Q, tensor_K], [tensor_pre_score])
         config_softmax = softmax_handler(softmax, [tensor_pre_score], [tensor_score])
         config_einsum_sV = einsum_handler(einsum_sV, [tensor_score, tensor_V], [tensor_pre_O])
         config_to_O = einsum_dense_handler(to_O, [tensor_pre_O], [tensor_O])
@@ -121,8 +126,23 @@ class QMultiHeadAttentionHandler(QLayerHandler):
             *config_einsum_sV,
             *config_to_O,
         )
+
         for conf in configs:
             conf['name'] = f'{layer.name}_{conf["name"]}'
+
+        if self.backend == 'Altera':
+            causal_self_attention = causal and tuple(tensor_q.shape[1:-1]) == tuple(tensor_k.shape[1:-1])
+            for conf in configs:
+                conf['context_len'] = int(np.prod(tensor_q.shape[1:-1]))
+                conf['n_head'] = n_head
+                conf['causal_self_attention'] = causal_self_attention
+            for conf in config_einsum_KQ:
+                conf['contract_dim'] = 'embedding'
+            for conf in config_einsum_sV:
+                conf['contract_dim'] = 'context'
+            for conf in config_to_O:
+                conf['opt_dense'] = True
+
         return configs
 
 

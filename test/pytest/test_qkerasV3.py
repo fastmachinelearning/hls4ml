@@ -598,6 +598,52 @@ def test_qconv2dbn(test_case_id, randX_100_8_8_1, backend, io_type):
     np.testing.assert_array_equal(y_qkeras, y_hls4ml.reshape(y_qkeras.shape))
 
 
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Catapult'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+@pytest.mark.parametrize('strategy', ['Latency', 'Resource'])
+def test_qconv2dbn_strategy(test_case_id, backend, io_type, strategy):
+    """
+    With weights that are not all equal, the folded weights of QConv2DBatchnorm must reach the kernel in the order
+    the strategy expects, see #1668.
+    """
+    rng = np.random.default_rng(0)
+    model = Sequential()
+    model.add(
+        QConv2DBatchnorm(
+            3,
+            kernel_size=(3, 3),
+            input_shape=(6, 6, 2),
+            kernel_quantizer='quantized_bits(6, 0, alpha=1)',
+            bias_quantizer='quantized_bits(6, 0, alpha=1)',
+        )
+    )
+    model.compile()
+
+    layer = model.layers[0]
+    layer.kernel.assign(rng.uniform(-1, 1, layer.kernel.shape).astype(np.float32))
+    bn = layer.batchnorm
+    bn.moving_mean.assign(np.array([0.3, -0.2, 0.1], dtype=np.float32))
+    bn.moving_variance.assign(np.array([2.0, 0.5, 1.5], dtype=np.float32))
+    bn.gamma.assign(np.array([1.5, 0.75, -1.0], dtype=np.float32))
+    bn.beta.assign(np.array([0.1, -0.2, 0.3], dtype=np.float32))
+
+    config = hls4ml.utils.config_from_keras_model(
+        model, granularity='name', default_precision='fixed<24,12>', backend=backend
+    )
+    config['LayerName'][layer.name]['Strategy'] = strategy
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type
+    )
+    hls_model.compile()
+
+    X = rng.uniform(-1, 1, (20, 6, 6, 2))
+    y_qkeras = model.predict(X)
+    y_hls4ml = hls_model.predict(X)
+
+    np.testing.assert_allclose(y_qkeras, y_hls4ml.reshape(y_qkeras.shape), rtol=0, atol=2e-2)
+
+
 @pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
 @pytest.mark.parametrize('padding', ['valid', 'same'])
 @pytest.mark.parametrize(
@@ -1454,8 +1500,7 @@ def test_binary_dot(test_case_id, backend):
     model = binary_input_model(
         (16,), lambda x: Dot(axes=1)([x, QActivation(binary())(BatchNormalization()(QDense(16, **q)(x)))])
     )
-    # Precision inference does not support Dot with 'auto' accumulator types, so every type is set
-    hls_model, y_hls4ml, y_keras = predict_exact(model, test_case_id, backend, 'io_parallel', granularity='model')
+    hls_model, y_hls4ml, y_keras = predict_exact(model, test_case_id, backend, 'io_parallel')
     assert len(binary_layers(hls_model)) == 2
     np.testing.assert_array_equal(y_hls4ml, y_keras)
 

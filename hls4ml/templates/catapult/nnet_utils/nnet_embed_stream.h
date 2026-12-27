@@ -23,7 +23,7 @@ InputSequence:
     DenseEmbedding:
         for (int i = 0; i < CONFIG_T::n_out; i++) {
             // #pragma HLS UNROLL
-            res_pack[i] = embeddings[in_data[j] * CONFIG_T::n_out + i];
+            res_pack[i] = embeddings[in_data[j].to_uint() * CONFIG_T::n_out + i];
         }
         res.write(res_pack);
     }

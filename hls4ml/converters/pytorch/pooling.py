@@ -1,5 +1,10 @@
 from hls4ml.converters.pytorch_to_hls import get_call_arg, pytorch_handler
-from hls4ml.converters.utils import compute_padding_1d_pytorch, compute_padding_2d_pytorch, parse_data_format
+from hls4ml.converters.utils import (
+    compute_padding_1d_pytorch,
+    compute_padding_2d_pytorch,
+    compute_pooling_output,
+    parse_data_format,
+)
 
 pooling_layers = ['MaxPool1d', 'MaxPool2d', 'AvgPool1d', 'AvgPool2d']
 
@@ -52,13 +57,15 @@ def parse_pooling_layer(operation, layer_name, input_names, input_shapes, node, 
         # if stride is not set it defaults to the kernel size
         stride = kernel_size
 
-    if ceil_mode:
-        raise NotImplementedError(f'Layer {layer_name}: pooling with ceil_mode=True is not supported.')
-    if any(d != 1 for d in (dilation if isinstance(dilation, (tuple, list)) else (dilation,))):
-        raise NotImplementedError(f'Layer {layer_name}: pooling with dilation != 1 is not supported.')
+    if isinstance(dilation, (tuple, list)):
+        if len(set(dilation)) > 1:
+            raise NotImplementedError(f'Layer {layer_name}: pooling with different dilations per axis is not supported.')
+        dilation = dilation[0]
     if divisor_override is not None:
         raise NotImplementedError(f'Layer {layer_name}: average pooling with divisor_override is not supported.')
 
+    layer['dilation'] = dilation
+    layer['ceil_mode'] = ceil_mode
     layer['count_pad'] = count_include_pad
 
     if int(layer['class_name'][-2]) == 1:
@@ -75,8 +82,12 @@ def parse_pooling_layer(operation, layer_name, input_names, input_shapes, node, 
             layer['padding'] = 'same'
 
         (layer['n_out'], layer['pad_left'], layer['pad_right']) = compute_padding_1d_pytorch(
-            padding, layer['n_in'], layer['stride_width'], layer['pool_width'], 1
+            padding, layer['n_in'], layer['stride_width'], layer['pool_width'], dilation
         )
+        if ceil_mode:
+            layer['n_out'] = compute_pooling_output(
+                layer['n_in'], layer['stride_width'], layer['pool_width'], padding, padding, dilation, ceil_mode
+            )
 
         if layer['data_format'] == 'channels_last':
             output_shape = [input_shapes[0][0], layer['n_out'], layer['n_filt']]
@@ -125,9 +136,14 @@ def parse_pooling_layer(operation, layer_name, input_names, input_shapes, node, 
             layer['stride_width'],
             layer['pool_height'],
             layer['pool_width'],
-            1,
-            1,
+            dilation,
+            dilation,
         )
+        if ceil_mode:
+            for axis, pad in zip(('height', 'width'), padding):
+                layer[f'out_{axis}'] = compute_pooling_output(
+                    layer[f'in_{axis}'], layer[f'stride_{axis}'], layer[f'pool_{axis}'], pad, pad, dilation, ceil_mode
+                )
 
         if layer['data_format'] == 'channels_last':
             output_shape = [input_shapes[0][0], layer['out_height'], layer['out_width'], layer['n_filt']]

@@ -99,6 +99,11 @@ layers:
       when:
         activation: {in: [clippedrelu]}
   Pooling1D:
+    dilation: *dilation
+    ceil_mode: &ceil_mode
+      description: ceil_mode, which rounds the output size up
+      when:
+        ceil_mode: {in: [true]}
     channels_first: *channels_first
     encoded_pool:
       description: the Encoded implementation with io_stream and a pool width different from the stride width
@@ -117,6 +122,8 @@ layers:
         io_type: {in: [io_stream]}
         pad_right: {not_in: [0]}
   Pooling2D:
+    dilation: *dilation
+    ceil_mode: *ceil_mode
     channels_first_stream: &channels_first_stream
       description: io_stream with data in the channels_first format
       when:

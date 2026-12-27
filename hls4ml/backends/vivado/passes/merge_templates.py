@@ -1,3 +1,7 @@
+from itertools import zip_longest
+
+import numpy as np
+
 from hls4ml.backends.backend import get_backend
 from hls4ml.backends.template import FunctionCallTemplate, LayerConfigTemplate
 from hls4ml.model.layers import Concatenate, Dot, Merge
@@ -9,11 +13,29 @@ merge_config_template = """struct config{index} : nnet::merge_config {{
     static const unsigned n_elem1 = {n_elem1};
     static const unsigned n_elem2 = {n_elem2};
     static const unsigned reuse_factor = {reuse};
+    static unsigned index1(unsigned ii) {{ return {index1}; }}
+    static unsigned index2(unsigned ii) {{ return {index2}; }}
 }};\n"""
 
 merge_function_template = 'nnet::{merge}<{input1_t}, {input2_t}, {output_t}, {config}>({input1}, {input2}, {output});'
 
 merge_include_list = ['nnet_utils/nnet_merge.h', 'nnet_utils/nnet_merge_stream.h']
+
+
+def _broadcast_index(shape, out_shape):
+    """C++ expression giving the flat index into an input for the flat output index ``ii``."""
+    if np.prod(shape) == np.prod(out_shape):
+        return 'ii'
+    dims = list(zip_longest(reversed(shape), reversed(out_shape), fillvalue=1))  # right-aligned, as in NumPy
+    if any(size not in (1, out_size) for size, out_size in dims):
+        raise ValueError(f'Merge: cannot broadcast input of shape {list(shape)} to {list(out_shape)}')
+    terms, stride, out_stride = [], 1, 1
+    for size, out_size in dims:
+        if size != 1:
+            terms.append(f'ii / {out_stride} % {size} * {stride}')
+        stride *= size
+        out_stride *= out_size
+    return ' + '.join(terms) or '0'
 
 
 class MergeConfigTemplate(LayerConfigTemplate):
@@ -23,12 +45,18 @@ class MergeConfigTemplate(LayerConfigTemplate):
 
     def format(self, node):
         params = self._default_config_params(node)
-        params['n_elem1'] = node.get_input_variable(node.inputs[0]).size_cpp()
-        params['n_elem2'] = node.get_input_variable(node.inputs[1]).size_cpp()
-        params['n_elem'] = max(params['n_elem1'], params['n_elem2'])
-        io_type = node.model.config.get_config_value('IOType')
-        if io_type != 'io_parallel':
-            assert params['n_elem1'] == params['n_elem2'], 'broadcasting merge not supported non-io_parallel'
+        inp1 = node.get_input_variable(node.inputs[0])
+        inp2 = node.get_input_variable(node.inputs[1])
+        params['n_elem1'] = inp1.size_cpp()
+        params['n_elem2'] = inp2.size_cpp()
+        output = node.get_output_variable()
+        params['n_elem'] = output.size_cpp()
+        if params['iotype'] != 'io_parallel' and (inp1.shape != output.shape or inp2.shape != output.shape):
+            raise NotImplementedError(
+                'Merge with io_stream requires both inputs to match the output shape after broadcasting'
+            )
+        params['index1'] = _broadcast_index(inp1.shape, output.shape)
+        params['index2'] = _broadcast_index(inp2.shape, output.shape)
         return self.template.format(**params)
 
 

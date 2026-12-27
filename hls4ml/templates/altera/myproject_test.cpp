@@ -7,7 +7,7 @@
 #include <vector>
 
 #include "firmware/myproject.h"
-#include "firmware/parameters.h"
+#include "firmware/nnet_utils/nnet_helpers.h"
 
 #include <sycl/ext/altera/fpga_extensions.hpp>
 

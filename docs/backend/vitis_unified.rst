@@ -4,7 +4,7 @@ VitisUnified
 
 The **VitisUnified** backend provides an end-to-end workflow for AMD SoC boards and data-center cards, from an ML model to a design that is ready to deploy. It is inherited from the :doc:`Vitis <vitis>` backend. We use the new Vitis Unified software, which can automatically link the HLS kernel to the system hardware. SoC boards are deployed with a `PYNQ <http://pynq.io/>`_ Python driver, data-center cards with an XRT one.
 
-It is the recommended flow for AMD SoC boards with Vitis 2023.2 or newer. Models with ``io_parallel`` or with ``ap_fixed`` interface types stay with the :doc:`VivadoAccelerator <accelerator>` backend.
+It is the recommended flow for AMD SoC boards with Vitis 2023.2 or newer, for models with ``io_stream`` and ``float`` or ``double`` interface types. The :doc:`VivadoAccelerator <accelerator>` backend, which also takes ``io_parallel`` models and ``ap_fixed`` interface types, is deprecated and will be removed after ``hls4ml`` 1.4.0. Support for fixed-point interface types and for the pynq-z2 board is planned (`#1717 <https://github.com/fastmachinelearning/hls4ml/issues/1717>`_, `#1716 <https://github.com/fastmachinelearning/hls4ml/issues/1716>`_).
 
 Currently ``hls4ml`` officially supports the following boards and tool versions:
 

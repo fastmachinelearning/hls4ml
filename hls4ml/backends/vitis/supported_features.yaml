@@ -168,6 +168,11 @@ layers:
   PReLU:
   ParametrizedActivation:
   Pooling1D:
+    dilation: *dilation
+    ceil_mode: &ceil_mode
+      description: ceil_mode, which rounds the output size up
+      when:
+        ceil_mode: {in: [true]}
     channels_first: *channels_first
     pad_left: &pad_left
       description: io_stream with padding on the left
@@ -180,6 +185,8 @@ layers:
         io_type: {in: [io_stream]}
         pad_right: {not_in: [0]}
   Pooling2D:
+    dilation: *dilation
+    ceil_mode: *ceil_mode
     channels_first_stream: *channels_first_stream
     pool_height:
       description: io_stream with a pool height different from the stride height

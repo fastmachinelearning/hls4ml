@@ -108,7 +108,7 @@ def test_hgq2_dead_quantizer_outputs_zero(test_case_id, backend):
     [
         ('Vivado', 'io_stream', r'Vivado\.FixedPointQuantizer\.io_type'),
         ('Vitis', 'io_stream', r'Vitis\.FixedPointQuantizer\.io_type'),
-        ('Altera', 'io_stream', r'Altera\.FixedPointQuantizer\.io_type'),
+        ('Altera', 'io_stream', r'dense_iq: the quantizer has total bitwidth <= 0 everywhere'),
         ('Catapult', 'io_parallel', r'Catapult\.FixedPointQuantizer, the layer is not supported'),
         ('Catapult', 'io_stream', r'Catapult\.FixedPointQuantizer, the layer is not supported'),
     ],

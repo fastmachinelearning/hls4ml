@@ -1,3 +1,5 @@
+import operator
+
 import numpy as np
 
 from hls4ml.converters.utils import is_depthwise_conv
@@ -101,6 +103,18 @@ def get_call_arg(node, position, name, default=None):
     if len(node.args) > position:
         return node.args[position]
     return node.kwargs.get(name, default)
+
+
+def get_input_nodes(node):
+    """Returns the input nodes of a traced call in argument order.
+
+    Unlike ``node.all_input_nodes``, a node passed more than once, as in ``x * x``, is listed once per use.
+    """
+    from torch.fx.node import map_arg
+
+    input_nodes = []
+    map_arg((node.args, node.kwargs), input_nodes.append)
+    return input_nodes
 
 
 # map names of operations between torch.nn and torch.nn.functionals
@@ -231,7 +245,47 @@ def parse_pytorch_model(config, verbose=True):
                     return tmp_node.args[0]
         raise Exception(f'Could not find source node for getitem: {node_name}')
 
+    # Getitem nodes are skipped below, which is only correct when they unpack the outputs of a recurrent layer or drop
+    # the (size one) layer dimension of its final state. Any other indexing would be silently ignored.
+    safe_getitems = set()
+    keeps_layer_dim = (
+        'linear',
+        'dropout',
+        'relu',
+        'leakyrelu',
+        'prelu',
+        'elu',
+        'sigmoid',
+        'tanh',
+        'softmax',
+        'relu6',
+        'hardtanh',
+        'threshold',
+    )
+    rnn_tuples = {}  # node holding a tuple of recurrent layer outputs -> what each element is
+    rnn_states = set()  # nodes that still have the layer dimension of a final state
     for node in traced_model.nodes:
+        if node.op == 'call_module':
+            module_type = type(model.get_submodule(node.target)).__name__
+            if module_type in ['RNN', 'LSTM', 'GRU']:
+                rnn_tuples[node] = ('sequence', 'state_pair' if module_type == 'LSTM' else 'state')
+            elif module_type.lower() in keeps_layer_dim and node.args and node.args[0] in rnn_states:
+                rnn_states.add(node)
+        elif node.target is operator.getitem:
+            source, index = node.args
+            if source in rnn_tuples and index in (0, 1, -1, -2):
+                safe_getitems.add(node)
+                if rnn_tuples[source][index] == 'state_pair':
+                    rnn_tuples[node] = ('state', 'state')
+                elif rnn_tuples[source][index] == 'state':
+                    rnn_states.add(node)
+            elif source in rnn_states and index in (0, -1):
+                safe_getitems.add(node)
+        elif node.op in ['call_function', 'call_method'] and node.args and node.args[0] in rnn_states:
+            name = node.target if node.op == 'call_method' else node.target.__name__
+            if name.replace('_', '') in keeps_layer_dim:
+                rnn_states.add(node)
+
         if node.op == 'call_module':
             # modules that are part of a torch.nn.Sequential with name 'name' have target names 'name.x',
             # where x is an integer numbering the elements of the Sequential
@@ -390,6 +444,8 @@ def parse_pytorch_model(config, verbose=True):
 
             # only a limited number of functions are supported
             if operation == 'getitem':
+                if node not in safe_getitems:
+                    raise NotImplementedError(f'Layer {node.name}: indexing or slicing a tensor is not supported.')
                 continue
             if operation not in supported_layers:
                 raise Exception(f'Unsupported function {operation}')
@@ -402,7 +458,7 @@ def parse_pytorch_model(config, verbose=True):
 
             layer_counter += 1
 
-            input_nodes = [resolve_getitem_source(i.name) if 'getitem' in i.name else i for i in node.all_input_nodes]
+            input_nodes = [resolve_getitem_source(i.name) if 'getitem' in i.name else i for i in get_input_nodes(node)]
             input_names = [inputs_map.get(str(i), str(i)) for i in input_nodes]
             input_shapes = [list(output_shapes[str(i)]) for i in input_names]
 
@@ -461,7 +517,7 @@ def parse_pytorch_model(config, verbose=True):
 
             layer_counter += 1
 
-            input_nodes = [resolve_getitem_source(i.name) if 'getitem' in i.name else i for i in node.all_input_nodes]
+            input_nodes = [resolve_getitem_source(i.name) if 'getitem' in i.name else i for i in get_input_nodes(node)]
             input_names = [inputs_map.get(str(i), str(i)) for i in input_nodes]
 
             # Process the layer

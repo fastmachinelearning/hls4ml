@@ -147,7 +147,7 @@ template <class input1_pipe, class input2_pipe, class res_pipe, typename CONFIG_
     [[intel::fpga_register]] typename ExtractPipeType<res_pipe>::value_type out_data;
 
 ConcatLoop1:
-    [[intel::initiation_interval(1)]] for (int i = 0; i < CONFIG_T::n_elem1_0 / input2Size; i++) {
+    [[intel::initiation_interval(1)]] for (int i = 0; i < CONFIG_T::n_elem1_0 / input1Size; i++) {
         [[intel::fpga_register]] auto in_data1 = input1_pipe::read();
     ConcatPack1:
         #pragma unroll
