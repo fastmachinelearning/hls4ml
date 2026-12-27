@@ -1055,6 +1055,44 @@ to undo this after all optimizers have been applied on the wrapped layers.</p>
 </dd></dl>
 
 </section>
+<section id="module-hls4ml.model.optimizer.passes.global_pooling">
+<span id="hls4ml-model-optimizer-passes-global-pooling-module"></span><h2>hls4ml.model.optimizer.passes.global_pooling module<a class="headerlink" href="#module-hls4ml.model.optimizer.passes.global_pooling" title="Link to this heading"></a></h2>
+<dl class="py class">
+<dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.global_pooling.GlobalPoolingToChannelsLast">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hls4ml.model.optimizer.passes.global_pooling.</span></span><span class="sig-name descname"><span class="pre">GlobalPoolingToChannelsLast</span></span><a class="headerlink" href="#hls4ml.model.optimizer.passes.global_pooling.GlobalPoolingToChannelsLast" title="Link to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="hls4ml.model.optimizer.html#hls4ml.model.optimizer.optimizer.OptimizerPass" title="hls4ml.model.optimizer.optimizer.OptimizerPass"><code class="xref py py-class docutils literal notranslate"><span class="pre">OptimizerPass</span></code></a></p>
+<p>Make the input of channels-first global pooling channels-last, as the backends only implement channels-last.</p>
+<p>A preceding Transpose to channels-first that feeds only the pooling is removed, otherwise a Transpose is added.
+With keepdims the output is channels-first too, so those layers are left for the backends to reject.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.global_pooling.GlobalPoolingToChannelsLast.match">
+<span class="sig-name descname"><span class="pre">match</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">node</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.optimizer.passes.global_pooling.GlobalPoolingToChannelsLast.match" title="Link to this definition"></a></dt>
+<dd><p>Predicate to match on a given node.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>node</strong> (<a class="reference internal" href="hls4ml.model.html#hls4ml.model.layers.Layer" title="hls4ml.model.layers.Layer"><em>Layer</em></a>) – Node in the model graph to try matching the optimizer on.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hls4ml.model.optimizer.passes.global_pooling.GlobalPoolingToChannelsLast.transform">
+<span class="sig-name descname"><span class="pre">transform</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">node</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.model.optimizer.passes.global_pooling.GlobalPoolingToChannelsLast.transform" title="Link to this definition"></a></dt>
+<dd><p>Transformation to apply if matching was successful.</p>
+<p>Transform should return a boolean value indicating if the model graph was altered (by adding/removing nodes).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>model</strong> (<a class="reference internal" href="hls4ml.model.html#hls4ml.model.graph.ModelGraph" title="hls4ml.model.graph.ModelGraph"><em>ModelGraph</em></a>) – Model to optimize</p></li>
+<li><p><strong>node</strong> (<a class="reference internal" href="hls4ml.model.html#hls4ml.model.layers.Layer" title="hls4ml.model.layers.Layer"><em>Layer</em></a>) – The matched node in the model graph.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+</section>
 <section id="module-hls4ml.model.optimizer.passes.hgq_proxy_model">
 <span id="hls4ml-model-optimizer-passes-hgq-proxy-model-module"></span><h2>hls4ml.model.optimizer.passes.hgq_proxy_model module<a class="headerlink" href="#module-hls4ml.model.optimizer.passes.hgq_proxy_model" title="Link to this heading"></a></h2>
 <dl class="py class">

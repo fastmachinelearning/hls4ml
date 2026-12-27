@@ -108,6 +108,14 @@ hls4ml.model.optimizer.passes.fuse\_biasadd module
    :show-inheritance:
    :undoc-members:
 
+hls4ml.model.optimizer.passes.global\_pooling module
+----------------------------------------------------
+
+.. automodule:: hls4ml.model.optimizer.passes.global_pooling
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 hls4ml.model.optimizer.passes.hgq\_proxy\_model module
 ------------------------------------------------------
 
