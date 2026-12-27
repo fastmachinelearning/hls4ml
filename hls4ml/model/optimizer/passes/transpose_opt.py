@@ -20,19 +20,37 @@ class RemoveNopTranspose(OptimizerPass):
 
 class RemoveSingleChannelTranspose(OptimizerPass):
     """
-    Remove transpose of inputs if the number of channels is 1 as for io_parallel this doesn't affect the array
-    representation used
+    Remove a channels-first to channels-last transpose of a single-channel input when safe, as for io_parallel this
+    doesn't affect the flattened array representation used.
     """
 
     def match(self, node):
         if node.model.config.get_config_value('IOType') != 'io_parallel':
             return False
 
-        return (
-            isinstance(node, Transpose)
-            and isinstance(node.get_input_node(), Input)
-            and node.get_input_variable().shape[0] == 1
-        )
+        if not isinstance(node, Transpose) or len(node.inputs) != 1 or len(node.outputs) != 1:
+            return False
+
+        input_node = node.get_input_node()
+        if not isinstance(input_node, Input):
+            return False
+
+        input_shape = node.get_input_variable().shape
+        ndim = len(input_shape)
+        if ndim < 2 or input_shape[0] != 1:
+            return False
+
+        perm = node.get_attr('perm')
+        if perm is None or len(perm) != ndim:
+            return False
+        normalized_perm = [axis + ndim if axis < 0 else axis for axis in perm]
+        if normalized_perm != list(range(1, ndim)) + [0]:
+            return False
+
+        if node.inputs[0] in node.model.outputs or node.outputs[0] in node.model.outputs:
+            return False
+
+        return input_node.get_output_nodes(node.inputs[0]) == [node]
 
     def transform(self, model, node):
         # Adjust the input shape and remove the Transpose node
