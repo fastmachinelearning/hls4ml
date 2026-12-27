@@ -2,7 +2,9 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from onnx import TensorProto, helper
+from onnx import TensorProto, helper, numpy_helper
+from qonnx.core.modelwrapper import ModelWrapper
+from qonnx.util.cleanup import cleanup_model
 
 from hls4ml.converters import convert_from_onnx_model
 from hls4ml.utils.config import config_from_onnx_model
@@ -161,3 +163,31 @@ def test_onnx_legacy_softmax_channels_last(test_case_id, axis):
     expected = np.moveaxis(_softmax_reference(data, 11, axis), 1, -1)
     pred = hls_model.predict(data).reshape(expected.shape)
     np.testing.assert_allclose(pred, expected, rtol=0, atol=0.01)
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Catapult'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+@pytest.mark.parametrize('shape,slope_shape', [((8,), (1,)), ((8,), (8,)), ((3, 4), (3, 1)), ((2, 3, 4), (2, 1, 1))])
+def test_onnx_prelu(test_case_id, backend, io_type, shape, slope_shape):
+    slope = (np.arange(1, np.prod(slope_shape) + 1) / 16).reshape(slope_shape).astype(np.float32)
+    node = helper.make_node('PRelu', name='act', inputs=['global_in', 'slope'], outputs=['global_out'])
+    graph = helper.make_graph(
+        [node],
+        'PReluGraph',
+        [helper.make_tensor_value_info('global_in', TensorProto.FLOAT, [1, *shape])],
+        [helper.make_tensor_value_info('global_out', TensorProto.FLOAT, [1, *shape])],
+        [numpy_helper.from_array(slope, 'slope')],
+    )
+    model = helper.make_model(graph, opset_imports=[helper.make_opsetid('', 13)])
+    model.ir_version = 7
+    model = cleanup_model(ModelWrapper(model))
+    config = config_from_onnx_model(model, granularity='name', default_precision='fixed<32,12>', backend=backend)
+    hls_model = convert_from_onnx_model(
+        model, output_dir=str(test_root_path / test_case_id), hls_config=config, backend=backend, io_type=io_type
+    )
+    hls_model.compile()
+
+    data = (np.random.default_rng(0).integers(-32, 32, (4, *shape)) / 32).astype(np.float32)
+    expected = np.where(data < 0, slope * data, data)
+
+    np.testing.assert_array_equal(hls_model.predict(data).reshape(expected.shape), expected)

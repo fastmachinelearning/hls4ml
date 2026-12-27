@@ -1,6 +1,6 @@
 import numpy as np
 
-from hls4ml.converters.onnx_to_hls import get_onnx_attribute, onnx_handler
+from hls4ml.converters.onnx_to_hls import get_constant_value, get_onnx_attribute, onnx_handler
 
 
 @onnx_handler('MatMul')
@@ -107,6 +107,13 @@ def parse_activation_layer(node, input_names, input_shapes, graph, opset=None):
         elif layer['class_name'] in ['ELU', 'LeakyReLU', 'ThresholdedReLU']:
             layer['activation'] = layer['class_name']
             layer['activ_param'] = get_onnx_attribute(node, 'alpha', _onnx_alpha_defaults[layer['class_name']])
+
+        elif layer['class_name'] == 'PReLU':
+            # The kernel reads one slope per element, so expand it to the shape of the input without the batch axis
+            if not any(x.name == node.input[1] for x in graph.initializer):
+                raise NotImplementedError(f'PRelu node {node.name}: only constant slopes are supported')
+            slope = get_constant_value(graph, node.input[1])
+            layer['param_data'] = np.broadcast_to(slope, input_shapes[0])[0].copy()
 
         else:
             layer['activation'] = layer['class_name']
