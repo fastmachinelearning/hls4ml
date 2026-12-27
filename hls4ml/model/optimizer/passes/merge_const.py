@@ -6,6 +6,14 @@ from hls4ml.model.quantizers import QuantNodeQuantizer
 from hls4ml.model.types import FixedPrecisionType, IntegerPrecisionType
 
 
+def _broadcast_constant(value, shape):
+    if value.ndim == len(shape) + 1 and value.shape[0] == 1:
+        value = value[0]  # the shape of the constant includes the batch dimension
+    if value.shape != tuple(shape) and np.squeeze(value).shape != tuple(shape):
+        value = np.broadcast_to(value, shape)
+    return value
+
+
 # This should generally not happen because of qonnx cleaning
 class MergeTwoConstants(OptimizerPass):
     """Merge of two constants makes another constant"""
@@ -141,10 +149,8 @@ class MergeToApplyAlpha(OptimizerPass):
             bias_precision = IntegerPrecisionType(1, False)
 
         # because C++ doesn't do broadcasting, we may have to change the shapes of the scale and bias
-        if scale.shape != tuple(input_shape) and np.squeeze(scale).shape != tuple(input_shape):
-            scale = np.broadcast_to(scale, input_shape)
-        if bias.shape != tuple(input_shape) and np.squeeze(bias).shape != tuple(input_shape):
-            bias = np.broadcast_to(bias, input_shape)
+        scale = _broadcast_constant(scale, input_shape)
+        bias = _broadcast_constant(bias, input_shape)
 
         attributes = {
             'scale_data': scale,
@@ -215,10 +221,8 @@ class MergeToApplyAlphaDiv(OptimizerPass):
         bias_precision = IntegerPrecisionType(1, False)
 
         # because C++ doesn't do broadcasting, we may have to change the shapes of the scale and bias
-        if scale.shape != tuple(input_shape) and np.squeeze(scale).shape != tuple(input_shape):
-            scale = np.broadcast_to(scale, input_shape)
-        if bias.shape != tuple(input_shape) and np.squeeze(bias).shape != tuple(input_shape):
-            bias = np.broadcast_to(bias, input_shape)
+        scale = _broadcast_constant(scale, input_shape)
+        bias = _broadcast_constant(bias, input_shape)
 
         attributes = {
             'scale_data': scale,
