@@ -3,6 +3,7 @@ import numpy as np
 from hls4ml.backends.template import FunctionCallTemplate
 from hls4ml.model.layers import Layer, Reshape, register_layer
 from hls4ml.model.optimizer import OptimizerPass
+from hls4ml.model.types import InplaceTensorVariable
 
 
 class Repack(Layer):
@@ -47,10 +48,8 @@ class ReshapeStream(OptimizerPass):
     """Repacks stream for Reshape layer"""
 
     def match(self, node):
-        # do not run optimizer pass for a flatten layer (1 output dimension)
-        if not isinstance(node, Reshape):
-            return False
-        return len(node.get_output_variable().shape) > 1 or node.outputs[0] in node.model.outputs
+        # do not run optimizer pass for a flatten layer that InplaceStreamFlatten already handled
+        return isinstance(node, Reshape) and not isinstance(node.get_output_variable(), InplaceTensorVariable)
 
     def transform(self, model, node):
         if model.config.get_config_value('IOType') != 'io_stream':
@@ -61,7 +60,12 @@ class ReshapeStream(OptimizerPass):
         # Insert new Repack node instead of Reshape
         repack_layer = model.make_node(Repack, 'repack_' + node.name, attrs, node.inputs.copy())
         # As result_t attribute is not honored by type conversion, set it manually here
-        repack_layer.attributes[repack_layer.name].type = node.attributes[node.name].type
+        repack_type = node.attributes[node.name].type
+        if len(node.get_output_variable().shape) == 1 and node.outputs[0] not in model.outputs:
+            # A flatten that isn't repacked has the type of its input, so do the same here
+            repack_type.precision = node.get_input_variable().type.precision
+        repack_layer.attributes[repack_layer.name].type = repack_type
+        repack_layer.set_attr('result_t', repack_type)  # A clone of the output takes its type from here
         model.replace_node(node, repack_layer)
 
         return True
