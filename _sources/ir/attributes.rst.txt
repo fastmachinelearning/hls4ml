@@ -1813,6 +1813,8 @@ Base attributes
 
 * count_pad: bool (Default: False)
 
+* ceil_mode: bool (Default: False)
+
 * pool_op: list [Max,Average]
 
 Type attributes
@@ -1886,6 +1888,8 @@ Base attributes
 * pad_right: int
 
 * count_pad: bool (Default: False)
+
+* ceil_mode: bool (Default: False)
 
 * pool_op: list [Max,Average]
 

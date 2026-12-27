@@ -1206,6 +1206,31 @@ allows <code class="docutils literal notranslate"><span class="pre">same</span><
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="hls4ml.converters.utils.compute_pooling_output">
+<span class="sig-prename descclassname"><span class="pre">hls4ml.converters.utils.</span></span><span class="sig-name descname"><span class="pre">compute_pooling_output</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">in_size</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stride</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pool_size</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pad_before</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pad_after</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dilation</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ceil_mode</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.converters.utils.compute_pooling_output" title="Link to this definition"></a></dt>
+<dd><p>Compute the output size of a pooling layer along one dimension, as defined by PyTorch and ONNX.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>in_size</strong> (<em>int</em>) – Input size.</p></li>
+<li><p><strong>stride</strong> (<em>int</em>) – Stride length.</p></li>
+<li><p><strong>pool_size</strong> (<em>int</em>) – Length of the pooling window.</p></li>
+<li><p><strong>pad_before</strong> (<em>int</em>) – Padding before the input.</p></li>
+<li><p><strong>pad_after</strong> (<em>int</em>) – Padding after the input.</p></li>
+<li><p><strong>dilation</strong> (<em>int</em><em>, </em><em>optional</em>) – Dilation factor of the window. Defaults to 1.</p></li>
+<li><p><strong>ceil_mode</strong> (<em>bool</em><em>, </em><em>optional</em>) – Round the output size up instead of down. Defaults to False.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>The output size.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>int</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="hls4ml.converters.utils.is_depthwise_conv">
 <span class="sig-prename descclassname"><span class="pre">hls4ml.converters.utils.</span></span><span class="sig-name descname"><span class="pre">is_depthwise_conv</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">class_object</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hls4ml.converters.utils.is_depthwise_conv" title="Link to this definition"></a></dt>
 <dd><p>Checks if a given convolutional layer is a depthwise convolution.</p>
