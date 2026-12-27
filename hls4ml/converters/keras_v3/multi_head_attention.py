@@ -101,7 +101,9 @@ class MultiHeadAttentionHandler(KerasV3LayerHandler):
     @staticmethod
     def _check_supported(layer: 'keras.layers.MultiHeadAttention', args: dict):
         masks = ('query_mask', 'value_mask', 'key_mask', 'attention_mask')
-        if args['use_causal_mask'] or any(args[mask] is not None for mask in masks):
+        # A mask created by an earlier layer is not an argument of the call, only an attribute of the tensors
+        implicit_mask = any(getattr(args[name], '_keras_mask', None) is not None for name in ('query', 'value', 'key'))
+        if implicit_mask or args['use_causal_mask'] or any(args[mask] is not None for mask in masks):
             raise NotImplementedError(f'MultiHeadAttention layer {layer.name}: attention masks are not supported.')
         if args['return_attention_scores']:
             raise NotImplementedError(f'MultiHeadAttention layer {layer.name}: return_attention_scores is not supported.')

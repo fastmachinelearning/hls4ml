@@ -8,9 +8,10 @@ import pytest
 if keras.__version__ < '3.0.0':
     pytest.skip('Only keras v3 is supported for now', allow_module_level=True)
 
-from keras.layers import Add, Dense, GlobalAveragePooling1D, Input, MultiHeadAttention
+from keras.layers import Add, Dense, GlobalAveragePooling1D, Input, Masking, MultiHeadAttention
 
 from hls4ml.converters import convert_from_keras_model
+from hls4ml.converters.keras_v3.multi_head_attention import MultiHeadAttentionHandler
 from hls4ml.utils import config_from_keras_model
 
 test_root_path = Path(__file__).parent
@@ -122,3 +123,14 @@ def attention_scores():
 def test_multi_head_attention_unsupported(test_case_id, make_model, message):
     with pytest.raises(NotImplementedError, match=message):
         convert_from_keras_model(make_model(), output_dir=str(test_root_path / test_case_id), backend='Vitis')
+
+
+@pytest.mark.parametrize('masked_input', ['query', 'value', 'key'])
+def test_multi_head_attention_implicit_mask(masked_input):
+    # Calls the handler directly, as converting the whole model already fails on the Masking layer
+    inputs = {name: Input((8, 6)) for name in ('query', 'value', 'key')}
+    inputs[masked_input] = Masking()(inputs[masked_input])
+    layer = MultiHeadAttention(2, 4)
+    out = layer(**inputs)
+    with pytest.raises(NotImplementedError, match='attention masks'):
+        MultiHeadAttentionHandler()(layer, list(inputs.values()), [out])
