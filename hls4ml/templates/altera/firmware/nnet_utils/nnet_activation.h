@@ -450,7 +450,7 @@ template <class data_T, class res_T, typename CONFIG_T> void selu(const data_T &
     for (int ii = 0; ii < CONFIG_T::n_in; ii++) {
         auto datareg = data[ii];
         if (datareg >= 0) {
-            res[ii] = static_cast<typename res_T::value_type>(1.0507009873554804934193349852946) * datareg;
+            res[ii] = ac_fixed<16, 1, false>(1.0507009873554804934193349852946) * datareg;
         } else {
             ac_int<16> index = (datareg * CONFIG_T::table_size / -8).to_int();
             if (index > CONFIG_T::table_size - 1)
