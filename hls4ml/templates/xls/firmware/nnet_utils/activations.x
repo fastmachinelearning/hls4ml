@@ -513,13 +513,17 @@ pub fn softmax_stable
     ) -> FixedPoint<NB_OUT, BE_OUT>[DIM] {
 
     let x_max = fixed_point_util::max_1d(x);
+    let one = fixed_point_util::resize<NB_EXP, BE_EXP, RoundingMode::TRN, OverflowMode::SAT>(
+        fixed_point::from_integer(s2:1)
+    );
 
     // exp(-(x_max-x_i))
     let exp = for (i, acc) in 0..DIM {
         let d_xmax_xi = fixed_point_util::resize<NB_INP_NORM, BE_INP_NORM, ROUNDING_INP_NORM, OVERFLOW_INP_NORM>(
             fixed_point::sub(x_max, x[i])
         );
-        let exp_dx = lookup_table::eval(exp_neg_lut, d_xmax_xi);
+        // The maximum is exactly exp(0) = 1, which keeps it strictly above anything else in the first bucket
+        let exp_dx = if (d_xmax_xi.significand == 0) { one } else { lookup_table::eval(exp_neg_lut, d_xmax_xi) };
         update(acc, i, fixed_point_util::resize<NB_ACCUM, BE_ACCUM, ROUNDING_ACCUM, OVERFLOW_ACCUM>(exp_dx))
     }(zero!<FixedPoint<NB_ACCUM, BE_ACCUM>[DIM]>());
 
