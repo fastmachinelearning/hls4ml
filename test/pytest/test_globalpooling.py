@@ -132,3 +132,60 @@ def test_global_pool2d(test_case_id, backend, keras_model_2d, data_2d, io_type):
     y_keras = model.predict(data_2d)
     y_hls = hls_model.predict(data_2d).reshape(y_keras.shape)
     np.testing.assert_allclose(y_keras, y_hls, rtol=0, atol=atol, verbose=True)
+
+
+# Catapult does not support Transpose with io_stream
+@pytest.mark.parametrize(
+    'backend, io_type',
+    [
+        ('Vivado', 'io_parallel'),
+        ('Vivado', 'io_stream'),
+        ('Vitis', 'io_parallel'),
+        ('Vitis', 'io_stream'),
+        ('Catapult', 'io_parallel'),
+        ('Altera', 'io_parallel'),
+        ('Altera', 'io_stream'),
+    ],
+)
+@pytest.mark.parametrize(
+    'layer, shape',
+    [
+        (GlobalAveragePooling1D, (3, 9)),
+        (GlobalMaxPooling1D, (3, 9)),
+        (GlobalAveragePooling2D, (3, 8, 6)),
+        (GlobalMaxPooling2D, (3, 8, 6)),
+    ],
+)
+def test_global_pool_channels_first(test_case_id, layer, shape, backend, io_type):
+    model = Sequential([layer(input_shape=shape, data_format='channels_first')])
+    data = np.random.default_rng(0).random((100, *shape))
+
+    config = hls4ml.utils.config_from_keras_model(
+        model, default_precision='ap_fixed<32,9>', granularity='name', backend=backend
+    )
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model,
+        hls_config=config,
+        io_type=io_type,
+        output_dir=str(test_root_path / test_case_id),
+        backend=backend,
+    )
+    hls_model.compile()
+
+    assert list(hls_model.get_output_variables()[0].shape) == list(model.output_shape[1:])
+
+    y_keras = model.predict(data)
+    y_hls = hls_model.predict(data).reshape(y_keras.shape)
+    np.testing.assert_allclose(y_keras, y_hls, rtol=0, atol=atol)
+
+
+@pytest.mark.parametrize('backend', ['Vitis', 'Vivado', 'Catapult', 'Altera'])
+@pytest.mark.parametrize('layer, shape', [(GlobalAveragePooling1D, (3, 9)), (GlobalMaxPooling2D, (3, 8, 6))])
+def test_global_pool_channels_first_keepdims_rejected(test_case_id, layer, shape, backend):
+    model = Sequential([layer(input_shape=shape, data_format='channels_first', keepdims=True)])
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend=backend)
+
+    with pytest.raises(Exception, match='channels_first'):
+        hls4ml.converters.convert_from_keras_model(
+            model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend=backend
+        )

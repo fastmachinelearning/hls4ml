@@ -10,6 +10,7 @@ from qonnx.transformation.channels_last import ConvertToChannelsLastAndClean
 from qonnx.util.cleanup import cleanup_model
 
 import hls4ml
+from hls4ml.model.layers import GlobalPooling1D, GlobalPooling2D, Transpose
 
 test_root_path = Path(__file__).parent
 
@@ -38,11 +39,23 @@ def make_model(op_type, shape, with_conv):
     return model
 
 
-@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+# Catapult does not support Transpose with io_stream
+@pytest.mark.parametrize(
+    'backend, io_type',
+    [
+        ('Vivado', 'io_parallel'),
+        ('Vivado', 'io_stream'),
+        ('Vitis', 'io_parallel'),
+        ('Vitis', 'io_stream'),
+        ('Catapult', 'io_parallel'),
+        ('Altera', 'io_parallel'),
+        ('Altera', 'io_stream'),
+    ],
+)
 @pytest.mark.parametrize('with_conv', [False, True])
 @pytest.mark.parametrize('shape', [(3, 9), (3, 8, 6)])
 @pytest.mark.parametrize('op_type', ['GlobalAveragePool', 'GlobalMaxPool'])
-def test_onnx_global_pooling(test_case_id, op_type, shape, with_conv, io_type):
+def test_onnx_global_pooling(test_case_id, op_type, shape, with_conv, backend, io_type):
     model = make_model(op_type, shape, with_conv)
     inputs = np.random.default_rng(0).uniform(-1, 1, (1, *shape)).astype(np.float32)
     session = ort.InferenceSession(model.SerializeToString(), providers=['CPUExecutionProvider'])
@@ -50,15 +63,18 @@ def test_onnx_global_pooling(test_case_id, op_type, shape, with_conv, io_type):
 
     qonnx_model = cleanup_model(cleanup_model(ModelWrapper(model)).transform(ConvertToChannelsLastAndClean()))
     config = hls4ml.utils.config_from_onnx_model(
-        qonnx_model, granularity='name', backend='Vitis', default_precision='fixed<32,12>'
+        qonnx_model, granularity='name', backend=backend, default_precision='fixed<32,12>'
     )
     hls_model = hls4ml.converters.convert_from_onnx_model(
         qonnx_model,
         hls_config=config,
         output_dir=str(test_root_path / test_case_id),
-        backend='Vitis',
+        backend=backend,
         io_type=io_type,
     )
     hls_model.compile()
+
+    pool = next(node for node in hls_model.get_layers() if isinstance(node, (GlobalPooling1D, GlobalPooling2D)))
+    assert isinstance(pool.get_input_node(), Transpose) != with_conv
 
     np.testing.assert_allclose(hls_model.predict(inputs).ravel(), expected.ravel(), rtol=0, atol=1e-2)
