@@ -318,6 +318,7 @@ struct gru_config {
     static const unsigned reuse_factor = 1;
     static const bool store_weights_in_bram = false;
     static const bool use_static = true;
+    static const bool pytorch_order = false;
     static const bool reset_after = true;
     static const unsigned n_zeros = 0;
 
@@ -334,7 +335,11 @@ void gru_candidate_recurrent(res_T h_state[CONFIG_T::n_state], typename CONFIG_T
     if (CONFIG_T::reset_after) {
         for (int iacc = 0; iacc < (CONFIG_T::n_state); iacc++) {
             //#pragma HLS UNROLL
-            tmpres_state_h[iacc] = tmpres_zr[iacc + (CONFIG_T::n_state)] * tmpres_state_zr[iacc + (2 * CONFIG_T::n_state)];
+            if (CONFIG_T::pytorch_order)
+                tmpres_state_h[iacc] = tmpres_zr[iacc] * tmpres_state_zr[iacc + (2 * CONFIG_T::n_state)];
+            else
+                tmpres_state_h[iacc] =
+                    tmpres_zr[iacc + (CONFIG_T::n_state)] * tmpres_state_zr[iacc + (2 * CONFIG_T::n_state)];
         }
     } else {
         res_T h_reset[CONFIG_T::n_state];
@@ -415,7 +420,11 @@ void gru(bool reset_state, data_T data[CONFIG_T::n_in], res_T h_newstate[CONFIG_
     // Mix the stat with the previous state
     for (int iacc = 0; iacc < (CONFIG_T::n_state); iacc++) {
         //#pragma HLS UNROLL
-        h_newstate[iacc] = (res_T)(tmpres_h[iacc] * (1 - tmpres_zr[iacc]) + h_newstate[iacc] * tmpres_zr[iacc]);
+        if (CONFIG_T::pytorch_order)
+            h_newstate[iacc] = (res_T)(tmpres_h[iacc] * (1 - tmpres_zr[iacc + (CONFIG_T::n_state)]) +
+                                       h_newstate[iacc] * tmpres_zr[iacc + (CONFIG_T::n_state)]);
+        else
+            h_newstate[iacc] = (res_T)(tmpres_h[iacc] * (1 - tmpres_zr[iacc]) + h_newstate[iacc] * tmpres_zr[iacc]);
     }
 }
 
@@ -486,7 +495,11 @@ void gru_static(bool reset_state, data_T data[CONFIG_T::n_in], res_T h_newstate[
     // Mix the stat with the previous state
     for (int iacc = 0; iacc < (CONFIG_T::n_state); iacc++) {
         //#pragma HLS UNROLL
-        h_state[iacc] = (res_T)(tmpres_h[iacc] * (1 - tmpres_zr[iacc]) + h_state[iacc] * tmpres_zr[iacc]);
+        if (CONFIG_T::pytorch_order)
+            h_state[iacc] = (res_T)(tmpres_h[iacc] * (1 - tmpres_zr[iacc + (CONFIG_T::n_state)]) +
+                                    h_state[iacc] * tmpres_zr[iacc + (CONFIG_T::n_state)]);
+        else
+            h_state[iacc] = (res_T)(tmpres_h[iacc] * (1 - tmpres_zr[iacc]) + h_state[iacc] * tmpres_zr[iacc]);
         h_newstate[iacc] = h_state[iacc];
     }
 }
