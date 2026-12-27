@@ -81,7 +81,6 @@ class FPGABackend(Backend):
             Dot,
             Conv,
             MatMul,
-            LayerNormalization,
         ]
 
         for layer in accum_layers:
@@ -98,6 +97,7 @@ class FPGABackend(Backend):
             Quant,
             BatchNormOnnx,
             Merge,
+            LayerNormalization,
         ]
 
         for layer in rf_layers:

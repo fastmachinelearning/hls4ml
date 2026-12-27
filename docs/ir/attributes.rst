@@ -3273,12 +3273,6 @@ Configurable attributes
 
 Backend-specific attributes
 ---------------------------
-* accum_t: NamedType
-
-  * The datatype (precision) used to store intermediate results of the computation within the layer.
-
-  * Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Catapult, SymbolicExpression, Altera, Coyote, Libero, XLS
-
 * reuse_factor: int (Default: 1)
 
   * The number of times each multiplier is used by controlling the amount of pipelining/unrolling. A lower number results in more parallelism and lower latency at the expense of the resources used. Reuse factor = 1 corresponds to all multiplications executed in parallel, and hence, the lowest possible latency.
@@ -3303,7 +3297,7 @@ Backend-specific attributes
 
   * Available in: Vivado, VivadoAccelerator, Vitis, VitisUnified, Coyote
 
-* accum_t: NamedType (Default: fixed<26,16,RND_CONV,SAT,0>)
+* accum_t: NamedType (Default: auto)
 
   * The datatype (precision) used to store intermediate results of the computation within the layer.
 
