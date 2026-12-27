@@ -70,8 +70,9 @@ the person opening the pull request, and tell them what remains to be confirmed.
 
 - Run `pre-commit run --files <edited files>` and commit what it changes. It formats Python and C++ and will
   reject the pull request otherwise. If you added, moved or renamed files, also run
-  `pre-commit run --hook-stage manual --all-files`, which is what CI runs and which catches packaging
-  problems the default hooks do not.
+  `pre-commit run --hook-stage manual --all-files check-manifest`, which is what CI runs and which catches
+  packaging problems the default hooks do not. If you changed a workflow under `.github/`, also run
+  `pre-commit run --hook-stage manual --all-files zizmor`, which needs pre-commit on Python 3.11 or later.
 - Add or update a test under `test/pytest/`. For a bug fix, the test should fail without the fix.
 - If the change touches layer attributes, regenerate `docs/ir/attributes.rst` as
   [CONTRIBUTING.md](CONTRIBUTING.md) describes.
