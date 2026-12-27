@@ -706,14 +706,7 @@ class Conv2DBatchnorm(Conv2D):
         super().initialize()
         folded_weights, folded_bias = self._get_folded_weights()
         weight_q = self.get_attr('weight_quantizer')
-        if self.model.config.is_resource_strategy(self) and self.model.config.backend.name in [
-            'Vivado',
-            'VivadoAccelerator',
-            'Catapult',
-        ]:
-            self.weights['weight'].data_unquantized = np.transpose(folded_weights, axes=[3, 0, 1, 2])
-        else:
-            self.weights['weight'].data_unquantized = folded_weights
+        self.weights['weight'].data_unquantized = folded_weights
         if weight_q is not None:
             self.weights['weight'].data = weight_q(self.weights['weight'].data_unquantized)
         else:

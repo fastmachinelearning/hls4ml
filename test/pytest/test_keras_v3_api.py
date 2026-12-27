@@ -1,4 +1,5 @@
 import math
+import warnings
 from pathlib import Path
 
 import keras
@@ -22,6 +23,8 @@ from keras.layers import (
     MaxPooling1D,
     MaxPooling2D,
     PReLU,
+    SeparableConv1D,
+    SeparableConv2D,
 )
 
 import hls4ml
@@ -123,6 +126,35 @@ def test_activations(test_case_id, activation_function, backend, io_type):
     assert len(model.layers) + 1 == len(hls_model.get_layers())
 
     assert list(hls_model.get_layers())[2].attributes['class_name'] == activation_function.__class__.__name__
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'Catapult', 'XLS'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+def test_hard_sigmoid(test_case_id, backend, io_type):
+    if backend == 'XLS' and io_type != 'io_parallel':
+        pytest.skip(f'XLS backend only supports IOType: io_parallel, but got: {io_type}')
+    # The activation of a layer and an activation layer are converted separately
+    model = keras.Sequential(
+        [
+            keras.layers.Input((8,)),
+            Dense(8, activation='hard_sigmoid', kernel_initializer='identity'),
+            Activation('hard_sigmoid'),
+        ]
+    )
+
+    X_input = np.arange(-512, 512).reshape(128, 8) / 128
+    keras_prediction = model.predict(X_input, verbose=0)  # type: ignore
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend=backend)
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type
+    )
+    hls_model.compile()
+
+    hls_prediction = hls_model.predict(X_input)
+
+    np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0, atol=0.005)
 
 
 padds_options = ['same', 'valid']
@@ -375,6 +407,35 @@ def test_depthwise1d(test_case_id, backend, io_type):
     y_hls4ml = hls_model.predict(X)
 
     np.testing.assert_allclose(y_qkeras, y_hls4ml.reshape(y_qkeras.shape), rtol=1e-2, atol=0.01)  # type: ignore
+
+
+@pytest.mark.parametrize('layer_cls, input_shape', [(SeparableConv1D, (16, 3)), (SeparableConv2D, (16, 16, 3))])
+@pytest.mark.parametrize(
+    'backend, io_type',
+    [('Vivado', 'io_parallel'), ('Vitis', 'io_parallel'), ('Vitis', 'io_stream'), ('Catapult', 'io_stream')],
+)
+def test_separable(test_case_id, layer_cls, input_shape, backend, io_type):
+    """
+    Test proper handling of SeparableConv1D and SeparableConv2D.
+    """
+    X = np.random.rand(10, *input_shape)
+    X = np.round(X * 2**10) * 2**-10  # make it an exact ap_fixed<16,6>
+    model = keras.Sequential([keras.layers.Input(input_shape), layer_cls(4, kernel_size=3)])
+    model.compile()
+
+    config = hls4ml.utils.config_from_keras_model(
+        model, granularity='name', default_precision='fixed<32,12>', backend=backend
+    )
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type
+    )
+    hls_model.compile()
+
+    y_keras = model.predict(X)
+    y_hls4ml = hls_model.predict(X)
+
+    np.testing.assert_allclose(y_keras, y_hls4ml.reshape(y_keras.shape), rtol=1e-2, atol=0.01)  # type: ignore
 
 
 pooling_layers = [MaxPooling1D, MaxPooling2D, AveragePooling1D, AveragePooling2D]
@@ -830,3 +891,33 @@ def test_catapult_rnn_name_granularity(test_case_id, layer_cls, io_type):
 
     hls_prediction = np.reshape(hls_model.predict(X_input), keras_prediction.shape)
     np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0.0, atol=0.02)
+
+
+def test_keras3_no_keras2_deprecation_warning(test_case_id):
+    """Keras 3 models do not use the deprecated Keras 2 frontend, although its layer handlers serve as a fallback."""
+    model = keras.Sequential([keras.layers.Input((8,)), keras.layers.Dense(4)])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        hls4ml.converters.convert_from_keras_model(model, backend='Vitis', output_dir=str(test_root_path / test_case_id))
+    assert not [w for w in caught if 'Keras 2 frontend is deprecated' in str(w.message)]
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('shape', [(2, 2, 1), (2, 1, 3), (2, 1, 1), (1, 1, 3), (3,)])
+@pytest.mark.parametrize('swap_inputs', [False, True])
+def test_merge_broadcast_io_parallel(test_case_id, backend, shape, swap_inputs):
+    inputs = [keras.layers.Input((2, 2, 3)), keras.layers.Input(shape)]
+    data = [np.arange(1, 25).reshape(2, 2, 2, 3) / 8, np.arange(1, 2 * np.prod(shape) + 1).reshape(2, *shape) / 4]
+    if swap_inputs:
+        inputs, data = inputs[::-1], data[::-1]
+    model = keras.Model(inputs, keras.layers.Subtract()(inputs))
+
+    config = hls4ml.utils.config_from_keras_model(model, default_precision='fixed<32,16>', granularity='name')
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend=backend, io_type='io_parallel'
+    )
+    hls_model.compile()
+
+    padded = [x.reshape(2, *(1,) * (4 - x.ndim), *x.shape[1:]) for x in data]  # align ranks as Keras does
+    expected = padded[0] - padded[1]
+    np.testing.assert_array_equal(hls_model.predict(data).reshape(expected.shape), expected)

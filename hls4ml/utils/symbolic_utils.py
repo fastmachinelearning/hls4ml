@@ -164,6 +164,7 @@ def generate_operator_complexity(
                 part=part,
                 hls_include_path=hls_include_path,
                 hls_libs_path=hls_libs_path,
+                hls_compiler='vivado_hls',
             )
             hls_model.write()
             subprocess.run(
@@ -194,6 +195,7 @@ def generate_operator_complexity(
                 part=part,
                 hls_include_path=hls_include_path,
                 hls_libs_path=hls_libs_path,
+                hls_compiler='vivado_hls',
             )
             hls_model.write()
             subprocess.run(

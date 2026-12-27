@@ -91,20 +91,14 @@ layers:
       when:
         io_type: {in: [io_stream]}
   Einsum:
-    io_type: &io_parallel_only
-      description: io types other than io_parallel
-      when:
-        io_type: {not_in: [io_parallel]}
     resource: &einsum_resource
       description: the Resource strategy
       when:
         strategy: {in: [resource]}
   EinsumDense:
-    io_type: *io_parallel_only
     resource: *einsum_resource
   Embedding:
   FixedPointQuantizer:
-    io_type: *io_parallel_only
   GRU:
   GlobalPooling1D:
     channels_first: *channels_first

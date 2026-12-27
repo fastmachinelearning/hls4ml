@@ -1,6 +1,12 @@
-from hls4ml.backends.altera.altera_template import ParameterConfigTemplate, StreamFunctionCallTemplate, TaskSequenceTemplate
+from hls4ml.backends.altera.altera_template import (
+    ParameterConfigTemplate,
+    StreamFunctionCallTemplate,
+    TaskSequenceTemplate,
+    constant_parameters_cpp,
+)
 from hls4ml.backends.altera.passes.core_templates import (
     batchnorm_config_template,
+    batchnorm_constant_parameters,
     batchnorm_external_stream_function_template,
     batchnorm_external_task_sequence_template,
     batchnorm_function_template,
@@ -25,6 +31,7 @@ class ApplyAlphaConfigTemplate(ParameterConfigTemplate):
         params['product_type'] = get_backend('Altera').product_type(
             node.get_input_variable().type.precision, node.get_weights('scale').type.precision
         )
+        params['constant_parameters'] = constant_parameters_cpp(node, batchnorm_constant_parameters)
 
         return self.template.format(**params)
 

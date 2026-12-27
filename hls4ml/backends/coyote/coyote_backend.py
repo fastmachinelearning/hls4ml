@@ -1,5 +1,6 @@
 import os
 import subprocess
+from pathlib import Path
 
 from hls4ml.backends import VitisBackend, VivadoBackend
 from hls4ml.model.flow import get_flow, register_flow
@@ -124,6 +125,15 @@ class CoyoteBackend(VitisBackend):
 
         TODO: Add functionality to parse synthesis reports
         """
+        coyote_dir = Path(model.config.get_output_dir()) / 'Coyote'
+        if not coyote_dir.is_dir() or not any(coyote_dir.iterdir()):
+            raise FileNotFoundError(
+                f'Building a Coyote project needs the Coyote sources in {coyote_dir}. They are a git submodule of hls4ml '
+                'and not part of the hls4ml package. Clone hls4ml with "git clone --recurse-submodules", or run '
+                '"git submodule update --init --recursive hls4ml/contrib/Coyote" in an existing clone, install hls4ml from '
+                'that clone with "pip install -e .", and write the project again.'
+            )
+
         hw_build_dir = f'{model.config.get_output_dir()}/build/{model.config.get_project_name()}_cyt_hw'
         sw_build_dir = f'{model.config.get_output_dir()}/build/{model.config.get_project_name()}_cyt_sw'
 

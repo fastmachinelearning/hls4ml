@@ -175,11 +175,19 @@ pub fn softplus
     DIM: u32,
     TABLE_SIZE: u32, TABLE_LOG2_STEP: s32>(
         x: FixedPoint<NB_IN, BE_IN>[DIM],
-        lut: LookupTable<NB_IN, BE_IN, NB_OUT, BE_OUT, TABLE_SIZE, TABLE_LOG2_STEP>
+        lut_non_positive: LookupTable<NB_IN, BE_IN, NB_OUT, BE_OUT, TABLE_SIZE, TABLE_LOG2_STEP>
     ) -> FixedPoint<NB_OUT, BE_OUT>[DIM] {
 
+    // softplus(x) = x + softplus(-x)
     for (i, acc) in 0..DIM {
-        let y = fixed_point_util::resize<NB_OUT, BE_OUT, ROUNDING, OVERFLOW>(lookup_table::eval(lut, x[i]));
+        let y = if (x[i].significand > 0) {
+            let minus_x = fixed_point_util::negate_with_overflow<OverflowMode::SAT>(x[i]);
+            fixed_point_util::resize<NB_OUT, BE_OUT, ROUNDING, OVERFLOW>(
+                fixed_point::add(x[i], lookup_table::eval(lut_non_positive, minus_x))
+            )
+        } else {
+            fixed_point_util::resize<NB_OUT, BE_OUT, ROUNDING, OVERFLOW>(lookup_table::eval(lut_non_positive, x[i]))
+        };
         update(acc, i, y)
     }(zero!<FixedPoint<NB_OUT, BE_OUT>[DIM]>())
 }
@@ -312,23 +320,26 @@ pub fn binary_tanh<
 }
 
 // ternary_tanh(x) =
-//   -1 | x <= -1
-//   0  | -1 < x <= 1
-//   1  | x > 1
+//   -1 | x <= -threshold
+//   0  | -threshold < x < threshold
+//   1  | x >= threshold
 pub fn ternary_tanh<
     NB_OUT: u32, BE_OUT: s32, ROUNDING: RoundingMode, OVERFLOW: OverflowMode,
-    NB_IN: u32, BE_IN: s32, DIM: u32>(
-        x: FixedPoint<NB_IN, BE_IN>[DIM]
+    NB_IN: u32, BE_IN: s32, DIM: u32,
+    NB_T: u32, BE_T: s32>(
+        x: FixedPoint<NB_IN, BE_IN>[DIM],
+        threshold: FixedPoint<NB_T, BE_T>
     ) -> FixedPoint<NB_OUT, BE_OUT>[DIM] {
 
     let ZERO = fixed_point::from_integer(s2:0);
     let ONE = fixed_point::from_integer(s2:1);
     let MINUS_ONE = fixed_point::from_integer(s2:-1);
+    let minus_threshold = fixed_point_util::negate(threshold);
 
     for (i, acc) in 0..DIM {
-        let y = if (fixed_point_util::greater(x[i], ONE))
+        let y = if (fixed_point_util::greater_or_equal(x[i], threshold))
             { ONE }
-        else if (fixed_point_util::greater(x[i], MINUS_ONE))
+        else if (fixed_point_util::greater(x[i], minus_threshold))
             { ZERO }
         else
             { MINUS_ONE };

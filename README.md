@@ -2,7 +2,7 @@
    <img src="https://raw.githubusercontent.com/fastmachinelearning/hls4ml/refs/heads/main/docs/img/hls4ml_logo.svg" alt="hls4ml" width="400"/>
 </p>
 
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24467770.svg)](https://doi.org/10.5281/zenodo.24467770)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25580266.svg)](https://doi.org/10.5281/zenodo.25580266)
 [![License](https://img.shields.io/badge/License-Apache_2.0-red.svg)](https://opensource.org/licenses/Apache-2.0)
 [![Documentation Status](https://github.com/fastmachinelearning/hls4ml/actions/workflows/sphinx.yml/badge.svg)](https://fastmachinelearning.org/hls4ml)
 [![PyPI version](https://badge.fury.io/py/hls4ml.svg)](https://badge.fury.io/py/hls4ml)
@@ -36,28 +36,40 @@ pip install hls4ml[profiling]
 
 # Getting Started
 ### Creating an HLS project
+This example converts a Keras 3 model, which needs `pip install hls4ml[keras-v3]` and one of the Keras backends (JAX, TensorFlow or PyTorch).
+
 ```Python
 import hls4ml
+import keras
 
-# Fetch a keras model from our example repository
-# This will download our example model to your working directory and return an example configuration file
-config = hls4ml.utils.fetch_example_model('KERAS_3layer.json')
+# Construct a basic Keras model
+model = keras.Sequential(
+    [
+        keras.Input(shape=(16,)),
+        keras.layers.Dense(64, activation='relu'),
+        keras.layers.Dense(32, activation='relu'),
+    ]
+)
+
+# This is where you would train the model in a real-world scenario
+
+# Generate an hls4ml configuration from the Keras model
+config = hls4ml.utils.config_from_keras_model(model)
 
 # You can print the configuration to see some default parameters
 print(config)
 
 # Convert it to an HLS project
-hls_model = hls4ml.converters.keras_v2_to_hls(config)
-
-# Print full list of example models if you want to explore more
-hls4ml.utils.fetch_example_list()
+hls_model = hls4ml.converters.convert_from_keras_model(model, hls_config=config, output_dir='my-hls-test')
 ```
 
+More examples can be found in the [hls4ml tutorial](https://github.com/fastmachinelearning/hls4ml-tutorial).
+
 ### Building a project
-We will build the project using Xilinx Vivado HLS, which can be downloaded and installed from [here](https://www.xilinx.com/products/design-tools/vivado/integration/esl-design.html). Alongside Vivado HLS, hls4ml also supports Vitis HLS, Intel HLS, Catapult HLS and Altera HLS IP Gen. The target backend can be changed using the `backend` argument when building the model.
+We will build the project with the default Vitis backend, which uses AMD Vitis HLS. Vitis can be downloaded and installed from [here](https://www.xilinx.com/support/download/index.html/content/xilinx/en/downloadNav/vitis.html). Alongside Vitis HLS, hls4ml also supports Catapult HLS, Altera HLS IP Gen and the deprecated Vivado HLS. The target backend can be changed using the `backend` argument when converting the model.
 
 ```Python
-# Use Vivado HLS to synthesize the model
+# Use Vitis HLS to synthesize the model
 # This might take several minutes
 hls_model.build()
 
@@ -77,13 +89,13 @@ If you use this software in a publication, please cite the software
   title        = {fastmachinelearning/hls4ml},
   year         = 2026,
   publisher    = {Zenodo},
-  version      = {v1.3.1},
-  doi          = {10.5281/zenodo.24467770},
+  version      = {v1.4.0},
+  doi          = {10.5281/zenodo.25580266},
   url          = {https://github.com/fastmachinelearning/hls4ml}
 }
 ```
 
-The DOI above is for v1.3.1; [10.5281/zenodo.1201549](https://doi.org/10.5281/zenodo.1201549) always resolves to the latest release.
+The DOI above is for v1.4.0; [10.5281/zenodo.1201549](https://doi.org/10.5281/zenodo.1201549) always resolves to the latest release.
 
 the first publication:
 ```bibtex

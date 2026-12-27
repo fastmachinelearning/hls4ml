@@ -60,6 +60,9 @@ def parse_merge_layer(operation, layer_name, input_names, input_shapes, node, cl
     elif operation in max_layers:
         layer['op'] = 'maximum'
 
+    if node.kwargs.get('alpha', 1) != 1:
+        raise NotImplementedError(f'Layer {layer_name}: {operation} with alpha != 1 is not supported.')
+
     layer['inputs'] = input_names
 
     # The output shape is that of the tensor input. A scalar operand arrives as a size-1 constant input;

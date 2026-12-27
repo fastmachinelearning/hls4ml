@@ -4,7 +4,7 @@ import warnings
 import hls4ml
 
 
-def create_config(output_dir='my-hls-test', project_name='myproject', backend='Vivado', version='1.0.0', **kwargs):
+def create_config(output_dir='my-hls-test', project_name='myproject', backend='Vitis', version='1.0.0', **kwargs):
     """Create an initial configuration to guide the conversion process.
 
     The resulting configuration will contain general information about the project (like project name and output directory)
@@ -17,7 +17,7 @@ def create_config(output_dir='my-hls-test', project_name='myproject', backend='V
             Defaults to 'my-hls-test'.
         project_name (str, optional): The name of the project, that will be used as a top-level function in HLS designs.
             Defaults to 'myproject'.
-        backend (str, optional): The backend to use. Defaults to 'Vivado'.
+        backend (str, optional): The backend to use. Defaults to 'Vitis'.
         version (str, optional): Optional string to version the generated project for backends that support it.
             Defaults to '1.0.0'.
 

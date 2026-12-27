@@ -371,6 +371,25 @@ def test_tables_refuse(test_case_id, backend, make_model, io_type, model_config,
         )
 
 
+@pytest.mark.parametrize('io_type, supported', [('io_parallel', True), ('io_stream', False)])
+def test_libero_io_type(test_case_id, io_type, supported):
+    inp = tf.keras.Input(shape=(8,))
+    model = tf.keras.Model(inp, tf.keras.layers.Dense(4, name='dense')(inp))
+    config = hls4ml.utils.config_from_keras_model(model, granularity='model', backend='Libero')
+    kwargs = dict(
+        hls_config=config,
+        backend='Libero',
+        io_type=io_type,
+        output_dir=str(test_root_path / test_case_id),
+        smarthls_path='/opt/SmartHLS',  # not installed; without a path the backend looks for shls on PATH
+    )
+    if supported:
+        hls4ml.converters.convert_from_keras_model(model, **kwargs)
+        return
+    with pytest.raises(NotImplementedError, match=re.escape('Libero.model.io_type')):
+        hls4ml.converters.convert_from_keras_model(model, **kwargs)
+
+
 class Unlisted(Layer):
     def initialize(self):
         self.add_output_variable(self.get_input_variable().shape)

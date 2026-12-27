@@ -1763,3 +1763,129 @@ def test_prelu_on_multi_element_input(test_case_id, backend, num_parameters):
 
     hls_prediction = np.reshape(hls_model.predict(X_input), pytorch_prediction.shape)
     np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=0, atol=0.05)
+
+
+@pytest.mark.parametrize(
+    'index',
+    [
+        lambda x: x[:, :2],
+        lambda x: x[:, 2:],
+        lambda x: x[:, [3, 2, 1, 0]],
+        lambda x: x[:, 0],
+        lambda x: x[0],
+    ],
+    ids=['first_n', 'last_n', 'reorder', 'column', 'row'],
+)
+def test_tensor_indexing_rejected(index):
+    class IndexedModel(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.fc1 = nn.Linear(4, 4)
+            self.fc2 = nn.ReLU()
+
+        def forward(self, x):
+            return self.fc2(index(self.fc1(x)))
+
+    model = IndexedModel()
+    with pytest.raises(NotImplementedError, match='indexing or slicing'):
+        config = config_from_pytorch_model(model, (None, 4))
+        convert_from_pytorch_model(model, hls_config=config, backend='Vivado')
+
+
+@pytest.mark.parametrize(
+    'activation',
+    [None, torch.relu, nn.functional.relu, lambda t: t.tanh(), nn.ReLU6(), nn.Hardtanh(0.0, 0.5), nn.Threshold(0.1, 0.0)],
+)
+def test_rnn_state_indexing_after_layer(test_case_id, activation):
+    class StateModel(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.rnn = nn.GRU(4, 3, batch_first=True)
+            self.fc = nn.Linear(3, 2)
+            self.activation = activation  # an nn.Module is registered as a submodule
+
+        def forward(self, x):
+            _, h = self.rnn(x)
+            h = self.fc(h)
+            if activation is not None:
+                h = self.activation(h)
+            return h[-1]
+
+    model = StateModel()
+    model.eval()
+
+    config = config_from_pytorch_model(model, (None, 5, 4))
+    hls_model = convert_from_pytorch_model(
+        model, hls_config=config, backend='Vivado', output_dir=str(test_root_path / test_case_id)
+    )
+    hls_model.compile()
+
+    x = np.random.default_rng(0).uniform(-1, 1, (4, 5, 4)).astype(np.float32)
+    pytorch_prediction = model(torch.from_numpy(x)).detach().numpy()
+    hls_prediction = hls_model.predict(np.ascontiguousarray(x)).reshape(pytorch_prediction.shape)
+    np.testing.assert_allclose(hls_prediction, pytorch_prediction, atol=2e-2)
+
+
+@pytest.mark.parametrize('case', ['output_sequence', 'after_layer_dim', 'flattened_state'])
+def test_rnn_batch_indexing_rejected(case):
+    class BatchIndexModel(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.rnn = nn.GRU(4, 3, batch_first=True)
+            self.fc = nn.Linear(3, 2)
+            self.flatten = nn.Flatten(start_dim=-3, end_dim=-2)  # merges layer and batch dimensions
+
+        def forward(self, x):
+            y, h = self.rnn(x)
+            if case == 'output_sequence':
+                return y[0]
+            if case == 'flattened_state':
+                return self.flatten(h)[-1]
+            return self.fc(h[-1])[0]
+
+    model = BatchIndexModel()
+    with pytest.raises(NotImplementedError, match='indexing or slicing'):
+        config = config_from_pytorch_model(model, (None, 5, 4))
+        convert_from_pytorch_model(model, hls_config=config, backend='Vivado')
+
+
+@pytest.mark.parametrize('rnn_type, index', [('GRU', -1), ('GRU', -2), ('LSTM', -1)])
+def test_rnn_negative_tuple_index(test_case_id, rnn_type, index):
+    class NegativeIndexModel(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.rnn = getattr(nn, rnn_type)(4, 3, batch_first=True)
+
+        def forward(self, x):
+            if rnn_type == 'LSTM':
+                return self.rnn(x)[index][-2]  # hidden state
+            return self.rnn(x)[index]
+
+    model = NegativeIndexModel()
+    model.eval()
+
+    config = config_from_pytorch_model(model, (None, 5, 4))
+    hls_model = convert_from_pytorch_model(
+        model, hls_config=config, backend='Vivado', output_dir=str(test_root_path / test_case_id)
+    )
+    hls_model.compile()
+
+    x = np.random.default_rng(0).uniform(-1, 1, (4, 5, 4)).astype(np.float32)
+    pytorch_prediction = model(torch.from_numpy(x)).detach().numpy()
+    hls_prediction = hls_model.predict(np.ascontiguousarray(x)).reshape(pytorch_prediction.shape)
+    np.testing.assert_allclose(hls_prediction, pytorch_prediction, atol=2e-2)
+
+
+def test_rnn_negative_cell_state_index_rejected():
+    class CellModel(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.rnn = nn.LSTM(4, 3, batch_first=True)
+
+        def forward(self, x):
+            return self.rnn(x)[-1][-1]
+
+    model = CellModel()
+    with pytest.raises(NotImplementedError, match='cell state'):
+        config = config_from_pytorch_model(model, (None, 5, 4))
+        convert_from_pytorch_model(model, hls_config=config, backend='Vivado')

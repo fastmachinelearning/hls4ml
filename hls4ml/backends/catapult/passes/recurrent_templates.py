@@ -92,6 +92,7 @@ class RecurrentConfigTemplate(LayerConfigTemplate):
         else:
             params['n_sequence_out'] = 1
             params['n_state'] = params['n_out'] = str(node.get_output_variable().shape[0])
+        n_state = params['n_state']
 
         params['config_mult_t1'] = f'config{node.index}_1'
         params['config_mult_t2'] = f'config{node.index}_2'
@@ -114,12 +115,8 @@ class RecurrentConfigTemplate(LayerConfigTemplate):
 
         act_params['type'] = node.get_attr('activation')
         recr_act_params['type'] = node.get_attr('recurrent_activation')
-        if node.get_attr('return_sequences'):
-            act_params['n_in'] = out_1
-            recr_act_params['n_in'] = out_1 + ' * %i' % (n_recr_mult - 1)
-        else:
-            act_params['n_in'] = out_0
-            recr_act_params['n_in'] = out_0 + ' * %i' % (n_recr_mult - 1)
+        act_params['n_in'] = n_state
+        recr_act_params['n_in'] = n_state + ' * %i' % (n_recr_mult - 1)
 
         act_config = self.act_template.format(**act_params)
         recr_act_config = self.recr_act_template.format(**recr_act_params)
@@ -128,10 +125,7 @@ class RecurrentConfigTemplate(LayerConfigTemplate):
         mult_params2 = self._default_config_params(node)
 
         mult_params1['n_in'] = in_1
-        if node.get_attr('return_sequences'):
-            mult_params1['n_out'] = out_1 + ' * %i' % n_recr_mult
-        else:
-            mult_params1['n_out'] = out_0 + ' * %i' % n_recr_mult
+        mult_params1['n_out'] = n_state + ' * %i' % n_recr_mult
         mult_params1['product_type'] = get_backend('catapult').product_type(
             node.get_input_variable().type.precision, node.get_weights('weight').type.precision
         )
@@ -139,12 +133,8 @@ class RecurrentConfigTemplate(LayerConfigTemplate):
         mult_params1['index'] = str(node.index) + '_1'
         mult_params1['nzeros'] = node.get_weights('weight').nzeros
         mult_params1['nonzeros'] = node.get_weights('weight').nonzeros
-        if node.get_attr('return_sequences'):
-            mult_params2['n_in'] = out_1
-            mult_params2['n_out'] = out_1 + ' * %i' % n_recr_mult
-        else:
-            mult_params2['n_in'] = out_0
-            mult_params2['n_out'] = out_0 + ' * %i' % n_recr_mult
+        mult_params2['n_in'] = n_state
+        mult_params2['n_out'] = n_state + ' * %i' % n_recr_mult
         mult_params2['product_type'] = get_backend('catapult').product_type(
             node.get_input_variable().type.precision, node.get_weights('recurrent_weight').type.precision
         )

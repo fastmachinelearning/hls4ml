@@ -25,6 +25,7 @@ class LookupTableRange(Enum):
     FULL = 1
     NON_NEGATIVE = 2
     NEGATIVE = 3
+    NON_POSITIVE = 4
 
 
 def build_table(
@@ -34,6 +35,7 @@ def build_table(
     input_precision: XLSFixedPointPrecisionDefinitionBase,
     output_precision: XLSFixedPointPrecisionDefinitionBase,
     table_range: LookupTableRange,
+    clamp_top: bool = False,
 ) -> XLSLookupTableDefinition:
     # Hereafter 'raw' means operations with significand values, i.e.
     # raw_x == x.significand == int(x * 2**precision.fractional)
@@ -58,6 +60,10 @@ def build_table(
         case LookupTableRange.NEGATIVE:
             raw_original_x_min = raw_minus_inf
             raw_original_x_max = -1
+        # x = -inf..0, including 0
+        case LookupTableRange.NON_POSITIVE:
+            raw_original_x_min = raw_minus_inf
+            raw_original_x_max = 0
 
     raw_x_min = raw_original_x_min
     raw_x_max = raw_original_x_max
@@ -67,6 +73,11 @@ def build_table(
     # we adjust the range to account for that.
     recompute_range = True
     while recompute_range:
+        if raw_x_min == raw_x_max:
+            # The output precision makes the function constant over the range
+            raw_log2_step = 0
+            raw_range = [raw_x_min]
+            break
         raw_log2_step = math.ceil(math.log2((raw_x_max - raw_x_min) / (table_size - 1)))
         if raw_log2_step < 0:
             raw_log2_step = 0
@@ -96,6 +107,29 @@ def build_table(
             f'and the adjusted range is {raw_x_min}..{raw_x_max}.',
             stacklevel=1,
         )
+
+    # For a monotonic function that does not saturate, a table over the whole input range can be too coarse.
+    # With clamp_top, the step is the one with the smallest lookup error, counting that the inputs above
+    # the end of the table get its last value.
+    if clamp_top:
+
+        def max_error(log2_step: int) -> int:
+            step = 2**log2_step
+            xs = range(raw_x_min, min(raw_x_min + (table_size - 1) * step, raw_x_max) + 1, step)
+            ends = [x + step - 1 for x in xs[:-1]] + [raw_x_max]
+            return max(abs(raw_func(end) - raw_func(x)) for x, end in zip(xs, ends))
+
+        raw_log2_step = min(range(raw_log2_step, -1, -1), key=max_error)
+        raw_step = 2**raw_log2_step
+        raw_range = list(range(raw_x_min, min(raw_x_min + (table_size - 1) * raw_step, raw_x_max) + 1, raw_step))
+        if raw_range[-1] < raw_x_max:
+            warnings.warn(
+                f'Lookup table {name} ends at significand {raw_range[-1]} instead of {raw_x_max}; '
+                'larger inputs get its last value.',
+                stacklevel=1,
+            )
+            raw_x_max = raw_range[-1]
+
     if len(raw_range) < table_size:
         warnings.warn(f'Lookup table {name} size has been reduced from {table_size} to {len(raw_range)}.', stacklevel=1)
 
@@ -179,6 +213,7 @@ def build_softmax_tables(node: Layer) -> list[XLSLookupTableDefinition]:
 def build_activation_table(node: Layer) -> XLSLookupTableDefinition:
     activation = node.get_attr('activation').lower()
     table_name = f'{activation.upper()}_TABLE'
+    clamp_top = False
     match activation:
         case 'elu':
             table_range = LookupTableRange.NEGATIVE
@@ -196,15 +231,15 @@ def build_activation_table(node: Layer) -> XLSLookupTableDefinition:
                 assert x < 0, f'Building ELU table only for x < 0, got {x}'
                 return scale * alpha * math.expm1(x)
         case 'softplus':
-            table_range = LookupTableRange.FULL
+            # softplus(x) = x + softplus(-x) for x > 0
+            table_range = LookupTableRange.NON_POSITIVE
 
             def func(x):
-                # log(1 + exp(x)), avoid overflow
-                if x > 0:
-                    return x + math.log1p(math.exp(-x))
+                assert x <= 0, f'Building softplus table only for x <= 0, got {x}'
                 return math.log1p(math.exp(x))
         case 'softsign':
             table_range = LookupTableRange.NON_NEGATIVE
+            clamp_top = True
 
             def func(x):
                 return x / (1 + abs(x))
@@ -232,6 +267,8 @@ def build_activation_table(node: Layer) -> XLSLookupTableDefinition:
             table_name += '_NON_NEGATIVE'
         case LookupTableRange.NEGATIVE:
             table_name += '_NEGATIVE'
+        case LookupTableRange.NON_POSITIVE:
+            table_name += '_NON_POSITIVE'
 
     return build_table(
         name=table_name,
@@ -240,6 +277,7 @@ def build_activation_table(node: Layer) -> XLSLookupTableDefinition:
         input_precision=node.get_input_variable().type.precision,
         output_precision=node.get_output_variable().type.precision,
         table_range=table_range,
+        clamp_top=clamp_top,
     )
 
 

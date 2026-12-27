@@ -194,8 +194,10 @@ def test_constant_parameters_unchanged(test_case_id, name, io_type):
     )
     hls_model.write()
 
+    # nnet_causal_einsum.h keeps the attention KV cache in a device_global, unrelated to external parameters
+    skip = {'nnet_external_parameters.h', 'nnet_causal_einsum.h'}
     for path in (output_dir / 'src').glob('**/*'):
-        if path.is_file() and path.name != 'nnet_external_parameters.h':
+        if path.is_file() and path.name not in skip:
             text = path.read_text()
             for marker in ['external_parameter', 'device_global', 'mode_load_parameters', 'ParameterLoadPipe']:
                 assert marker not in text, f'{marker} found in {path}'

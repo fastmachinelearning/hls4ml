@@ -74,6 +74,21 @@ def test_embedding_accuracy(data, keras_model, hls_model):
     np.testing.assert_allclose(y_keras, y_hls4ml, rtol=0, atol=1e-03, verbose=True)
 
 
+@pytest.mark.parametrize('backend', ['Catapult', 'Altera'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+def test_embedding_fixed_point_input(data, keras_model, test_case_id, backend, io_type):
+    """The configuration helpers give the input a fixed-point type, which the kernels must accept as an index."""
+    hls_config = hls4ml.utils.config_from_keras_model(keras_model, granularity='name', backend=backend)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        keras_model, backend=backend, hls_config=hls_config, io_type=io_type, output_dir=str(test_root_path / test_case_id)
+    )
+    hls_model.compile()
+
+    y_keras = keras_model.predict(data)
+    y_hls4ml = hls_model.predict(data.astype(float)).reshape(y_keras.shape)
+    np.testing.assert_allclose(y_keras, y_hls4ml, rtol=0, atol=1e-03)
+
+
 def test_embedding_rejects_mask_zero(test_case_id):
     """mask_zero=True implies masking semantics that hls4ml cannot represent."""
     inputs = Input(shape=(10,), name='embedding_input', dtype='int32')
