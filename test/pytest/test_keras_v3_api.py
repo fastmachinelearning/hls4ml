@@ -925,12 +925,55 @@ def test_keras3_no_keras2_deprecation_warning(test_case_id):
     assert not [w for w in caught if 'Keras 2 frontend is deprecated' in str(w.message)]
 
 
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Catapult', 'Altera'])
+def test_prelu_shared_axes(test_case_id: str, backend: str):
+    model = keras.Sequential([keras.layers.Input((4, 4, 3)), PReLU(shared_axes=[1, 2])])
+    model.layers[-1].set_weights([np.array([[[0.1, 0.6, 0.9]]])])
+    X_input = (np.random.default_rng(0).random((2, 4, 4, 3)) * 2 - 1).astype('float32')
+    keras_prediction = np.asarray(model.predict(X_input, verbose=0))  # type: ignore
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', default_precision='fixed<32,12>')
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(model, hls_config=config, output_dir=output_dir, backend=backend)
+    hls_model.compile()
+
+    # only Vivado and Vitis store one weight per channel
+    if backend in ('Vivado', 'Vitis'):
+        prelu = next(layer for layer in hls_model.get_layers() if layer.class_name == 'PReLU')
+        assert prelu.get_weights('param').data.size == 3
+    hls_prediction = np.reshape(hls_model.predict(X_input), keras_prediction.shape)
+    np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0.0, atol=0.01)
+
+
+def test_prelu_shared_axes_dynamic_shape():
+    """A dynamic shared dimension must still reach the Input layer's error"""
+    model = keras.Sequential([keras.layers.Input((None, 3)), keras.layers.PReLU(shared_axes=[1])])
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vivado')
+
+    with pytest.raises(RuntimeError, match='None in shape'):
+        hls4ml.converters.convert_from_keras_model(
+            model, hls_config=config, output_dir=str(test_root_path / 'hls4mlprj_keras_v3_prelu_dynamic'), backend='Vivado'
+        )
+
+
 @pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
-@pytest.mark.parametrize('shape', [(2, 2, 1), (2, 1, 3), (2, 1, 1), (1, 1, 3), (3,)])
+@pytest.mark.parametrize(
+    'shape1, shape2',
+    [
+        ((2, 2, 3), (2, 2, 1)),
+        ((2, 2, 3), (2, 1, 3)),
+        ((2, 2, 3), (2, 1, 1)),
+        ((2, 2, 3), (1, 1, 3)),
+        ((2, 2, 3), (3,)),
+        ((2, 1, 3), (1, 2, 1)),
+        ((2, 1, 3), (1, 2, 3)),
+    ],
+)
 @pytest.mark.parametrize('swap_inputs', [False, True])
-def test_merge_broadcast_io_parallel(test_case_id, backend, shape, swap_inputs):
-    inputs = [keras.layers.Input((2, 2, 3)), keras.layers.Input(shape)]
-    data = [np.arange(1, 25).reshape(2, 2, 2, 3) / 8, np.arange(1, 2 * np.prod(shape) + 1).reshape(2, *shape) / 4]
+def test_merge_broadcast_io_parallel(test_case_id, backend, shape1, shape2, swap_inputs):
+    inputs = [keras.layers.Input(shape1), keras.layers.Input(shape2)]
+    data = [np.arange(1, 2 * np.prod(shape) + 1).reshape(2, *shape) / 8 for shape in (shape1, shape2)]
+    data[1] *= 2
     if swap_inputs:
         inputs, data = inputs[::-1], data[::-1]
     model = keras.Model(inputs, keras.layers.Subtract()(inputs))
@@ -944,3 +987,12 @@ def test_merge_broadcast_io_parallel(test_case_id, backend, shape, swap_inputs):
     padded = [x.reshape(2, *(1,) * (4 - x.ndim), *x.shape[1:]) for x in data]  # align ranks as Keras does
     expected = padded[0] - padded[1]
     np.testing.assert_array_equal(hls_model.predict(data).reshape(expected.shape), expected)
+
+
+def test_merge_broadcast_io_stream_rejected(test_case_id):
+    inputs = [keras.layers.Input((2, 1, 3)), keras.layers.Input((1, 2, 3))]
+    model = keras.Model(inputs, keras.layers.Add()(inputs))
+    with pytest.raises(NotImplementedError, match='Merge with io_stream'):
+        hls4ml.converters.convert_from_keras_model(
+            model, output_dir=str(test_root_path / test_case_id), backend='Vitis', io_type='io_stream'
+        )

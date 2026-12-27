@@ -131,8 +131,7 @@ def _layout_kind(node):
     if isinstance(node, Softmax):
         return 'softmax'
     if isinstance(node, PReLU):
-        # a weight that is the same for every element does not depend on the order the tensor is stored in
-        return 'elementwise' if np.unique(node.get_attr('param_data')).size == 1 else 'source'
+        return 'elementwise'
     if isinstance(node, _elementwise_layers):
         return 'elementwise'
     if isinstance(node, _last_axis_layers):
@@ -348,6 +347,11 @@ class LayoutInference(ModelOptimizerPass):
                 if var.data_length == math.prod(source_shape):
                     var.data = np.ascontiguousarray(np.reshape(var.data, source_shape).transpose(state))
                     var.shape = list(var.data.shape)
+        elif isinstance(node, PReLU):
+            var = node.get_weights('param')
+            if var.data_length == math.prod(source_shape):
+                var.data = np.ascontiguousarray(np.reshape(var.data, source_shape).transpose(state))
+                var.shape = list(var.data.shape)
 
     @staticmethod
     def _permute_full_shape(t, state):
