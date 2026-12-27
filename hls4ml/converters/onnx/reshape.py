@@ -67,9 +67,6 @@ def parse_pad_layer(node, input_names, input_shapes, graph):
     layer['class_name'] = 'ZeroPadding'
     layer['inputs'] = input_names
     layer['outputs'] = list(node.output)
-    layer['data_format'] = (
-        'channels_last' if any(node.domain == 'qonnx.custom_op.channels_last' for node in graph.node) else 'channels_first'
-    )
 
     mode = get_onnx_attribute(node, 'mode')
     if mode is not None and mode != 'constant':
@@ -83,6 +80,13 @@ def parse_pad_layer(node, input_names, input_shapes, graph):
 
     if len(input_names) > 3:
         raise RuntimeError(f'Parsing axes input of Pad node {node.name} is not supported.')
+
+    # QONNX leaves Pad as it is when it converts a model to channels-last, so the layout follows from the padded axes
+    rank = len(input_shapes[0])
+    padded = [pads[i] != 0 or pads[i + rank] != 0 for i in range(rank)]
+    if padded[0] or (padded[1] and padded[-1]):
+        raise RuntimeError(f'Padding the batch or channel dimension is not supported for Pad node {node.name}')
+    layer['data_format'] = 'channels_first' if padded[-1] else 'channels_last'
 
     dim = 0
     if len(input_shapes[0]) == 3:
