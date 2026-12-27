@@ -80,7 +80,7 @@ def parse_global_pooling_layer(node, input_names, input_shapes, graph):
     layer['inputs'] = input_names
     layer['outputs'] = list(node.output)
     layer['class_name'] = node.op_type
-    layer['data_format'] = 'channels_last'  # default QONNX
+    layer['data_format'] = 'channels_first'  # QONNX does not convert global pooling to channels-last
 
     # Sonme default parameters for global pooling
     layer['n_out'] = 1
