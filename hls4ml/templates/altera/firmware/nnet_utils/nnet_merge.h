@@ -8,6 +8,8 @@ namespace nnet {
 struct merge_config {
     static const unsigned n_elem = 10;
     static const unsigned reuse_factor = 1;
+    static unsigned index1(unsigned ii) { return ii; }
+    static unsigned index2(unsigned ii) { return ii; }
 };
 
 struct dot_config {
@@ -36,7 +38,7 @@ template <class input1_T, class input2_T, class res_T, typename CONFIG_T>
 void add(const input1_T &data1, const input2_T &data2, res_T &res) {
     #pragma unroll
     for (int i = 0; i < CONFIG_T::n_elem; i++) {
-        res[i] = static_cast<typename res_T::value_type>(data1[i] + data2[i]);
+        res[i] = static_cast<typename res_T::value_type>(data1[CONFIG_T::index1(i)] + data2[CONFIG_T::index2(i)]);
     }
 }
 
@@ -44,7 +46,7 @@ template <class input1_T, class input2_T, class res_T, typename CONFIG_T>
 void subtract(const input1_T &data1, const input2_T &data2, res_T &res) {
     #pragma unroll
     for (int i = 0; i < CONFIG_T::n_elem; i++) {
-        res[i] = static_cast<typename res_T::value_type>(data1[i] - data2[i]);
+        res[i] = static_cast<typename res_T::value_type>(data1[CONFIG_T::index1(i)] - data2[CONFIG_T::index2(i)]);
     }
 }
 
@@ -52,7 +54,7 @@ template <class input1_T, class input2_T, class res_T, typename CONFIG_T>
 void multiply(const input1_T &data1, const input2_T &data2, res_T &res) {
     #pragma unroll
     for (int i = 0; i < CONFIG_T::n_elem; i++) {
-        res[i] = static_cast<typename res_T::value_type>(data1[i] * data2[i]);
+        res[i] = static_cast<typename res_T::value_type>(data1[CONFIG_T::index1(i)] * data2[CONFIG_T::index2(i)]);
     }
 }
 
@@ -60,7 +62,7 @@ template <class input1_T, class input2_T, class res_T, typename CONFIG_T>
 void average(const input1_T &data1, const input2_T &data2, res_T &res) {
     #pragma unroll
     for (int i = 0; i < CONFIG_T::n_elem; i++) {
-        res[i] = static_cast<typename res_T::value_type>((data1[i] + data2[i]) / 2);
+        res[i] = static_cast<typename res_T::value_type>((data1[CONFIG_T::index1(i)] + data2[CONFIG_T::index2(i)]) / 2);
     }
 }
 
@@ -68,8 +70,9 @@ template <class input1_T, class input2_T, class res_T, typename CONFIG_T>
 void maximum(const input1_T &data1, const input2_T &data2, res_T &res) {
     #pragma unroll
     for (int i = 0; i < CONFIG_T::n_elem; i++) {
-        res[i] = (data1[i] > data2[i]) ? static_cast<typename res_T::value_type>(data1[i])
-                                       : static_cast<typename res_T::value_type>(data2[i]);
+        res[i] = (data1[CONFIG_T::index1(i)] > data2[CONFIG_T::index2(i)])
+                     ? static_cast<typename res_T::value_type>(data1[CONFIG_T::index1(i)])
+                     : static_cast<typename res_T::value_type>(data2[CONFIG_T::index2(i)]);
     }
 }
 
@@ -77,8 +80,9 @@ template <class input1_T, class input2_T, class res_T, typename CONFIG_T>
 void minimum(const input1_T &data1, const input2_T &data2, res_T &res) {
     #pragma unroll
     for (int i = 0; i < CONFIG_T::n_elem; i++) {
-        res[i] = (data1[i] < data2[i]) ? static_cast<typename res_T::value_type>(data1[i])
-                                       : static_cast<typename res_T::value_type>(data2[i]);
+        res[i] = (data1[CONFIG_T::index1(i)] < data2[CONFIG_T::index2(i)])
+                     ? static_cast<typename res_T::value_type>(data1[CONFIG_T::index1(i)])
+                     : static_cast<typename res_T::value_type>(data2[CONFIG_T::index2(i)]);
     }
 }
 

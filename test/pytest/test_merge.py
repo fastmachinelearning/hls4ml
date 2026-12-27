@@ -120,7 +120,7 @@ def test_dot_auto_accum(test_case_id, backend):
         ((1, 3), (4, 3)),
     ],
 )
-@pytest.mark.parametrize('backend', ['Catapult'])
+@pytest.mark.parametrize('backend', ['Catapult', 'Altera'])
 def test_merge_broadcast(test_case_id, merge_layer, input_shape1, input_shape2, backend):
     in1 = Input(shape=input_shape1)
     in2 = Input(shape=input_shape2)
@@ -142,6 +142,19 @@ def test_merge_broadcast(test_case_id, merge_layer, input_shape1, input_shape2, 
     hls_prediction = hls_model.predict([X_input1, X_input2]).reshape(keras_prediction.shape)
 
     np.testing.assert_array_equal(hls_prediction, keras_prediction)
+
+
+@pytest.mark.parametrize('input_shape2', [(2, 2, 1), (1, 1, 3)])
+def test_merge_broadcast_stream_rejected(test_case_id, input_shape2):
+    in1 = Input(shape=(2, 2, 3))
+    in2 = Input(shape=input_shape2)
+    model = tf.keras.models.Model(inputs=[in1, in2], outputs=Add()([in1, in2]))
+
+    config = hls4ml.utils.config_from_keras_model(model, default_precision='fixed<32,16>')
+    with pytest.raises(NotImplementedError, match='broadcasting inputs'):
+        hls4ml.converters.convert_from_keras_model(
+            model, hls_config=config, output_dir=str(test_root_path / test_case_id), io_type='io_stream', backend='Altera'
+        )
 
 
 @pytest.mark.parametrize('input_shape1, input_shape2', [((10,), (8,)), ((4,), (5,))])
