@@ -1,6 +1,5 @@
-import numpy as np
-
 from hls4ml.converters.onnx_to_hls import get_onnx_attribute, onnx_handler
+from hls4ml.converters.utils import compute_pooling_output
 
 pool_operations = ['AveragePool', 'MaxPool']
 
@@ -24,7 +23,11 @@ def parse_pool_layer(node, input_names, input_shapes, graph):
     dilations = get_onnx_attribute(node, 'dilations')
     if dilations is None:
         dilations = [1] * len(kernel_shape)
-    layer['dilations'] = dilations
+    if len(set(dilations)) > 1:
+        raise NotImplementedError(f'Layer {node.name}: pooling with different dilations per axis is not supported.')
+    layer['dilation'] = dilations[0]
+    layer['ceil_mode'] = bool(get_onnx_attribute(node, 'ceil_mode', 0))
+    layer['count_pad'] = bool(get_onnx_attribute(node, 'count_include_pad', 0))
 
     if len(input_shapes[0]) == 3:  # 1D
         layer['class_name'] = info + 'Pooling1D'
@@ -36,9 +39,8 @@ def parse_pool_layer(node, input_names, input_shapes, graph):
         layer['stride_width'] = strides[0]
         layer['pad_left'], layer['pad_right'] = pads
 
-        # formula from ONNX Operators.md documentation
-        layer['n_out'] = int(
-            np.floor((layer['n_in'] + np.sum(pads) - ((kernel_shape[0] - 1) * dilations[0] + 1)) / strides[0] + 1)
+        layer['n_out'] = compute_pooling_output(
+            layer['n_in'], strides[0], kernel_shape[0], *pads, layer['dilation'], layer['ceil_mode']
         )
 
     elif len(input_shapes[0]) == 4:  # 2D
@@ -58,12 +60,11 @@ def parse_pool_layer(node, input_names, input_shapes, graph):
         layer['pad_left'] = pads[1]
         layer['pad_right'] = pads[3]
 
-        # formula from ONNX Operators.md documentation
-        layer['out_height'] = int(
-            np.floor((layer['in_height'] + pads[0] + pads[2] - ((kernel_shape[0] - 1) * dilations[0] + 1)) / strides[0] + 1)
+        layer['out_height'] = compute_pooling_output(
+            layer['in_height'], strides[0], kernel_shape[0], pads[0], pads[2], layer['dilation'], layer['ceil_mode']
         )
-        layer['out_width'] = int(
-            np.floor((layer['in_width'] + pads[1] + pads[3] - ((kernel_shape[1] - 1) * dilations[1] + 1)) / strides[1] + 1)
+        layer['out_width'] = compute_pooling_output(
+            layer['in_width'], strides[1], kernel_shape[1], pads[1], pads[3], layer['dilation'], layer['ceil_mode']
         )
 
     return layer
