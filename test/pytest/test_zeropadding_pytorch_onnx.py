@@ -1,8 +1,13 @@
 from pathlib import Path
 
 import numpy as np
+import pytest
 import torch.nn as nn
-from onnx import TensorProto, helper
+from onnx import TensorProto, helper, numpy_helper
+from qonnx.core.modelwrapper import ModelWrapper
+from qonnx.core.onnx_exec import execute_onnx
+from qonnx.transformation.channels_last import ConvertToChannelsLastAndClean
+from qonnx.util.cleanup import cleanup_model
 
 from hls4ml.converters import convert_from_onnx_model, convert_from_pytorch_model
 from hls4ml.utils.config import config_from_onnx_model, config_from_pytorch_model
@@ -130,3 +135,66 @@ def test_constantpad_2d(test_case_id):
     pred_onnx = hls_model_onnx.predict(input_data)
 
     np.testing.assert_allclose(pred_pytorch, pred_onnx, rtol=0, atol=1e-5)
+
+
+def _make_pad_conv_onnx(pads, pad_first):
+    shape = (2, 5, 6)
+    rng = np.random.default_rng(0)
+    weight = (rng.integers(-32, 32, (2, 2, 3, 3)) / 32).astype(np.float32)
+    padded = [s + pads[i + 1] + pads[i + 5] for i, s in enumerate(shape)]
+    out_shape = [2 if pad_first else padded[0], padded[1] - 2, padded[2] - 2]
+
+    conv_io, pad_io = [('padded', 'global_out'), ('global_in', 'padded')]
+    if not pad_first:
+        conv_io, pad_io = [('global_in', 'conv_out'), ('conv_out', 'global_out')]
+    conv = helper.make_node(
+        'Conv',
+        [conv_io[0], 'W'],
+        [conv_io[1]],
+        name='conv',
+        kernel_shape=[3, 3],
+        strides=[1, 1],
+        pads=[0, 0, 0, 0],
+        dilations=[1, 1],
+        group=1,
+    )
+    pad = helper.make_node('Pad', [pad_io[0], 'pads'], [pad_io[1]], name='pad', mode='constant')
+    graph = helper.make_graph(
+        [pad, conv] if pad_first else [conv, pad],
+        'PadConvGraph',
+        [helper.make_tensor_value_info('global_in', TensorProto.FLOAT, [1, *shape])],
+        [helper.make_tensor_value_info('global_out', TensorProto.FLOAT, [1, *out_shape])],
+        [numpy_helper.from_array(weight, 'W'), numpy_helper.from_array(np.array(pads, dtype=np.int64), 'pads')],
+    )
+    model = helper.make_model(graph, opset_imports=[helper.make_opsetid('', 13)])
+    model.ir_version = 7
+    return cleanup_model(ModelWrapper(model))
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Catapult'])
+@pytest.mark.parametrize('pad_first', [True, False])
+@pytest.mark.parametrize('pads', [[0, 0, 1, 2, 0, 0, 0, 3], [0, 0, 1, 0, 0, 0, 2, 0], [0, 0, 0, 1, 0, 0, 0, 2]])
+def test_onnx_pad_with_conv(test_case_id, backend, pad_first, pads):
+    """The Pad stays channels-first when QONNX converts the Conv to channels-last."""
+    model = _make_pad_conv_onnx(pads, pad_first)
+    data = (np.random.default_rng(1).integers(-32, 32, (1, 2, 5, 6)) / 32).astype(np.float32)
+    expected = execute_onnx(model, {'global_in': data})['global_out']
+
+    model = cleanup_model(model.transform(ConvertToChannelsLastAndClean()))
+    config = config_from_onnx_model(model, granularity='name', default_precision='fixed<32,12>', backend=backend)
+    hls_model = convert_from_onnx_model(
+        model, output_dir=str(test_root_path / test_case_id), hls_config=config, backend=backend, io_type='io_parallel'
+    )
+    hls_model.compile()
+
+    np.testing.assert_array_equal(hls_model.predict(data).reshape(expected.shape), expected)
+
+
+def test_onnx_pad_channels_rejected(test_case_id):
+    model = _make_pad_conv_onnx([0, 1, 1, 1, 0, 0, 1, 1], pad_first=False)
+    model = cleanup_model(model.transform(ConvertToChannelsLastAndClean()))
+    with pytest.raises(RuntimeError, match='batch or channel dimension'):
+        config = config_from_onnx_model(model, backend='Vitis')
+        convert_from_onnx_model(
+            model, output_dir=str(test_root_path / test_case_id), hls_config=config, backend='Vitis', io_type='io_parallel'
+        )
