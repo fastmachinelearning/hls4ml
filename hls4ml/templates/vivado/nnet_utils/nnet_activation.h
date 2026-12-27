@@ -803,7 +803,7 @@ template <class data_T, class res_T, typename CONFIG_T> void selu(data_T data[CO
 //       PReLU Activation
 // *************************************************
 template <class data_T, class param_T, class res_T, typename CONFIG_T>
-void prelu(data_T data[CONFIG_T::n_in], param_T alpha[CONFIG_T::n_in], res_T res[CONFIG_T::n_in]) {
+void prelu(data_T data[CONFIG_T::n_in], param_T alpha[CONFIG_T::n_filt], res_T res[CONFIG_T::n_in]) {
     #pragma HLS PIPELINE
 
     data_T datareg;
@@ -812,7 +812,7 @@ void prelu(data_T data[CONFIG_T::n_in], param_T alpha[CONFIG_T::n_in], res_T res
         if (datareg > 0)
             res[ii] = datareg;
         else
-            res[ii] = alpha[ii] * datareg;
+            res[ii] = alpha[ii % CONFIG_T::n_filt] * datareg;
     }
 }
 
