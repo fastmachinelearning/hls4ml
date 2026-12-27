@@ -11,7 +11,7 @@ test_root_path = Path(__file__).parent
 
 
 @pytest.mark.parametrize('io_type', ['io_parallel'])
-@pytest.mark.parametrize('backend', ['Vitis', 'Vivado'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('use_h5', [True, False])
 def test_time_distributed_layer(test_case_id, io_type, backend, use_h5):
     input_shape = (5, 10, 10, 3)
@@ -50,7 +50,7 @@ def test_time_distributed_layer(test_case_id, io_type, backend, use_h5):
 
 
 @pytest.mark.parametrize('io_type', ['io_parallel'])
-@pytest.mark.parametrize('backend', ['Vitis', 'Vivado'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('use_h5', [True, False])
 def test_time_distributed_layer_lstm(test_case_id, io_type, backend, use_h5):
     input_shape = (8, 8)
@@ -89,7 +89,7 @@ def test_time_distributed_layer_lstm(test_case_id, io_type, backend, use_h5):
 
 
 @pytest.mark.parametrize('io_type', ['io_parallel'])
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('use_h5', [True, False])
 def test_time_distributed_model(test_case_id, io_type, backend, use_h5):
     input_shape = (5, 10, 10, 3)

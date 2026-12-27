@@ -31,7 +31,7 @@ class GRUNetStream(nn.Module):
         return output
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
 @pytest.mark.parametrize('io_type', ['io_parallel'])
 def test_gru(test_case_id, backend, io_type):
     model = GRUNet()
@@ -62,7 +62,7 @@ def test_gru(test_case_id, backend, io_type):
     np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=0, atol=1e-1)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
 @pytest.mark.parametrize('io_type', ['io_stream'])
 def test_gru_stream(test_case_id, backend, io_type):
     model = GRUNetStream()
@@ -107,7 +107,7 @@ class LSTMStream(nn.Module):
         return output
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
 @pytest.mark.parametrize('io_type', ['io_parallel'])
 def test_lstm(test_case_id, backend, io_type):
     model = LSTM()
@@ -148,7 +148,7 @@ def test_lstm(test_case_id, backend, io_type):
     np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=0, atol=1e-1)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
 @pytest.mark.parametrize('io_type', ['io_stream'])
 def test_lstm_stream(test_case_id, backend, io_type):
     if backend != 'Altera':
@@ -191,7 +191,7 @@ class RNN(nn.Module):
 
 
 @pytest.mark.parametrize('model_cls, n_states', [(RNN, 1), (GRUNet, 1), (LSTM, 2)], ids=['rnn', 'gru', 'lstm'])
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 def test_initial_states_mixed_precision(test_case_id, model_cls, n_states, backend):
     """Initial states, recurrent weights and the accumulator can each have a type of their own."""
 
@@ -254,14 +254,14 @@ def test_resource_cell(test_case_id, model_cls, n_states, reuse_factor):
         for name in ('h0', 'c0')[:n_states]:
             config['LayerName'][name]['Precision']['result'] = 'fixed<12,4>'
         output_dir = str(test_root_path / f'{test_case_id}_{strategy.lower()}')
-        hls_model = convert_from_pytorch_model(model, hls_config=config, output_dir=output_dir, backend='Vivado')
+        hls_model = convert_from_pytorch_model(model, hls_config=config, output_dir=output_dir, backend='Vitis')
         hls_model.compile()
         predictions.append(hls_model.predict([X_input, *states]))
 
     np.testing.assert_array_equal(predictions[1], predictions[0])
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
 @pytest.mark.parametrize('io_type', ['io_parallel'])
 def test_rnn(test_case_id, backend, io_type):
     model = RNN()
@@ -378,7 +378,7 @@ def _convert(model, test_case_id, backend, input_shape=(None, n_timesteps, n_in)
 
 @pytest.mark.parametrize(
     'rnn_cls,backend',
-    [(nn.GRU, 'Vivado'), (nn.LSTM, 'Vivado'), (nn.RNN, 'Vivado')],
+    [(nn.GRU, 'Vitis'), (nn.LSTM, 'Vitis'), (nn.RNN, 'Vitis')],
     ids=['gru', 'lstm', 'rnn'],
 )
 def test_rnn_sequence_output(test_case_id, rnn_cls, backend):
@@ -403,7 +403,7 @@ def test_rnn_stacked_sequence_output(test_case_id):
     X_input = _quantized_random((5, n_timesteps, n_in))
     pytorch_prediction = model(torch.Tensor(X_input)).detach().numpy()
 
-    hls_model = _convert(model, test_case_id, 'Vivado')
+    hls_model = _convert(model, test_case_id, 'Vitis')
     hls_model.compile()
 
     hls_prediction = np.reshape(hls_model.predict(X_input), pytorch_prediction.shape)
@@ -418,7 +418,7 @@ def test_rnn_state_output(test_case_id, state_model):
     X_input = _quantized_random((5, n_timesteps, n_in))
     pytorch_prediction = model(torch.Tensor(X_input)).detach().numpy()[0]  # (num_layers, batch, hidden) -> (batch, hidden)
 
-    hls_model = _convert(model, test_case_id, 'Vivado')
+    hls_model = _convert(model, test_case_id, 'Vitis')
     assert list(hls_model.get_layers())[1].attributes['return_sequences'] is False
     hls_model.compile()
 
@@ -440,7 +440,7 @@ def test_lstm_cell_state_rejected(test_case_id):
     model.eval()
 
     with pytest.raises(NotImplementedError, match='cell state'):
-        _convert(model, test_case_id, 'Vivado')
+        _convert(model, test_case_id, 'Vitis')
 
 
 def test_rnn_sequence_and_state_rejected(test_case_id):
@@ -457,7 +457,7 @@ def test_rnn_sequence_and_state_rejected(test_case_id):
     model.eval()
 
     with pytest.raises(NotImplementedError, match='both the output sequence and the final state'):
-        _convert(model, test_case_id, 'Vivado')
+        _convert(model, test_case_id, 'Vitis')
 
 
 def test_rnn_sliced_output_rejected(test_case_id):
@@ -474,7 +474,7 @@ def test_rnn_sliced_output_rejected(test_case_id):
     model.eval()
 
     with pytest.raises(NotImplementedError, match='slicing'):
-        _convert(model, test_case_id, 'Vivado')
+        _convert(model, test_case_id, 'Vitis')
 
 
 def test_lstm_proj_size_rejected(test_case_id):
@@ -491,7 +491,7 @@ def test_lstm_proj_size_rejected(test_case_id):
     model.eval()
 
     with pytest.raises(NotImplementedError, match='proj_size'):
-        _convert(model, test_case_id, 'Vivado')
+        _convert(model, test_case_id, 'Vitis')
 
 
 @pytest.mark.parametrize('rnn_cls', [nn.LSTM, nn.GRU], ids=['lstm', 'gru'])
@@ -511,7 +511,7 @@ def test_rnn_no_bias(test_case_id, rnn_cls):
     X_input = _quantized_random((5, n_timesteps, n_in))
     pytorch_prediction = model(torch.Tensor(X_input)).detach().numpy()
 
-    hls_model = _convert(model, test_case_id, 'Vivado')
+    hls_model = _convert(model, test_case_id, 'Vitis')
     hls_model.compile()
 
     hls_prediction = np.reshape(hls_model.predict(X_input), pytorch_prediction.shape)
@@ -536,7 +536,7 @@ def test_rnn_sequence_functional_consumer(test_case_id):
     X_input = _quantized_random((5, n_timesteps, n_in))
     pytorch_prediction = model(torch.Tensor(X_input)).detach().numpy()
 
-    hls_model = _convert(model, test_case_id, 'Vivado')
+    hls_model = _convert(model, test_case_id, 'Vitis')
     hls_model.compile()
 
     hls_prediction = np.reshape(hls_model.predict(X_input), pytorch_prediction.shape)
@@ -561,7 +561,7 @@ def test_rnn_sequence_method_consumer(test_case_id):
     X_input = _quantized_random((5, n_timesteps, n_in))
     pytorch_prediction = model(torch.Tensor(X_input)).detach().numpy()
 
-    hls_model = _convert(model, test_case_id, 'Vivado')
+    hls_model = _convert(model, test_case_id, 'Vitis')
     hls_model.compile()
 
     hls_prediction = np.reshape(hls_model.predict(X_input), pytorch_prediction.shape)
@@ -585,7 +585,7 @@ def test_rnn_state_as_initial_state(test_case_id):
     model = StateChainModel()
     model.eval()
 
-    hls_model = _convert(model, test_case_id, 'Vivado')
+    hls_model = _convert(model, test_case_id, 'Vitis')
 
     gru2_layer = next(layer for layer in hls_model.get_layers() if layer.name == 'gru2')
     assert gru2_layer.attributes['pass_initial_states'] is True
@@ -608,5 +608,5 @@ def test_rnn_output_tuple_returned(test_case_id):
     model = TupleReturnModel()
     model.eval()
 
-    hls_model = _convert(model, test_case_id, 'Vivado')
+    hls_model = _convert(model, test_case_id, 'Vitis')
     assert list(hls_model.get_layers())[1].attributes['return_sequences'] is False

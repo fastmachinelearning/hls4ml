@@ -384,7 +384,7 @@ def make_max_pool1d_model(pad, **attrs):
     )
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('io_type,pad', [('io_parallel', 0), ('io_parallel', 1), ('io_stream', 0)])
 def test_max_pool1d_channels_last(test_case_id, backend, io_type, pad):
     model = make_max_pool1d_model(pad)
@@ -403,7 +403,7 @@ def test_max_pool1d_channels_last(test_case_id, backend, io_type, pad):
     np.testing.assert_array_equal(hls_model.predict(inputs), expected.ravel())
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 def test_max_pool1d_stream_padding(test_case_id, backend):
     model = make_max_pool1d_model(pad=1)
     config = hls4ml.utils.config_from_onnx_model(model, backend=backend)
@@ -434,7 +434,7 @@ def test_max_pool1d_default_attributes(test_case_id):
     np.testing.assert_array_equal(hls_model.predict(inputs), expected.ravel())
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Catapult', 'Altera', 'XLS'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Catapult', 'Altera', 'XLS'])
 @pytest.mark.parametrize('attrs, rule', [({'dilations': [2]}, 'dilation'), ({'ceil_mode': 1}, 'ceil_mode')])
 def test_max_pool1d_unsupported_attributes(test_case_id, attrs, rule, backend):
     model = make_max_pool1d_model(pad=0, **attrs)
@@ -496,7 +496,7 @@ def test_average_pool1d_count_include_pad(test_case_id, count_include_pad):
     np.testing.assert_allclose(hls_model.predict(inputs).reshape(6, 2), sums / counts, rtol=0, atol=1e-2)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 def test_tfc_2w2a(test_case_id, tfc_2w2a_model, backend):
     model = tfc_2w2a_model
 
@@ -547,7 +547,7 @@ def test_cnv_2w2a(test_case_id, cnv_2w2a_model, backend):
     np.testing.assert_allclose(y_qonnx.ravel(), y_hls4ml.ravel(), atol=1e-2, rtol=1)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 def test_jet_tagging(test_case_id, jettagging_model, backend):
     model = jettagging_model
 

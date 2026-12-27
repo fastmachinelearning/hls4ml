@@ -76,9 +76,9 @@ Known limitations
 Backend support
 ===============
 
-* **Vivado and Vitis**: everything on this page, in both ``io_parallel`` and ``io_stream``.
+* **Vitis**: everything on this page, in both ``io_parallel`` and ``io_stream``.
 * **Altera**: everything on this page, except ReLU with a maximum value, which has no Altera implementation, and
   cropping and depthwise and separable convolutions, which are not tested there.
 * **Catapult**: Dense and convolutions, including padding, with binary, fixed-point and power-of-two weights. Layers
   that move binary data are not tested.
-* **Libero**: the products are implemented as on Vivado, but not tested.
+* **Libero**: the products are implemented as on Vitis, but not tested.

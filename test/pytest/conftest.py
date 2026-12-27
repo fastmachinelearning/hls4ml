@@ -56,13 +56,11 @@ def synthesis_config():
     return {
         'run_synthesis': str_to_bool(os.getenv('RUN_SYNTHESIS', 'false')),
         'tools_version': {
-            'Vivado': os.getenv('VIVADO_VERSION', '2020.1'),
             'Vitis': os.getenv('VITIS_VERSION', '2024.1'),
             'VitisUnified': os.getenv('VITIS_VERSION', '2024.1'),
             'Altera': os.getenv('ALTERA_VERSION', '2026.1.0'),
         },
         'build_args': {
-            'Vivado': {'csim': False, 'synth': True, 'export': False},
             'Vitis': {'csim': False, 'synth': True, 'export': False},
             'VitisUnified': {'csim': False, 'synth': True},
             'Altera': {'build_type': 'report', 'run': False},

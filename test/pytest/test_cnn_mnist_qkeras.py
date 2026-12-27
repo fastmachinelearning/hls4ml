@@ -60,10 +60,6 @@ def hls_model(mnist_model, request, test_case_id):
 @pytest.mark.parametrize(
     'hls_model',
     [
-        ('Vivado', 'io_parallel', 'resource'),
-        ('Vivado', 'io_parallel', 'latency'),
-        ('Vivado', 'io_stream', 'latency'),
-        ('Vivado', 'io_stream', 'resource'),
         ('Vitis', 'io_parallel', 'resource'),
         ('Vitis', 'io_parallel', 'latency'),
         ('Vitis', 'io_stream', 'latency'),
@@ -71,10 +67,6 @@ def hls_model(mnist_model, request, test_case_id):
     ],
     indirect=True,
     ids=[
-        'Vivado_io_parallel_resource',
-        'Vivado_io_parallel_latency',
-        'Vivado_io_stream_latency',
-        'Vivado_io_stream_resource',
         'Vitis_io_parallel_resource',
         'Vitis_io_parallel_latency',
         'Vitis_io_stream_latency',

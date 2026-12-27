@@ -9,7 +9,7 @@ from hls4ml.converters import convert_from_keras_model
 test_root_path = Path(__file__).parent
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Catapult', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Catapult', 'Altera'])
 def test_repack_precision(test_case_id, backend: str):
     inp = keras.Input(shape=(3, 3), name='inp')
     out = keras.layers.Reshape((3, 3), name='reshape')(inp)
@@ -47,9 +47,7 @@ def test_repack_precision(test_case_id, backend: str):
     'backend, strategy',
     [
         ('Altera', 'Resource'),
-        ('Vivado', 'Resource'),
         ('Vitis', 'Resource'),
-        ('Vivado', 'Latency'),
         ('Vitis', 'Latency'),
         ('Catapult', 'Latency'),
         ('Catapult', 'Resource'),

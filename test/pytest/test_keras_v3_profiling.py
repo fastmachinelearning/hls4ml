@@ -108,7 +108,7 @@ def test_keras_v3_numerical_profiling_with_hls_model(test_case_id):
         model,
         hls_config=config,
         output_dir=str(Path(__file__).parent / test_case_id),
-        backend='Vivado',
+        backend='Vitis',
         allow_da_fallback=True,
         allow_v2_fallback=True,
     )
@@ -135,7 +135,7 @@ def _multiple_inputs_models(output_dir):
     model = keras.Model(inputs=[input_1, input_2], outputs=outputs)
     model.compile(optimizer='adam', loss='categorical_crossentropy')
 
-    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vivado')
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vitis')
     for layer in config['LayerName'].keys():
         config['LayerName'][layer]['Trace'] = True
 
@@ -143,7 +143,7 @@ def _multiple_inputs_models(output_dir):
         model,
         hls_config=config,
         output_dir=output_dir,
-        backend='Vivado',
+        backend='Vitis',
     )
     return model, hls_model
 

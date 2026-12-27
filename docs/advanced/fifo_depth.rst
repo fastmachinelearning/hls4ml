@@ -8,7 +8,7 @@ Because the neural networks can have complex architectures generally, it is hard
 By default ``hls4ml`` chooses the most conservative possible depth for each FIFO buffer, which can result in an unnecessary over-utilization of resources.
 
 In order to reduce the impact on the resources used for FIFO buffer implementation, an optimization flow has been developed that correctly sizes the depth
-of the FIFO buffers by analyzing the RTL co-simulation. This feature is currently available in the ``Vitis`` and ``Vivado`` backends.
+of the FIFO buffers by analyzing the RTL co-simulation. This feature is currently available in the ``Vitis`` backend.
 
 In the ``Vitis`` backend, FIFO buffer resizing is implemented as a :py:class:`~hls4ml.backends.vitis.passes.fifo_depth_optimization` optimizer pass.
 Through RTL simulation with large FIFO buffers (by default set to a depth of 100,000), we estimate the maximum occupation of each FIFO.
@@ -48,20 +48,6 @@ Then, we can convert the model, including the flow:
     hls_model.build(reset=False, csim=True, synth=True, cosim=True)
 
 For more details and results, see `H. Borras et al., "Open-source FPGA-ML codesign for the MLPerf Tiny Benchmark" (2022) <https://arxiv.org/abs/2206.11791>`_.
-
-Similarly, the FIFO buffers can be optimized while using the deprecated ``Vivado`` backend with the following changes:
-
-.. code-block:: Python
-
-    config['Flows'] = ['vivado:fifo_depth_optimization']
-    hls4ml.model.optimizer.get_optimizer('vivado:fifo_depth_optimization').configure(profiling_fifo_depth=100_000)
-
-    hls_model = hls4ml.converters.convert_from_keras_model(model,
-                                                        io_type='io_stream',
-                                                        hls_config=config,
-                                                        output_dir='hls4mlprj_fifo_depth_opt',
-                                                        part='xc7z020clg400-1',
-                                                        backend='Vivado')
 
 Trace-based optimization with FIFO-Advisor (``VitisUnified`` backend)
 =====================================================================

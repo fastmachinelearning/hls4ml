@@ -21,7 +21,7 @@ def base_model(output_dir='graph_base_model', iotype='io_parallel'):
     config['OutputDir'] = output_dir
     config['ProjectName'] = 'myprj'
     config['IOType'] = iotype
-    config['Backend'] = 'Vivado'
+    config['Backend'] = 'Vitis'
     model = hls4ml.model.ModelGraph.from_layer_list(config, layers)
     return model
 
@@ -150,7 +150,7 @@ def test_final_reshape(test_case_id, iotype):
     config = hls4ml.utils.config_from_keras_model(model, granularity='model')
     odir = str(test_root_path / test_case_id)
     hls_model = hls4ml.converters.convert_from_keras_model(
-        model, output_dir=odir, backend='Vivado', io_type=iotype, hls_config=config
+        model, output_dir=odir, backend='Vitis', io_type=iotype, hls_config=config
     )
     hls_model.compile()
 
@@ -175,7 +175,8 @@ def test_final_reshape(test_case_id, iotype):
     ],
     ids=['Concatenate-223-221', 'Concatenate-221-223', 'Add-223-221', 'Add-221-223', 'Add-112-342', 'Add-342-112'],
 )
-def test_broadcast_stream(test_case_id, shapes, layer):
+@pytest.mark.parametrize('backend', ['Vitis', 'VitisUnified'])
+def test_broadcast_stream(test_case_id, shapes, layer, backend):
     """Test case for stream broadcast before Add but not before Concatenate"""
     input1 = tf.keras.layers.Input(shape=shapes[0])
     input2 = tf.keras.layers.Input(shape=shapes[1])
@@ -187,7 +188,7 @@ def test_broadcast_stream(test_case_id, shapes, layer):
     config = hls4ml.utils.config_from_keras_model(model, granularity='model', default_precision='ap_fixed<32,16>')
     odir = str(test_root_path / test_case_id)
     hls_model = hls4ml.converters.convert_from_keras_model(
-        model, output_dir=odir, backend='Vivado', io_type='io_stream', hls_config=config
+        model, output_dir=odir, backend=backend, io_type='io_stream', hls_config=config
     )
     hls_model.compile()
 
@@ -197,6 +198,29 @@ def test_broadcast_stream(test_case_id, shapes, layer):
     y = model.predict([X1, X2])
     y_hls = hls_model.predict([X1, X2]).reshape(y.shape)
     np.testing.assert_allclose(y, y_hls, rtol=0)
+
+
+@pytest.mark.parametrize('broadcast', ['HW1', '11C'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Coyote', 'VitisUnified'])
+def test_broadcast_stream_single_input(test_case_id, broadcast, backend):
+    """Stream broadcast before Add in a model with one input, which Coyote and VitisUnified with axi_stream require"""
+    inp = tf.keras.layers.Input(shape=(4, 4, 3))
+    if broadcast == 'HW1':
+        branch = tf.keras.layers.Conv2D(1, 1, kernel_initializer='ones', use_bias=False)(inp)
+    else:
+        branch = tf.keras.layers.MaxPooling2D(pool_size=4)(inp)
+    model = tf.keras.models.Model(inputs=inp, outputs=tf.keras.layers.Add()([inp, branch]))
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='model', default_precision='ap_fixed<32,16>')
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, output_dir=str(test_root_path / test_case_id), backend=backend, io_type='io_stream', hls_config=config
+    )
+    assert 'Broadcast' in [layer.class_name for layer in hls_model.get_layers()]
+    hls_model.compile()
+
+    X = np.random.randint(0, 100, size=(4, 4, 4, 3)).astype(float)
+    y = model.predict(X)
+    np.testing.assert_allclose(y, hls_model.predict(X).reshape(y.shape), rtol=0)
 
 
 @pytest.mark.parametrize('batch', [1, 32])
@@ -213,7 +237,7 @@ def test_multiple_outputs(test_case_id, batch):
     config = hls4ml.utils.config_from_keras_model(model, granularity='model', default_precision='ap_fixed<32,16>')
     odir = str(test_root_path / test_case_id)
     hls_model = hls4ml.converters.convert_from_keras_model(
-        model, output_dir=odir, backend='Vivado', io_type='io_parallel', hls_config=config
+        model, output_dir=odir, backend='Vitis', io_type='io_parallel', hls_config=config
     )
     hls_model.compile()
 

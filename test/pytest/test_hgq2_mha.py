@@ -16,7 +16,7 @@ test_path = Path(__file__).parent
 
 
 @pytest.mark.parametrize(
-    'backend, strategy', (('Vivado', 'latency'), ('Vivado', 'distributed_arithmetic'), ('Altera', 'latency'))
+    'backend, strategy', (('Vitis', 'latency'), ('Vitis', 'distributed_arithmetic'), ('Altera', 'latency'))
 )
 def test_hgq2_mha(test_case_id, backend, strategy):
     with QuantizerConfigScope(f0=3, i0=2):

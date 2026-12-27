@@ -46,7 +46,7 @@ class CoyoteWriter(VitisWriter):
     def write_project_cpp(self, model):
         """
         Write the main architecture source file (myproject.cpp)
-        Very similar to VivadoWriter, but with a different generation for I/O.
+        Very similar to VitisWriter, but with a different generation for I/O.
         Since the myproject.cpp is no longer the top-level file (but model_wrapper is),
         no need to specify interfaces. Additionally, inlining can cause issues here
         when integrated with the model_wrapper, so it's disabled.
@@ -57,7 +57,7 @@ class CoyoteWriter(VitisWriter):
 
         filedir = Path(__file__).parent
 
-        src_path = (filedir / '../templates/vivado/firmware/myproject.cpp').resolve()
+        src_path = (filedir / '../templates/vitis/firmware/myproject.cpp').resolve()
         dst_path = Path(model.config.get_output_dir()) / 'firmware' / f'{model.config.get_project_name()}.cpp'
         with open(src_path) as f:
             lines = f.readlines()
@@ -182,19 +182,12 @@ class CoyoteWriter(VitisWriter):
 
     def write_nnet_utils_overrides(self, model):
         """
-        Writes the HLS templates, both from Vitis and from Coyote
+        Writes the Coyote HLS templates, over the ones from Vitis
 
         Args:
             model (ModelGraph): the hls4ml model
         """
         filedir = os.path.dirname(os.path.abspath(__file__))
-
-        # Vitis HLS overwrites, as done in VitisWriter
-        srcpath = os.path.join(filedir, '../templates/vitis/nnet_utils/')
-        dstpath = f'{model.config.get_output_dir()}/firmware/nnet_utils/'
-        headers = [os.path.basename(h) for h in glob.glob(srcpath + '*.h')]
-        for h in headers:
-            copyfile(srcpath + h, dstpath + h)
 
         # Coyote accelerator-specific overvwrites
         srcpath = os.path.join(filedir, '../templates/coyote/nnet_utils/')
@@ -405,7 +398,7 @@ class CoyoteWriter(VitisWriter):
 
     def write_test_bench(self, model):
         """
-        Generates the HLS testbench; very similar to the testbench in Vivado/Vitis backends
+        Generates the HLS testbench; very similar to the testbench in the Vitis backend
         For differences, refer to the myproject_test.cpp file.
 
         Args:

@@ -17,7 +17,6 @@ pytest.{}:
     PYTESTFILE: {}
     EXAMPLEMODEL: {}
     COYOTE: {}
-    VIVADO_VERSION: "2020.1"
     VITIS_VERSION: "2024.1"
     RUN_SYNTHESIS: "true"
 """

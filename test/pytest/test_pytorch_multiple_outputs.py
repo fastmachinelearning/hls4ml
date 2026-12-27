@@ -10,8 +10,8 @@ from hls4ml.utils.config import config_from_pytorch_model
 
 test_root_path = Path(__file__).parent
 
-# Only Vivado is covered for now; the other backends share the same frontend and writer code.
-BACKENDS = ['Vivado']
+# Only Vitis is covered for now; the other backends share the same frontend and writer code.
+BACKENDS = ['Vitis']
 
 
 class TwoHeads(nn.Module):

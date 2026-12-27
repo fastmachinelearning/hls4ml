@@ -30,15 +30,15 @@ def keras_model():
 def hls_model(keras_model, request, test_case_id):
     backend, io_type, strategy = request.param
     default_precision = (
-        'ap_fixed<16,3,AP_RND_CONV,AP_SAT>' if backend == 'Vivado' else 'ac_fixed<16,3,true,AC_RND_CONV,AC_SAT>'
+        'ap_fixed<16,3,AP_RND_CONV,AP_SAT>' if backend == 'Vitis' else 'ac_fixed<16,3,true,AC_RND_CONV,AC_SAT>'
     )
-    fc1_weight_precision = 'ap_fixed<16,3>' if backend == 'Vivado' else 'ac_fixed<16,3,true>'
+    fc1_weight_precision = 'ap_fixed<16,3>' if backend == 'Vitis' else 'ac_fixed<16,3,true>'
     fc1_result_precision = (
-        'ap_fixed<16,6,AP_RND_CONV,AP_SAT>' if backend == 'Vivado' else 'ac_fixed<16,6,true,AC_RND_CONV,AC_SAT>'
+        'ap_fixed<16,6,AP_RND_CONV,AP_SAT>' if backend == 'Vitis' else 'ac_fixed<16,6,true,AC_RND_CONV,AC_SAT>'
     )
-    output_softmax_weight_precision = 'ap_fixed<16,6>' if backend == 'Vivado' else 'ac_fixed<16,6,true>'
+    output_softmax_weight_precision = 'ap_fixed<16,6>' if backend == 'Vitis' else 'ac_fixed<16,6,true>'
     output_softmax_result_precision = (
-        'ap_fixed<16,6,AP_RND_CONV,AP_SAT>' if backend == 'Vivado' else 'ac_fixed<16,6,true,AP_RND_CONV,AP_SAT>'
+        'ap_fixed<16,6,AP_RND_CONV,AP_SAT>' if backend == 'Vitis' else 'ac_fixed<16,6,true,AP_RND_CONV,AP_SAT>'
     )
 
     # Default config
@@ -68,10 +68,6 @@ def hls_model(keras_model, request, test_case_id):
     [
         ('Altera', 'io_parallel', 'resource'),
         ('Altera', 'io_stream', 'resource'),
-        ('Vivado', 'io_parallel', 'resource'),
-        ('Vivado', 'io_parallel', 'latency'),
-        ('Vivado', 'io_stream', 'latency'),
-        ('Vivado', 'io_stream', 'resource'),
         ('Vitis', 'io_parallel', 'resource'),
         ('Vitis', 'io_parallel', 'latency'),
         ('Vitis', 'io_stream', 'latency'),
@@ -83,10 +79,6 @@ def hls_model(keras_model, request, test_case_id):
     ids=[
         'Altera_io_parallel_resource',
         'Altera_io_stream_resource',
-        'Vivado_io_parallel_resource',
-        'Vivado_io_parallel_latency',
-        'Vivado_io_stream_latency',
-        'Vivado_io_stream_resource',
         'Vitis_io_parallel_resource',
         'Vitis_io_parallel_latency',
         'Vitis_io_stream_latency',

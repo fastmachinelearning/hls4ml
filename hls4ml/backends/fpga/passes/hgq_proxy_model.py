@@ -39,7 +39,7 @@ def generate_mask_fn(
 ) -> str:
     """Generate heterogeneous quantization mask function, ONLY works for IOType=io_parallel"""
     assert k.shape[0] == b.shape[0] == i.shape[0] == 1
-    if backend.lower() not in ('altera', 'vivado', 'vitis', 'vivadoaccelerator', 'coyote'):
+    if backend.lower() not in ('altera', 'vitis', 'coyote'):
         raise NotImplementedError(f'The {backend} backend does not support heterogeneous quantization (layer {name})')
     Ks, Bs, Is = k[0], b[0], i[0]
     Ks, Bs, Is = np.broadcast_to(Ks, shape), np.broadcast_to(Bs, shape), np.broadcast_to(Is, shape)

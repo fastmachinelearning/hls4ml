@@ -13,7 +13,7 @@ test_root_path = Path(__file__).parent
 # Variable 'name' is simply used as an identifier for the activation
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Catapult', 'Altera', 'XLS'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Catapult', 'Altera', 'XLS'])
 @pytest.mark.parametrize('shape, io_type', [((8,), 'io_parallel'), ((8,), 'io_stream'), ((8, 8, 3), 'io_stream')])
 @pytest.mark.parametrize(
     'activation, name',
@@ -134,7 +134,7 @@ def test_activation_table_integer_output(test_case_id, activation):
     np.testing.assert_allclose(hls_prediction, np.floor(keras_prediction), rtol=0, atol=1)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Catapult', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Catapult', 'Altera'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_hard_tanh(test_case_id, backend, io_type):
     """A hard_tanh HardActivation as the PyTorch PQuant frontend creates it, which is clip(x, -1, 1)."""

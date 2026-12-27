@@ -129,7 +129,7 @@ def main():
     hls4ml.model.layers.register_layer('KLLoss', HKLLoss)
 
     # Register the optimization passes (if any)
-    backend = hls4ml.backends.get_backend('Vivado')
+    backend = hls4ml.backends.get_backend('Vitis')
 
     # Declare the layer as supported by the backend and register its template passes
     backend.register_feature(HKLLoss, templates=[HKLLossConfigTemplate, HKLLossFunctionTemplate])
@@ -163,7 +163,7 @@ def main():
     hmodel = hls4ml.converters.convert_from_keras_model(
         kmodel,
         output_dir='hls4mlprj_kl_layer',
-        backend='Vivado',
+        backend='Vitis',
         io_type='io_parallel',
         part='xcvu9p-flga2577-2-e',
         hls_config=config,

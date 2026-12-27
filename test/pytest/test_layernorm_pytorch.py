@@ -38,7 +38,7 @@ def custom_epsilon_model():
     return model
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 def test_layernorm_parsing(test_case_id, custom_epsilon_model, backend):
     custom_config = hls4ml.utils.config_from_pytorch_model(
         custom_epsilon_model, in_shape, granularity='name', backend=backend, channels_last_conversion='off'
@@ -62,8 +62,8 @@ def test_layernorm_parsing(test_case_id, custom_epsilon_model, backend):
     assert hls_layer.attributes['epsilon_power_of_10'] == 4
 
 
-# Currently only Vivado/Vitis in io_parallel mode is supported
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+# Currently only Vitis in io_parallel mode is supported
+@pytest.mark.parametrize('backend', ['Vitis'])
 def test_layernorm(test_case_id, model, data, backend):
     config = hls4ml.utils.config_from_pytorch_model(model, in_shape, granularity='name', backend=backend)
     output_dir = str(test_root_path / test_case_id)
@@ -78,7 +78,7 @@ def test_layernorm(test_case_id, model, data, backend):
     np.testing.assert_allclose(y_pytorch, y_hls, rtol=0, atol=5e-2, verbose=True)
 
 
-@pytest.mark.parametrize('backend', ['Vivado'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 def test_layernorm_no_affine(test_case_id, data, backend):
     # with elementwise_affine=False the weight and bias parameters do not exist; identity values are substituted
     model = nn.Sequential(OrderedDict([('layer_normalization', nn.LayerNorm(in_shape[-1], elementwise_affine=False))]))
@@ -102,7 +102,7 @@ def test_layernorm_multi_dimensional_normalized_shape_rejected(test_case_id):
     model.eval()
 
     with pytest.raises(NotImplementedError, match='normalized_shape'):
-        config = hls4ml.utils.config_from_pytorch_model(model, in_shape, granularity='name', backend='Vivado')
+        config = hls4ml.utils.config_from_pytorch_model(model, in_shape, granularity='name', backend='Vitis')
         hls4ml.converters.convert_from_pytorch_model(
-            model, backend='Vivado', hls_config=config, io_type='io_parallel', output_dir=str(test_root_path / test_case_id)
+            model, backend='Vitis', hls_config=config, io_type='io_parallel', output_dir=str(test_root_path / test_case_id)
         )

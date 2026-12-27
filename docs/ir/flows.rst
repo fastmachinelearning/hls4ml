@@ -18,7 +18,7 @@ perform the transformation from the ``transform`` function. The boolean return v
 model graph that may require running the optimizers again. In that case, optimizers in a flow are run again.
 
 Optimizers can be general, independent of the backend, in which case they are located in :py:mod:`hls4ml.model.optimizer.passes`, or they may be backend-specific,
-in which case they are located in a folder dependent on the backend, e.g., :py:mod:`hls4ml.backends.vivado.passes`.
+in which case they are located in a folder dependent on the backend, e.g., :py:mod:`hls4ml.backends.vitis.passes`.
 A common set of optimizers that are used by FPGA backends are located in :py:mod:`hls4ml.backends.fpga.passes`.
 
 Certain optimizers are used frequently enough that it makes sense to define special classes, which inherit from :py:class:`~hls4ml.model.optimizer.optimizer.OptimizerPass`:
@@ -50,9 +50,8 @@ flows do not depend on a backend. The ``check_support`` flow runs after them and
 :doc:`supported features <../backend/supported_features>` of the backend. The first flow of each backend, which sets up
 the layers, requires it, so no pass of the backend runs on a model the backend does not support.
 
-Each backend provides a default flow that defines the default target for that backend. For example, the Vivado backend defaults to an
-`IP flow <https://github.com/fastmachinelearning/hls4ml/blob/7c0a065935904f50bd7e4c547f85354b36276092/hls4ml/backends/vivado/vivado_backend.py#L148-L160>`_
-that requires additional flows and produces an IP. It runs no optimizers itself, but it requires many other flows (sub-flows) to have run.
+Each backend provides a default flow that defines the default target for that backend. For example, the Vitis backend defaults to an
+IP flow, ``vitis:ip``, that requires additional flows and produces an IP. It runs no optimizers itself, but it requires many other flows (sub-flows) to have run.
 The convert and optimize flows defined above are some of these required sub-flows.
 
 Another example is the FIFO buffer depth optimization explained in the :ref:`FIFO Buffer Depth Optimization` section.

@@ -16,7 +16,7 @@ from hls4ml.converters import convert_from_keras_model
 test_path = Path(__file__).parent
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('oq_modes', [('RND_CONV', 'SAT'), ('TRN', 'WRAP')])
 @pytest.mark.parametrize('shape', [(8,), (4, 8), (2, 3, 8)], ids=['rank2', 'rank3', 'rank4'])
 def test_hgq2_unary_lut(test_case_id, shape, oq_modes, backend):

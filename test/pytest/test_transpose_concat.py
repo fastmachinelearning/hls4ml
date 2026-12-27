@@ -46,19 +46,15 @@ def hls_model(keras_model, request, test_case_id):
 @pytest.mark.parametrize(
     'hls_model',
     [
-        ('io_stream', 'Vivado'),
         ('io_stream', 'Vitis'),
         ('io_stream', 'Altera'),
-        ('io_parallel', 'Vivado'),
         ('io_parallel', 'Vitis'),
         ('io_parallel', 'Altera'),
     ],
     indirect=True,
     ids=[
-        'vivado_stream',
         'vitis_stream',
         'altera_stream',
-        'vivado_parallel',
         'vitis_parallel',
         'altera_parallel',
     ],
@@ -89,7 +85,7 @@ def data_highdim():
 
 
 @pytest.mark.parametrize('io_type', ['io_stream', 'io_parallel'])
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
 def test_highdim_permute(test_case_id, data_highdim, keras_model_highdim, io_type, backend):
     X = data_highdim
     model = keras_model_highdim

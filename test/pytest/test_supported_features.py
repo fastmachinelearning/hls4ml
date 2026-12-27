@@ -128,12 +128,12 @@ def test_supported_features_from(tmp_path, monkeypatch):
     (tmp_path / 'narrowed_backend.py').write_text(
         dedent(
             """\
-            from hls4ml.backends import VivadoBackend
+            from hls4ml.backends import VitisBackend
             from hls4ml.backends.backend import Backend
 
 
             class NarrowedBackend(Backend):
-                supported_features_from = VivadoBackend
+                supported_features_from = VitisBackend
 
                 def __init__(self):
                     super().__init__('Narrowed')
@@ -142,8 +142,8 @@ def test_supported_features_from(tmp_path, monkeypatch):
     )
     monkeypatch.syspath_prepend(tmp_path)
     narrowed_backend = importlib.import_module('narrowed_backend')
-    vivado = hls4ml.backends.get_backend('Vivado').supported_features
-    dense = [limitation.name for limitation in vivado.get_limitations('Dense')]
+    vitis = hls4ml.backends.get_backend('Vitis').supported_features
+    dense = [limitation.name for limitation in vitis.get_limitations('Dense')]
 
     table = tmp_path / 'supported_features.yaml'
     reuse_factor = {'description': 'reuse factor other than 1', 'when': {'reuse_factor': {'not_in': [1]}}}
@@ -187,7 +187,7 @@ def conv_dense_model(dilation):
 
 
 def use_features(monkeypatch, text):
-    backend = hls4ml.backends.get_backend('Vivado')
+    backend = hls4ml.backends.get_backend('Vitis')
     monkeypatch.setattr(backend, 'supported_features', SupportedFeatures.from_dict(yaml.safe_load(dedent(text)), 'test'))
 
 
@@ -211,17 +211,17 @@ def test_check_lists_every_problem(test_case_id, monkeypatch):
         """,
     )
     model = conv_dense_model(dilation=2)
-    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vivado')
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vitis')
 
     with pytest.raises(NotImplementedError) as error:
         hls4ml.converters.convert_from_keras_model(
-            model, hls_config=config, backend='Vivado', io_type='io_stream', output_dir=str(test_root_path / test_case_id)
+            model, hls_config=config, backend='Vitis', io_type='io_stream', output_dir=str(test_root_path / test_case_id)
         )
 
     message = str(error.value)
-    assert 'Vivado.model.io_type' in message
-    assert 'Vivado.Conv1D.dilation' in message
-    assert 'Vivado.Dense, the layer is not supported' in message
+    assert 'Vitis.model.io_type' in message
+    assert 'Vitis.Conv1D.dilation' in message
+    assert 'Vitis.Dense, the layer is not supported' in message
 
 
 @pytest.mark.parametrize('reuse_factor, supported', [(1, True), (4, False)])
@@ -242,19 +242,19 @@ def test_check_reads_settings_from_config(test_case_id, monkeypatch, reuse_facto
         """,
     )
     model = conv_dense_model(dilation=1)
-    config = hls4ml.utils.config_from_keras_model(model, granularity='model', backend='Vivado')
+    config = hls4ml.utils.config_from_keras_model(model, granularity='model', backend='Vitis')
     config['Model']['Strategy'] = 'Resource'
     config['Model']['ReuseFactor'] = reuse_factor
 
     def convert():
         return hls4ml.converters.convert_from_keras_model(
-            model, hls_config=config, backend='Vivado', output_dir=str(test_root_path / test_case_id)
+            model, hls_config=config, backend='Vitis', output_dir=str(test_root_path / test_case_id)
         )
 
     if supported:
         convert()
     else:
-        with pytest.raises(NotImplementedError, match='Vivado.Dense.resource_reuse'):
+        with pytest.raises(NotImplementedError, match='Vitis.Dense.resource_reuse'):
             convert()
 
 
@@ -328,30 +328,10 @@ def conv_transpose_model():
     return tf.keras.Model(inp, out)
 
 
-def two_input_model():
-    inputs = [tf.keras.Input(shape=(4,)), tf.keras.Input(shape=(4,))]
-    return tf.keras.Model(inputs, tf.keras.layers.Add(name='add')(inputs))
-
-
-def strided_conv_model():
-    inp = tf.keras.Input(shape=(8, 8, 2))
-    out = tf.keras.layers.Conv2D(3, 3, strides=(2, 1), name='conv')(inp)
-    return tf.keras.Model(inp, out)
-
-
 refused_cases = [
     ('conv_transpose_catapult', 'Catapult', conv_transpose_model, 'io_parallel', {}, 'Catapult.Conv1DTranspose'),
     ('conv_transpose_altera', 'Altera', conv_transpose_model, 'io_parallel', {}, 'Altera.Conv1DTranspose'),
     ('xls_io_stream', 'XLS', lambda: conv_dense_model(dilation=1), 'io_stream', {}, 'XLS.model.io_type'),
-    (
-        'encoded_unequal_strides',
-        'Vivado',
-        strided_conv_model,
-        'io_stream',
-        {'ConvImplementation': 'Encoded'},
-        'Vivado.Conv2D.encoded_strides',
-    ),
-    ('two_inputs', 'VivadoAccelerator', two_input_model, 'io_parallel', {}, 'VivadoAccelerator.model.n_inputs'),
 ]
 
 
@@ -401,7 +381,7 @@ class UnlistedFunctionTemplate(FunctionCallTemplate):
 
 
 def test_register_feature_and_template(monkeypatch):
-    backend = hls4ml.backends.get_backend('Vivado')
+    backend = hls4ml.backends.get_backend('Vitis')
     monkeypatch.setattr(backend, 'supported_features', SupportedFeatures.from_dict({'layers': {}}, 'test'))
 
     dilation = {'dilation': {'description': 'dilated convolution', 'when': {'dilation': {'not_in': [1]}}}}

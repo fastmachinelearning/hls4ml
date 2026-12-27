@@ -10,7 +10,7 @@ import hls4ml
 test_root_path = Path(__file__).parent
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 def test_fetch_example_utils(test_case_id, backend):
     f = io.StringIO()
     with redirect_stdout(f), pytest.warns(FutureWarning, match='fetch_example_model and fetch_example_list are deprecated'):

@@ -43,7 +43,6 @@ Neural network architectures:
 
 HLS backends:
 
-* Vivado HLS
 * Intel HLS (deprecated)
 * Vitis HLS
 * Catapult HLS
@@ -75,7 +74,7 @@ A summary of the ongoing status of the ``hls4ml`` tool is in the table below.
 +-----------------------+-----+-----+-----------+--------+--------+--------+-----+
 | QONNX                 | ✅  | ✅  | ❌        | N/A    | N/A    | N/A    | N/A |
 +-----------------------+-----+-----+-----------+--------+--------+--------+-----+
-| Vivado/Vitis HLS      | ✅  | ✅  | ✅        | ✅*    | ❌     | ✅     | ✅  |
+| Vitis HLS             | ✅  | ✅  | ✅        | ✅*    | ❌     | ✅     | ✅  |
 +-----------------------+-----+-----+-----------+--------+--------+--------+-----+
 | Intel HLS             | ✅  | ✅  | ✅        | ❌     | ❌     | ❌     | ❌  |
 +-----------------------+-----+-----+-----------+--------+--------+--------+-----+
@@ -93,7 +92,6 @@ Other feature notes:
 
 * ``hls4ml`` is tested on the following platforms. Newer versions might work just fine, but try at your own risk.
 
-  - Vivado HLS 2020.1. Older versions may work, but use at your own risk.
   - Intel HLS versions 20.1 to 21.4, versions > 21.4 have not been tested.
   - Vitis HLS versions 2022.2 to 2024.1. Versions > 2024.1 are less tested.
   - Catapult HLS versions 2024.1_1 to 2024.2

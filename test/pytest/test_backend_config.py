@@ -10,7 +10,7 @@ test_root_path = Path(__file__).parent
 
 
 @pytest.mark.parametrize('framework', ['keras', 'pytorch'])
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('part', ['some_part', None])
 @pytest.mark.parametrize('clock_period', [8, None])
 @pytest.mark.parametrize('clock_unc', ['15%', None])
@@ -73,9 +73,7 @@ def test_backend_config(test_case_id, framework, backend, part, clock_period, cl
 
     expected_unc = clock_unc
     read_clock_unc = hls_model.config.get_config_value('ClockUncertainty')
-    if backend == 'Vivado' and clock_unc is None:
-        expected_unc = '12.5%'
-    elif backend == 'Vitis' and clock_unc is None:
+    if backend == 'Vitis' and clock_unc is None:
         expected_unc = '27%'
     else:
         expected_unc = clock_unc

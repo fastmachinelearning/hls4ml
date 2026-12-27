@@ -49,8 +49,7 @@ Requirements
 
 A chain is fused when all of the following hold:
 
-* **The Vitis or Coyote backend.** The Vivado and VivadoAccelerator backends report an error naming the layer and the backend. Quartus, oneAPI
-  and Catapult build the layer with a strategy of their own instead.
+* **The Vitis or Coyote backend.** Quartus, oneAPI and Catapult build the layer with a strategy of their own instead.
 * **io_parallel.** A model using ``io_stream`` is rejected during conversion.
 * **Two or more** ``Dense`` **layers in sequence**, each using the strategy, where the output of each layer is read only by the next one.
 

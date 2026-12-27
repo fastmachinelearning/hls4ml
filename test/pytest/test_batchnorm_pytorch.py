@@ -30,7 +30,7 @@ def fusion_data():
 
 
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Catapult'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Catapult'])
 def test_batchnorm(test_case_id, data, backend, io_type):
     model = nn.Sequential(
         nn.BatchNorm1d(in_shape),
@@ -77,7 +77,7 @@ class BatchNorm_w_Fusion(nn.Module):
 
 
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Catapult'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Catapult'])
 def test_batchnorm_fusion(test_case_id, fusion_data, backend, io_type):
     n_in = 2
     momentum = 0.99
@@ -141,5 +141,5 @@ def test_batchnorm_no_running_stats_rejected(test_case_id):
         # config_from_pytorch_model traces the model too, so the reject can fire already there
         config = hls4ml.utils.config_from_pytorch_model(model, (in_shape,))
         hls4ml.converters.convert_from_pytorch_model(
-            model, backend='Vivado', hls_config=config, io_type='io_parallel', output_dir=output_dir
+            model, backend='Vitis', hls_config=config, io_type='io_parallel', output_dir=output_dir
         )

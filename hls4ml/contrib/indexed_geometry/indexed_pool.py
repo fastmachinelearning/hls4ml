@@ -189,7 +189,7 @@ def _register():
             "Ensure that 'nnet_indexed_pool.h' is present in the 'nnet_utils/' subdirectory of this package."
         )
 
-    for backend_name in ['Vivado', 'Vitis']:
+    for backend_name in ['Vitis']:
         try:
             backend = hls4ml.backends.get_backend(backend_name)
         except KeyError:

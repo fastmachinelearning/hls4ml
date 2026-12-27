@@ -9,10 +9,10 @@ The error lists every problem in the model at once:
 
 .. code-block:: text
 
-    NotImplementedError: The Vivado backend does not support this model:
-      conv (Conv1D): Vivado.Conv1D.dilation, dilation other than 1: dilation not in [1] (got dilation=2)
-      rnn (Bidirectional): Vivado.Bidirectional.io_type, io types other than io_parallel: io_type not in ['io_parallel'] (got io_type='io_stream')
-      rnn (Bidirectional): Vivado.Bidirectional.merge_mode, a merge mode other than concat: merge_mode not in ['concat'] (got merge_mode='sum')
+    NotImplementedError: The Vitis backend does not support this model:
+      conv (Conv1D): Vitis.Conv1D.dilation, dilation other than 1: dilation not in [1] (got dilation=2)
+      rnn (Bidirectional): Vitis.Bidirectional.io_type, io types other than io_parallel: io_type not in ['io_parallel'] (got io_type='io_stream')
+      rnn (Bidirectional): Vitis.Bidirectional.merge_mode, a merge mode other than concat: merge_mode not in ['concat'] (got merge_mode='sum')
 
 Each line names the layer, the rule that applies to it, what the rule does not support, and the values that made it
 apply. A rule is named ``<backend>.<layer>.<limitation>``, or ``<backend>.model.<limitation>`` for a rule on the whole
@@ -28,18 +28,16 @@ The files
 
 The files are in the ``hls4ml/backends`` directory of the source tree:
 
-* Vivado: ``vivado/supported_features.yaml``
 * Vitis: ``vitis/supported_features.yaml``
 * Catapult: ``catapult/supported_features.yaml``
 * Altera: ``altera/supported_features.yaml``
 * Libero: ``libero/supported_features.yaml``
 * XLS: ``xls/supported_features.yaml``
 * SymbolicExpression: ``symbolic/supported_features.yaml``
-* VivadoAccelerator: the Vivado file, and ``vivado_accelerator/supported_features.yaml``
 * Coyote: the Vitis file, and ``coyote/supported_features.yaml``
 * VitisUnified: the Vitis file, and ``vitis_unified/supported_features.yaml``
 
-VivadoAccelerator, Coyote and VitisUnified use the file of the backend they build on. Their own file lists only the
+Coyote and VitisUnified use the file of the Vitis backend they build on. Their own file lists only the
 cases they do not support on top of it.
 
 Format
@@ -95,12 +93,12 @@ layer in the same format. See :ref:`Extension API`.
 
 A backend class needs its own ``supported_features.yaml``, in the directory of the module that defines the class. A
 backend does not use the file of the backend class it extends. A backend that supports the same cases as another
-backend, or fewer, can instead name that backend's class in ``supported_features_from``, as VivadoAccelerator does:
+backend, or fewer, can instead name that backend's class in ``supported_features_from``, as VitisUnified does:
 
 .. code-block:: python
 
-    class VivadoAcceleratorBackend(VivadoBackend):
-        supported_features_from = VivadoBackend
+    class VitisUnifiedBackend(VitisBackend):
+        supported_features_from = VitisBackend
 
 The backend then uses the features of the named backend. If it also has its own ``supported_features.yaml``, the file
 is added to them: it can add limitations to a layer or to the model, and list layers of its own, but it cannot remove

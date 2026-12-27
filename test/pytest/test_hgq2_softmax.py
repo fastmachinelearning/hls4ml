@@ -42,7 +42,7 @@ def test_hgq2_softmax_large_tables(test_case_id, backend):
     np.testing.assert_array_equal(r_hls, r_keras)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
 @pytest.mark.parametrize('stable', [True, False])
 def test_hgq2_softmax_signed_wrap(test_case_id, backend, stable):
     """Without trace_minmax the table input quantizers stay signed, and an overflowing sum or normalized
@@ -65,7 +65,7 @@ def test_hgq2_softmax_signed_wrap(test_case_id, backend, stable):
     np.testing.assert_array_equal(r_hls, r_keras)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
 def test_hgq2_softmax_wrapped_input_overflows_exp(test_case_id, backend):
     """With many integer bits, a wrapped normalized input is negative enough that its exp overflows float to inf.
     The table entry must saturate as HGQ's does."""

@@ -45,7 +45,7 @@ def test_qdense_t(test_case_id):
     np.testing.assert_equal(data_out, data_out_hls)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 def test_qdense_t_after_dense(backend, test_case_id):
     with QuantizerConfigScope(b0=4, i0=2):
         inp = keras.Input(shape=(8,))

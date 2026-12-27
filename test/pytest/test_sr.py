@@ -74,8 +74,7 @@ def test_pysr_luts(data):
 @pytest.mark.parametrize('part', ['some_part', None])
 @pytest.mark.parametrize('clock_period', [8, None])
 @pytest.mark.parametrize('clock_unc', ['15%', None])
-@pytest.mark.parametrize('compiler', ['vivado_hls', 'vitis_hls'])
-def test_sr_backend_config(test_case_id, part, clock_period, clock_unc, compiler):
+def test_sr_backend_config(test_case_id, part, clock_period, clock_unc):
     expr = 'x0**2 + 2.5382*cos_lut(x3) - 0.5'
 
     output_dir = test_root_path / test_case_id
@@ -88,7 +87,6 @@ def test_sr_backend_config(test_case_id, part, clock_period, clock_unc, compiler
         part=part,
         clock_period=clock_period,
         clock_uncertainty=clock_unc,
-        hls_compiler=compiler,
         hls_include_path='',
         hls_libs_path='',
     )
@@ -105,9 +103,7 @@ def test_sr_backend_config(test_case_id, part, clock_period, clock_unc, compiler
     assert read_clock_period == expected_period
 
     read_clock_unc = hls_model.config.get_config_value('ClockUncertainty')
-    expected_unc = clock_unc
-    if expected_unc is None:
-        expected_unc = '12.5%' if compiler == 'vivado_hls' else '27%'
+    expected_unc = clock_unc if clock_unc is not None else '27%'
     assert read_clock_unc == expected_unc
 
     # Check if Writer properly wrote tcl scripts

@@ -206,8 +206,8 @@ hold for it to apply. The format is the one of the files that list the features 
 ``register_feature`` can also be called for a layer the backend already supports, for example to register the
 templates of another implementation of the layer. The limitations it is given are then added to those the layer has.
 
-VivadoAccelerator, Coyote and VitisUnified write their code with the templates of the backend they build on, Vivado or
-Vitis, so register the templates there. Each of them checks models against its own features and copies the sources
+Coyote and VitisUnified write their code with the templates of the Vitis backend they build on, so register the
+templates there. Each of them checks models against its own features and copies the sources
 registered with it, so also call ``register_feature`` and ``register_source`` on it. Templates registered with one of
 these backends are not used.
 

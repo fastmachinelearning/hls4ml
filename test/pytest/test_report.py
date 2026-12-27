@@ -17,7 +17,7 @@ test_root_path = Path(__file__).parent
 def copy_vivado_report(output_dir, test_report_dir):
     # copy pregenerated Vivado reports
     os.makedirs(f'{output_dir}/myproject_prj/solution1/syn/report', exist_ok=True)
-    shutil.copy(test_report_dir / 'vivado_hls.app', f'{output_dir}/myproject_prj/vivado_hls.app')
+    shutil.copy(test_report_dir / 'hls.app', f'{output_dir}/myproject_prj/hls.app')
     shutil.copy(
         test_report_dir / 'myproject_csynth.rpt', f'{output_dir}/myproject_prj/solution1/syn/report/myproject_csynth.rpt'
     )
@@ -44,8 +44,9 @@ def copy_altera_report(output_dir, test_report_dir):
 def backend_configs():
     """Returns configuration settings for different backends."""
     config_dict = {
-        'Vivado': {
-            'backend': 'Vivado',
+        'Vitis': {
+            'backend': 'Vitis',
+            'report_dir': 'Vivado',
             'part': 'xc7z020clg400-1',
             'build': {'synth': True, 'vsynth': True},
             'copy_func': copy_vivado_report,
@@ -79,6 +80,7 @@ def backend_configs():
         },
         'Altera': {
             'backend': 'Altera',
+            'report_dir': 'Altera',
             'part': 'Agilex7',
             'build': {'build_type': 'fpga'},
             'copy_func': copy_altera_report,
@@ -119,7 +121,7 @@ def hls_model_setup(request, test_case_id, backend_configs, tmp_path):
     config = hls4ml.utils.config_from_keras_model(model, granularity='model')
 
     output_dir = str(tmp_path / test_case_id)
-    test_report_dir = test_root_path / f'test_report/{backend_config["backend"]}'
+    test_report_dir = test_root_path / f'test_report/{backend_config["report_dir"]}'
 
     hls_model = hls4ml.converters.convert_from_keras_model(
         model,
@@ -139,7 +141,7 @@ def hls_model_setup(request, test_case_id, backend_configs, tmp_path):
     yield output_dir, backend_config
 
 
-@pytest.mark.parametrize('hls_model_setup', ['Vivado', 'Altera'], indirect=True)
+@pytest.mark.parametrize('hls_model_setup', ['Vitis', 'Altera'], indirect=True)
 def test_report(hls_model_setup, capsys):
     """Tests that the report parsing and printing functions work for different backends."""
     output_dir, backend_config = hls_model_setup
@@ -175,7 +177,7 @@ vivado_report_dir = test_root_path / 'test_report/Vivado'
 def make_vivado_project_dir(output_dir, project_name, backend):
     """Create the files parse_vivado_report needs to find an HLS project, without writing a model."""
     os.makedirs(f'{output_dir}/{project_name}_prj/solution1', exist_ok=True)
-    shutil.copy(vivado_report_dir / 'vivado_hls.app', f'{output_dir}/{project_name}_prj/vivado_hls.app')
+    shutil.copy(vivado_report_dir / 'hls.app', f'{output_dir}/{project_name}_prj/hls.app')
     with open(f'{output_dir}/project.tcl', 'w') as f:
         f.write(f'set project_name "{project_name}"\nset backend "{backend}"\n')
 
@@ -202,7 +204,7 @@ def test_vivado_utilization(report_file, expected):
 
 def test_vivado_impl_report(tmp_path, capsys):
     """The resources, slack and power after place and route are read and printed."""
-    make_vivado_project_dir(tmp_path, 'myproject', 'vivado')
+    make_vivado_project_dir(tmp_path, 'myproject', 'vitis')
     shutil.copy(vivado_report_dir / 'utilization_ultrascale_plus.rpt', tmp_path / 'vivado_impl.rpt')
     shutil.copy(vivado_report_dir / 'timing_summary.rpt', tmp_path / 'vivado_impl_timing.rpt')
     shutil.copy(vivado_report_dir / 'power.rpt', tmp_path / 'vivado_impl_power.rpt')
@@ -232,23 +234,6 @@ def test_vivado_impl_report(tmp_path, capsys):
         + '    Device Static (W):       2.938\n'
         + '    Total On-Chip Power (W): 2.95\n\n'
     )
-
-
-def test_vivado_accelerator_reports(tmp_path, capsys):
-    """The system reports of VivadoAccelerator are read without co-simulation and for a project name with '_'."""
-    make_vivado_project_dir(tmp_path, 'my_project', 'vivadoaccelerator')
-    shutil.copy(vivado_report_dir / 'utilization_hierarchical.rpt', tmp_path / 'util.rpt')
-    timing_dir = tmp_path / 'my_project_vivado_accelerator/project_1.runs/impl_1'
-    timing_dir.mkdir(parents=True)
-    shutil.copy(vivado_report_dir / 'timing_summary.rpt', timing_dir / 'design_1_wrapper_timing_summary_routed.rpt')
-
-    report = hls4ml.report.parse_vivado_report(str(tmp_path))
-
-    assert report['ImplementationReport']['TotLUTs'] == 92
-    assert report['TimingReport']['WNS'] == 1.452
-    capsys.readouterr()
-    hls4ml.report.print_vivado_report(report)
-    assert 'Total LUTs: 92 (0.17%)' in capsys.readouterr().out
 
 
 def test_vitis_unified_bitfile_report(tmp_path):
@@ -304,7 +289,7 @@ def test_aggregate_graph_reports():
     assert report['StitchedDesignReport']['EstimatedClockPeriod'] == '4.500'
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 def test_build_options_have_defaults(backend):
     """build_prj.tcl sets a default for every option of build(), so a build_opt.tcl without some of them works."""
     with open(Path(hls4ml.__file__).parent / f'templates/{backend.lower()}/build_prj.tcl') as f:

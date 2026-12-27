@@ -9,7 +9,7 @@ import hls4ml
 test_root_path = Path(__file__).parent
 
 
-@pytest.mark.parametrize('backend', ['Vitis', 'Vivado', 'Catapult', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Catapult', 'Altera'])
 @pytest.mark.parametrize(
     'input_shape, target_shape',
     [

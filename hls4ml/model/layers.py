@@ -1513,7 +1513,7 @@ class Transpose(Layer):
         perm = self.get_attr('perm')
         self.set_attr('dim', f'{len(inp.shape)}d')
 
-        # TODO: dim>3 is only supported for vivado/vitis backend
+        # TODO: dim>3 is only supported for vitis backend
 
         # ONNX double transpose specific, sometimes ONNX injects
         # useless double transpose layers when converting

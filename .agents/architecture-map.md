@@ -28,7 +28,7 @@ frontend converter  →  ModelGraph  →  flows of optimizer passes  →  templa
    `class_name` selects the `Layer` subclass — see [**frontends**](frontends.md).
 2. **`ModelGraph.from_layer_list`** builds the graph of `Layer` nodes (`model/layers.py`).
 3. **`model.apply_flow(backend.get_default_flow())`** runs the registered optimizer passes in order.
-4. Template passes fill in the code attributes of each node — in the Vivado family `config_cpp` and
+4. Template passes fill in the code attributes of each node — in the Vitis family `config_cpp` and
    `function_cpp`; these strings *are* the generated C++.
 5. The backend's **writer** (`writer/<backend>_writer.py`) writes the project directory.
 
@@ -77,14 +77,15 @@ compare it exactly. Read such settings with `layer.get_attr()`, not from the con
   `check_support`, which checks the model against the backend's `supported_features.yaml` (see
   [**optimizer passes**](optimizer-passes.md)). Every backend's `init_layers` requires `check_support`, which
   requires the core `optimize`. Note the name collision: an unprefixed `optimize` in a `requires` list is the
-  core flow, while `vivado:optimize` is a different, backend-owned flow.
+  core flow, while `vitis:optimize` is a different, backend-owned flow.
 - Passes are registered globally in `optimizer_map`, prefixed with the backend name:
-  `vivado:distributed_arithmetic_codegen`. Backends discover them automatically — `Backend._init_file_optimizers`
+  `vitis:distributed_arithmetic_codegen`. Backends discover them automatically — `Backend._init_file_optimizers`
   (`backends/backend.py`) scans the `passes/` directory of **`[*self.__class__.__bases__, self.__class__]`**,
   not the full method resolution order, and `_init_class_optimizers` picks up decorated backend methods.
 - A registered pass that is in no flow never runs.
-- `VitisBackend._register_flows` (`backends/vitis/vitis_backend.py`) is the best example to copy: it builds
-  its own flows and inserts them into a copy of `vivado:ip`'s requirement list at chosen positions.
+- `VitisBackend._register_flows` (`backends/vitis/vitis_backend.py`) is the most complete example: it
+  builds every flow of the backend and lists them in the requirements of `vitis:ip`. `CoyoteBackend` shows
+  how a derived backend reuses that list.
 
 ## Templates — where C++ text comes from
 
@@ -95,12 +96,12 @@ compare it exactly. Read such settings with `layer.get_attr()`, not from the con
 
 Both format a Python string against `node.attributes` plus a few extras (`_default_config_params` adds
 `iotype`, `reuse`, `namespace`; `_default_function_params` adds `config`, `input_t`, `output_t`, `input`,
-`output`). `backends/vivado/passes/core_templates.py` holds the Dense and activation templates and shows how
+`output`). `backends/vitis/passes/core_templates.py` holds the Dense and activation templates and shows how
 `strategy` selects the C++ kernel class name.
 
 Types and variables are converted from the backend-independent form into backend code form by that backend's
-own `passes/transform_types.py`, using converters built on `backends/fpga/fpga_types.py`. Vivado, Quartus,
-Altera, Catapult and Libero each have their own copy; Vitis has none and uses Vivado's through inheritance.
+own `passes/transform_types.py`, using converters built on `backends/fpga/fpga_types.py`. Vitis, Quartus,
+Altera, Catapult and Libero each have their own copy; Coyote and VitisUnified use Vitis's through inheritance.
 This pass is where the backend decides what a tensor becomes — an array with a partition pragma, an
 `hls::stream`, or a pipe. io_type behaviour is decided there, not in the writer.
 
@@ -110,9 +111,9 @@ A backend may add template kinds of its own by subclassing `Template` with a dif
 ## What is universal and what is only a convention
 
 Stages 1 to 3 above — the graph, the attribute system, flows and passes — are core and identical for every
-backend. From stage 4 onward, backends diverge, and how much they follow the Vivado pattern varies:
+backend. From stage 4 onward, backends diverge, and how much they follow the Vitis pattern varies:
 
-| Universal | Vivado/Vitis convention that others follow only partly |
+| Universal | Vitis convention that others follow only partly |
 | --- | --- |
 | `ModelGraph`, `Layer`, attributes, `expected_attributes` | the `config_cpp` / `function_cpp` attribute pair as the only generated-code channel |
 | flows, `register_flow`, pass discovery and `backend:` naming | `LayerConfigTemplate` and `FunctionCallTemplate` as the only template kinds |
@@ -130,11 +131,12 @@ Read as: the Python machinery is a contract, the C++ shape is a precedent. A bac
 template kinds, its own variable types, and its own project layout; doing so is a supported extension, not a
 workaround.
 
-## The writer (Vivado family)
+## The writer (Vitis family)
 
-`VivadoWriter.write_hls` calls, in order: `write_project_dir`, `write_project_cpp`, `write_project_header`,
+`VitisWriter.write_hls` calls, in order: `write_project_dir`, `write_project_cpp`, `write_project_header`,
 `write_weights`, `write_defines`, `write_parameters`, `write_test_bench`, `write_bridge`,
-`write_build_script`, `write_nnet_utils`, `write_generated_code`, `write_yml`, `write_tar`.
+`write_build_script`, `write_nnet_utils`, `write_generated_code`, `write_yml`,
+`write_external_parameter_manifest`, `write_tar`.
 
 Resulting project layout:
 
@@ -175,7 +177,7 @@ Three of those outputs are easy to forget when changing the project structure, a
 | I want to change… | Open |
 | --- | --- |
 | what a layer's generated struct contains | `backends/<backend>/passes/*_templates.py` |
-| which C++ kernel is called | the same template's `format()` — in the Vivado family, its `strategy` branch |
+| which C++ kernel is called | the same template's `format()` — in the Vitis family, its `strategy` branch |
 | the compute itself | `templates/<backend>/nnet_utils/nnet_*.h` |
 | graph shape, layer fusion, layer removal | a pass in `backends/<backend>/passes/` or `model/optimizer/passes/` |
 | a new user-settable knob | a `ConfigurableAttribute` in the layer class or `_register_layer_attributes` |
@@ -187,11 +189,11 @@ Three of those outputs are easy to forget when changing the project structure, a
 ## Reading order for a first session
 
 `model/layers.py` (the `Layer` base class and `Dense`), `model/attributes.py`, `backends/backend.py`,
-`backends/template.py`, `backends/vivado/passes/core_templates.py` (Dense part only), then one generated
+`backends/template.py`, `backends/vitis/passes/core_templates.py` (Dense part only), then one generated
 project's `parameters.h` and `myproject.cpp` side by side with the templates that produced them. That last
 step is worth more than reading any further Python.
 
-Dense and the Vivado backend are used here because they are the shortest complete path, not because they are
+Dense and the Vitis backend are used here because they are the shortest complete path, not because they are
 representative. Once the mechanism is clear, read the files of the backend and layer family you are actually
 changing: that backend's `_register_flows`, its `passes/`, its `transform_types.py`, its writer, and the
 templates for your layer. Assume nothing carries over until you have seen it there.

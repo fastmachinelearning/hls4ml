@@ -15,7 +15,6 @@ test_root_path = Path(__file__).parent
 @pytest.mark.parametrize(
     'backend, io_type',
     [
-        ('Vivado', 'io_parallel'),
         ('Vitis', 'io_parallel'),
         ('Catapult', 'io_parallel'),
         ('Altera', 'io_parallel'),

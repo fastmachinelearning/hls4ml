@@ -106,7 +106,7 @@ def test_unbankable_parameters_warn_at_conversion(tmp_path, strategy, reuse_fact
     [
         ({'layer_config': {'d': {'ExternalParameters': ['weight', 'gamma']}}}, "'gamma'"),
         ({'layer_config': {'d': {'ExternalParameters': 'weight'}}}, 'must be a list or tuple'),
-        ({'backend': 'Vivado', 'layer_config': {'d': {'ExternalParameters': ['weight']}}}, 'only by the Vitis backend'),
+        ({'backend': 'Catapult', 'layer_config': {'d': {'ExternalParameters': ['weight']}}}, 'only by the Vitis backend'),
     ],
 )
 def test_invalid_selection_fails_at_conversion(tmp_path, cfg, error):

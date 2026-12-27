@@ -132,7 +132,7 @@ def register_custom_layer():
     hls4ml.model.layers.register_layer('HReverseTorch', HReverseTorch)
 
 
-@pytest.mark.parametrize('backend_id', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend_id', ['Vitis'])
 def test_extensions_pytorch(test_case_id, tmp_path, backend_id):
     # Register the optimization passes (if any)
     backend = hls4ml.backends.get_backend(backend_id)

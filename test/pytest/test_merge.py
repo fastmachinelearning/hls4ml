@@ -12,7 +12,7 @@ test_root_path = Path(__file__).parent
 
 @pytest.mark.parametrize('merge_layer', [Add, Average, Maximum, Minimum, Multiply, Subtract])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'Catapult', 'XLS'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera', 'Catapult', 'XLS'])
 @pytest.mark.parametrize('swap_inputs', [True, False])
 def test_merge(test_case_id, merge_layer, io_type, backend, swap_inputs):
     if backend == 'XLS' and io_type != 'io_parallel':
@@ -50,7 +50,7 @@ def test_merge(test_case_id, merge_layer, io_type, backend, swap_inputs):
 
 @pytest.mark.parametrize('axes', [1])
 @pytest.mark.parametrize('io_type', ['io_parallel'])  # No io_stream implementation yet
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'XLS'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera', 'XLS'])
 def test_dot(test_case_id, axes, io_type, backend):
     if backend == 'XLS' and io_type != 'io_parallel':
         pytest.skip(f'XLS backend only supports IOType: io_parallel, but got: {io_type}')
@@ -81,7 +81,7 @@ def test_dot(test_case_id, axes, io_type, backend):
     np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0, atol=0.001)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'XLS'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera', 'XLS'])
 def test_dot_auto_accum(test_case_id, backend):
     """A config made with the backend sets both result and accum of Dot to 'auto', and inference only accepted result."""
     input_shape = (10,)
@@ -110,7 +110,7 @@ def test_dot_auto_accum(test_case_id, backend):
 
 @pytest.mark.parametrize('input_shape1, input_shape2', [((10,), (8,)), ((4,), (5,))])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'Catapult', 'XLS'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera', 'Catapult', 'XLS'])
 def test_concatenate1d(test_case_id, io_type, backend, input_shape1, input_shape2):
     if backend == 'XLS' and io_type != 'io_parallel':
         pytest.skip(f'XLS backend only supports IOType: io_parallel, but got: {io_type}')
@@ -140,7 +140,7 @@ def test_concatenate1d(test_case_id, io_type, backend, input_shape1, input_shape
 
 @pytest.mark.parametrize('axis', [1, 2])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'Catapult', 'XLS'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera', 'Catapult', 'XLS'])
 def test_concatenate2d(test_case_id, axis, io_type, backend):
     if backend == 'XLS' and io_type != 'io_parallel':
         pytest.skip(f'XLS backend only supports IOType: io_parallel, but got: {io_type}')
@@ -176,7 +176,7 @@ def test_concatenate2d(test_case_id, axis, io_type, backend):
 
 @pytest.mark.parametrize('axis', [1, 2, 3])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'Catapult', 'XLS'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera', 'Catapult', 'XLS'])
 def test_concatenate3d(test_case_id, axis, io_type, backend):
     if backend == 'XLS' and io_type != 'io_parallel':
         pytest.skip(f'XLS backend only supports IOType: io_parallel, but got: {io_type}')
@@ -219,7 +219,7 @@ def test_dot_rejects_normalize(test_case_id):
     model = tf.keras.models.Model(inputs=[in1, in2], outputs=out)
 
     with pytest.raises(NotImplementedError, match='normalize'):
-        config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vivado')
+        config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vitis')
         hls4ml.converters.convert_from_keras_model(
-            model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend='Vivado'
+            model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend='Vitis'
         )

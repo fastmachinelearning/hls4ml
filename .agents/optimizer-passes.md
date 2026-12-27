@@ -40,11 +40,11 @@ resolution order, so `init_base_layer` runs before `init_dense`.
   function `register_<module_filename>(backend)` in the module and it is called instead, which lets you
   register several passes explicitly.
 - The registered name is `snake_case(ClassName)` unless the class sets `name`, and it is always prefixed with
-  the backend name in lower case: `DistributedArithmeticCodegen` in `backends/vivado/passes/` becomes
-  `vivado:distributed_arithmetic_codegen`.
-- Discovery walks `[*self.__class__.__bases__, self.__class__]`, so a `VitisBackend(VivadoBackend)` gets
-  `backends/vivado/passes/` and `backends/vitis/passes/`, but a backend two levels down does **not** inherit
-  its grandparent's passes.
+  the backend name in lower case: `DistributedArithmeticCodegen` in `backends/vitis/passes/` becomes
+  `vitis:distributed_arithmetic_codegen`.
+- Discovery walks `[*self.__class__.__bases__, self.__class__]`, so a `CoyoteBackend(VitisBackend)` gets
+  `backends/vitis/passes/` and `backends/coyote/passes/`, both under the `coyote:` prefix, but a backend two
+  levels down does **not** inherit its grandparent's passes.
 - Model-level passes in `model/optimizer/passes/` are registered without a backend prefix and are available
   to every backend.
 
@@ -55,19 +55,19 @@ appears to do nothing.
 
 Register a flow with `register_flow(name, optimizers, requires=[...], backend=self.name)` inside the
 backend's `_register_flows`. To insert your flow at a specific point in an existing pipeline, copy the
-requirement list of the flow you are extending and insert into it — this is what Vitis does:
+requirement list of the flow you are extending and insert into it, as Coyote does with `vitis:ip`:
 
 ```python
-validation_flow = register_flow('validation', validation_passes, requires=['vivado:init_layers'], backend=self.name)
-ip_flow_requirements = get_flow('vivado:ip').requires.copy()
-ip_flow_requirements.insert(ip_flow_requirements.index('vivado:init_layers'), validation_flow)
+extra_flow = register_flow('extra', extra_passes, requires=['vitis:init_layers'], backend=self.name)
+ip_flow_requirements = get_flow('vitis:ip').requires.copy()
+ip_flow_requirements.insert(ip_flow_requirements.index('vitis:init_layers') + 1, extra_flow)
 self._default_flow = register_flow('ip', None, requires=ip_flow_requirements, backend=self.name)
 ```
 
 Backend flow names that appear in every FPGA backend, each under its own prefix: `init_layers`,
-`specific_types`, `apply_templates`, `write` and `ip`. Others are optional and vary — Vivado, Quartus, Altera
-and Catapult add `optimize`, `streaming` and `quantization`, while Libero registers only the five above and
-Vitis adds `validation` on top of the ones it inherits from Vivado. Libero is the useful minimal example.
+`specific_types`, `apply_templates`, `write` and `ip`. Others are optional and vary — Vitis, Quartus, Altera
+and Catapult add `optimize`, `streaming` and `quantization`, Vitis also adds `validation`, and Libero
+registers only the five above. Libero is the useful minimal example.
 
 Do not confuse a backend's own `<backend>:optimize` with the unprefixed core `optimize` flow registered in
 `model/optimizer/__init__.py`. Every backend's `init_layers` requires the core `check_support` flow, which
@@ -165,17 +165,17 @@ problem in one error. `docs/backend/supported_features.rst` describes the format
 
 A strategy implemented end to end as passes, useful as a template to copy. The machinery it uses is core to
 every backend; the vocabulary it manipulates — `strategy`, `reuse_factor`, a `kernel` typedef chosen by a
-config template — is a Vivado-family convention. Quartus and Altera have no `strategy` attribute at all, and
+config template — is a Vitis-family convention. Quartus and Altera have no `strategy` attribute at all, and
 a backend under development may share none of these names. Passes remain the right tool there; only the
 attribute names change.
 
-- `backends/vivado/passes/distributed_arithmetic.py` holds the whole feature: `DistributedArithmeticCodegen`
+- `backends/vitis/passes/distributed_arithmetic.py` holds the whole feature: `DistributedArithmeticCodegen`
   generates a per-layer C++ kernel from the weight values, `FuseQuantizerIntoDALayers` folds a neighbouring
   operation in, and three template classes emit the layer's code.
 - Ordering is the interesting part. The codegen pass is registered in the `optimize` flow **after**
   `infer_precision_types`, because it needs final types to generate code from. The template passes are
   registered in `specific_types`, after `transform_types` and `set_pipeline_style`.
-- `VivadoBackend.init_dense` has a `distributed_arithmetic` branch that only sets the attribute. The reuse
+- `VitisBackend.init_dense` has a `distributed_arithmetic` branch that only sets the attribute. The reuse
   factors the strategy cannot use are refused before it runs, by the `da_reuse_factor` limitation in the
   backend's `supported_features.yaml`.
 - `DenseConfigTemplate.match` returns `False` for this strategy, so the common Dense template steps aside and
@@ -183,7 +183,7 @@ attribute names change.
 - `backends/vitis/passes/feature_check.py` shows the shape of a pass that warns and corrects an attribute. A
   case that must stop the conversion is a limitation in the table instead.
 
-`backends/vivado/passes/unrolled_codegen.py` with the `resource_unrolled` strategy is a second example of the
+`backends/vitis/passes/unrolled_codegen.py` with the `resource_unrolled` strategy is a second example of the
 same pattern at smaller scale.
 
 ## Anti-checklist

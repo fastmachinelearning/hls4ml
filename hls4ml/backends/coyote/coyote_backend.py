@@ -2,7 +2,7 @@ import os
 import subprocess
 from pathlib import Path
 
-from hls4ml.backends import VitisBackend, VivadoBackend
+from hls4ml.backends import VitisBackend
 from hls4ml.model.flow import get_flow, register_flow
 
 
@@ -30,9 +30,7 @@ class CoyoteBackend(VitisBackend):
     supported_features_from = VitisBackend
 
     def __init__(self):
-        super(VivadoBackend, self).__init__(name='Coyote')
-        self._register_layer_attributes()
-        self._register_flows()
+        super().__init__(name='Coyote')
 
     def _register_flows(self):
         writer_passes = ['make_stamp', 'coyote:write_hls']
@@ -42,7 +40,7 @@ class CoyoteBackend(VitisBackend):
         self._default_flow = register_flow('ip', None, requires=ip_flow_requirements, backend=self.name)
 
         ###
-        # Register the fifo depth optimization flow which is different from the one for vivado
+        # Register the fifo depth optimization flow which is different from the one for vitis
         fifo_depth_opt_passes = [
             'coyote:fifo_depth_optimization'
         ] + writer_passes  # After optimization, a new project will be written

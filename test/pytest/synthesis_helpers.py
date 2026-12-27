@@ -10,8 +10,8 @@ def get_baseline_path(baseline_file_name, backend, version):
 
     Args:
         baseline_file_name (str): The name of the baseline report file.
-        backend (str): The backend used (e.g., 'Vivado', 'Vitis').
-        version (str): The tool version (e.g., '2020.1').
+        backend (str): The backend used (e.g., 'Vitis', 'Altera').
+        version (str): The tool version (e.g., '2024.1').
 
     Returns:
         Path: A pathlib.Path object pointing to the baseline file location.
@@ -66,7 +66,7 @@ def compare_dicts(data, baseline, tolerances):
 
 def compare_vitis_backend(data, baseline):
     """
-    Compare reports from Vivado/Vitis backends.
+    Compare reports from Vitis backends.
 
     Args:
         data (dict): The current synthesis report.
@@ -121,7 +121,6 @@ def compare_altera_backend(data, baseline):
 
 
 COMPARE_FUNCS = {
-    'Vivado': compare_vitis_backend,
     'Vitis': compare_vitis_backend,
     'Altera': compare_altera_backend,
     'VitisUnified': compare_vitis_backend,
@@ -129,7 +128,6 @@ COMPARE_FUNCS = {
 
 
 EXPECTED_REPORT_KEYS = {
-    'Vivado': {'CSynthesisReport'},
     'Vitis': {'CSynthesisReport'},
     'Altera': {'report'},
     'VitisUnified': {'CSynthesisReport'},
@@ -147,7 +145,7 @@ def run_synthesis_test(config, hls_model, baseline_file_name, backend):
         config (dict): Test-wide synthesis configuration fixture.
         hls_model (object): hls4ml model instance to build and synthesize.
         baseline_file_name (str): The name of the baseline file for comparison.
-        backend (str): The synthesis backend used (e.g., 'Vivado', 'Vitis').
+        backend (str): The synthesis backend used (e.g., 'Vitis', 'Altera').
     """
     if not config.get('run_synthesis', False):
         return

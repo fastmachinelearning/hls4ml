@@ -70,7 +70,7 @@ def data():
     return X
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
 def test_multi_clone(test_case_id, model_multi_clone, data, backend: str):
     output_dir = str(test_root_path / test_case_id)
     hls_config = hls4ml.utils.config_from_keras_model(
@@ -90,7 +90,7 @@ def test_multi_clone(test_case_id, model_multi_clone, data, backend: str):
     np.testing.assert_allclose(r_hls, r_keras, atol=1e-4, rtol=0)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
 def test_clone_precision_inheritance(test_case_id, model_clone_precision_inheritance, data, backend: str):
     output_dir = str(test_root_path / test_case_id)
     layer_config = {
@@ -122,4 +122,4 @@ def test_clone_precision_inheritance(test_case_id, model_clone_precision_inherit
 
 
 if __name__ == '__main__':
-    test_clone_precision_inheritance(model_clone_precision_inheritance(), data(), 'Vivado')
+    test_clone_precision_inheritance(model_clone_precision_inheritance(), data(), 'Vitis')

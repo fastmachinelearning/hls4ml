@@ -6,7 +6,7 @@ Loading weights from external BRAM
     ``BramFactor`` is deprecated for the Vitis backend. There, the ``ExternalParameters`` layer attribute selects the
     parameters to expose per layer instead; see :doc:`runtime_parameter_banks`.
 
-``hls4ml`` can optionally store weights in BRAMs external to the design. This is supported in the Vivado/Vitis and Catapult backends. It is the responsibility of the user to ensure the weights are properly loaded during the operation of the design.
+``hls4ml`` can optionally store weights in BRAMs external to the design. This is supported in the Vitis and Catapult backends. It is the responsibility of the user to ensure the weights are properly loaded during the operation of the design.
 
 The feature works as a threshold, exposed through a ``BramFactor`` config parameter. Layers with more weights than the threshold will be exposed as a BRAM interface. Consider the following code:
 

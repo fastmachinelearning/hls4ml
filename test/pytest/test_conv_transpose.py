@@ -72,7 +72,7 @@ def test_conv1d_transpose(test_case_id, in_width, kernel, stride, padding, outpu
         padding=padding,
         output_padding=output_padding,
     )
-    hls_model = convert(model, test_case_id, 'Vivado', strategy=strategy, io_type=io_type)
+    hls_model = convert(model, test_case_id, 'Vitis', strategy=strategy, io_type=io_type)
     check_prediction(model, hls_model)
 
 
@@ -88,22 +88,6 @@ def test_conv2d_transpose(test_case_id, in_shape, kernel, strides, padding, outp
         strides=strides,
         padding=padding,
         output_padding=output_padding,
-    )
-    hls_model = convert(model, test_case_id, 'Vivado', strategy=strategy, io_type=io_type)
-    check_prediction(model, hls_model)
-
-
-@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
-@pytest.mark.parametrize('strategy', ['Latency', 'Resource'])
-def test_conv_transpose_vitis(test_case_id, strategy, io_type):
-    model = make_model(
-        keras.layers.Conv2DTranspose,
-        (4, 5, 2),
-        filters=3,
-        kernel_size=3,
-        strides=(2, 3),
-        padding='same',
-        output_padding=(1, 2),
     )
     hls_model = convert(model, test_case_id, 'Vitis', strategy=strategy, io_type=io_type)
     check_prediction(model, hls_model)
@@ -128,7 +112,7 @@ def test_conv_transpose_settings(test_case_id, dim, strategy, layer_config, io_t
         model = make_model(keras.layers.Conv1DTranspose, (8, 3), filters=4, kernel_size=4, strides=2)
     else:
         model = make_model(keras.layers.Conv2DTranspose, (2, 2, 2), filters=3, kernel_size=(4, 3), strides=(2, 2))
-    hls_model = convert(model, test_case_id, 'Vivado', strategy=strategy, layer_config=layer_config, io_type=io_type)
+    hls_model = convert(model, test_case_id, 'Vitis', strategy=strategy, layer_config=layer_config, io_type=io_type)
 
     layer = hls_model.graph['convtr']
     if 'ReuseFactor' in layer_config:
@@ -143,7 +127,7 @@ def test_conv_transpose_layer(test_case_id):
 
     model = make_model(keras.layers.Conv2DTranspose, (4, 5, 2), filters=3, kernel_size=(3, 3), strides=(2, 3))
     hls_model = convert(
-        model, test_case_id, 'Vivado', layer_config={'Precision': {'weight': 'fixed<12,4>', 'result': 'fixed<20,8>'}}
+        model, test_case_id, 'Vitis', layer_config={'Precision': {'weight': 'fixed<12,4>', 'result': 'fixed<20,8>'}}
     )
 
     layer = hls_model.graph['convtr']
@@ -192,7 +176,7 @@ dilation_cases = [
 def test_conv_transpose_dilation(test_case_id, in_shape, kernel, dilation, padding, strategy, io_type):
     layer = keras.layers.Conv1DTranspose if len(in_shape) == 2 else keras.layers.Conv2DTranspose
     model = make_model(layer, in_shape, filters=3, kernel_size=kernel, dilation_rate=dilation, padding=padding)
-    hls_model = convert(model, test_case_id, 'Vivado', strategy=strategy, io_type=io_type)
+    hls_model = convert(model, test_case_id, 'Vitis', strategy=strategy, io_type=io_type)
 
     X = np.random.default_rng(1).uniform(-1, 1, (10, *in_shape))
     y_ref = conv_transpose_reference(X, model.get_layer('convtr'))
@@ -243,7 +227,7 @@ def test_conv_transpose_pytorch(
     config = hls4ml.utils.config_from_pytorch_model(model, in_shape, default_precision='fixed<32,16>', **conversion)
     config['Model']['Strategy'] = strategy
     hls_model = hls4ml.converters.convert_from_pytorch_model(
-        model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend='Vivado', io_type=io_type
+        model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend='Vitis', io_type=io_type
     )
 
     X = np.random.default_rng(1).uniform(-1, 1, (10, *in_shape)).astype(np.float32)

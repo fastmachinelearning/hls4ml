@@ -3,7 +3,7 @@
 These documents cite files, classes and functions. The cheapest way for them to become misleading is for one
 of those to be renamed, so this test extracts every repository path they mention and asserts it exists.
 
-Paths are written in several styles: relative to the package directory (``backends/vivado/passes``), relative
+Paths are written in several styles: relative to the package directory (``backends/vitis/passes``), relative
 to the repository root (``test/pytest``), or as a bare filename (``nnet_dense.h``). A token with a separator
 has to match the tail of a real path; a bare filename has to match some file's name. Files belonging to a
 *generated* project rather than to the repository are listed in GENERATED and skipped.

@@ -49,8 +49,6 @@ body:
       label: Backend
       options:
         - Vitis
-        - Vivado
-        - VivadoAccelerator
         - Quartus
         - Altera
         - Catapult

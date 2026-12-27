@@ -35,8 +35,8 @@ the next piece fresh from the source backend when you add each new feature.
 
 ## What to subclass
 
-- **Backend:** inherit from `FPGABackend` (`backends/fpga/fpga_backend.py`), not from `VivadoBackend` or
-  `VitisBackend`, unless you genuinely want their whole pass set. `FPGABackend` provides the shared FPGA
+- **Backend:** inherit from `FPGABackend` (`backends/fpga/fpga_backend.py`), not from
+  `VitisBackend`, unless you genuinely want its whole pass set. `FPGABackend` provides the shared FPGA
   plumbing without toolchain-specific passes. If you do inherit from a concrete backend, read
   "Deriving from a concrete backend" below.
 - **Writer:** there is no `FPGAWriter`. Writers subclass either `Writer` (`writer/writers.py`) or an existing
@@ -45,7 +45,7 @@ the next piece fresh from the source backend when you add each new feature.
   `templates/` directory, renaming throughout.
 
 You are not obliged to keep the source backend's C++ conventions. The `nnet::` namespace, the strategy enum,
-the kernel typedef dispatch and the `hls::stream` representation are conventions of the Vivado family that
+the kernel typedef dispatch and the `hls::stream` representation are conventions of the Vitis family that
 other backends in the tree follow only partly. Defining your own variable types, your own `Template`
 subclasses and your own project layout is a supported extension, not a workaround. Say explicitly which
 convention you are diverging from and why.
@@ -111,7 +111,7 @@ Consequences to design around:
   warns, is not checked, and will not load in a future version — and it is not inherited from the backend
   class you extend. A layer missing from it is refused. See `docs/backend/supported_features.rst` for the
   format. Only a backend that wraps another without changing its kernels may set `supported_features_from`
-  to that backend's class instead (as VivadoAccelerator, Coyote and VitisUnified do), and list in its own
+  to that backend's class instead (as Coyote and VitisUnified do), and list in its own
   file only the limitations it adds. The setting is not inherited either.
 
 ## The backend class — minimum viable shape
@@ -126,7 +126,7 @@ Consequences to design around:
 - `build()`: the synthesis entry point for your toolchain.
 - `init_<layer>` methods decorated with `@layer_optimizer`: set the attributes your kernels need. A case the
   kernels cannot handle is a limitation in the table, not an error raised here.
-  Watch for interactions with any wrapper your io_stream path uses — in the Vivado family the stream wrapper
+  Watch for interactions with any wrapper your io_stream path uses — in the Vitis family the stream wrapper
   branches on `strategy` and will force-pipeline a kernel that reaches the wrong branch.
 
 ## Prune aggressively

@@ -32,7 +32,7 @@ def test_resource_unrolled_parsing(test_case_id, strategy):
 # Tests a wide range of RF to ensure the unrolled resource kernel is correct
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 @pytest.mark.parametrize('reuse_factor', [1, 2, 4, 8, 16, 32, 48, 64, 96, 192])
-@pytest.mark.parametrize('backend', ['Vitis', 'Vivado'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 def test_resource_unrolled_dense(test_case_id, io_type, reuse_factor, backend):
     input_shape = (16,)
     X = np.random.rand(100, *input_shape)
@@ -87,7 +87,7 @@ def test_resource_unrolled_streaming_conv(test_case_id, dim, io_type, reuse_fact
     config['Model']['Strategy'] = 'ResourceUnrolled'
 
     output_dir = str(test_root_path / test_case_id)
-    hls_model = convert_from_keras_model(model, hls_config=config, output_dir=output_dir, backend='Vivado', io_type=io_type)
+    hls_model = convert_from_keras_model(model, hls_config=config, output_dir=output_dir, backend='Vitis', io_type=io_type)
 
     # Check if strategy was not overridden
     assert list(hls_model.get_layers())[1].get_attr('strategy') == 'resource_unrolled' if reuse_factor > 1 else 'latency'
@@ -99,7 +99,7 @@ def test_resource_unrolled_streaming_conv(test_case_id, dim, io_type, reuse_fact
 
 
 @pytest.mark.parametrize('rnn_layer', [SimpleRNN, LSTM, GRU])
-@pytest.mark.parametrize('backend', ['Vitis', 'Vivado'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 @pytest.mark.parametrize('static', [True, False])
 @pytest.mark.parametrize('reuse_factor', [1, 4, 32, 128])  # RF=128 also tests if setting closest RF works well
@@ -124,7 +124,7 @@ def test_resource_unrolled_rnn(test_case_id, rnn_layer, backend, io_type, static
     )
     keras_model.compile()
 
-    default_precision = 'ap_fixed<32, 16>' if backend in ['Vivado', 'Vitis'] else 'ac_fixed<32, 16, true>'
+    default_precision = 'ap_fixed<32, 16>' if backend in ['Vitis'] else 'ac_fixed<32, 16, true>'
     hls_config = config_from_keras_model(
         keras_model, granularity='name', default_precision=default_precision, backend=backend
     )

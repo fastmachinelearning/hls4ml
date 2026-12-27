@@ -9,7 +9,7 @@ import hls4ml
 test_root_path = Path(__file__).parent
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Catapult'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Catapult'])
 def test_keras_h5_loader(test_case_id, backend):
     input_shape = (10,)
     model = tf.keras.models.Sequential(
@@ -49,7 +49,7 @@ def test_convert_from_config_keras_files(test_case_id, model_files):
     config = {
         'OutputDir': str(output_dir),
         'ProjectName': 'myproject',
-        'Backend': 'Vivado',
+        'Backend': 'Vitis',
         'IOType': 'io_parallel',
         'HLSConfig': hls4ml.utils.config_from_keras_model(model, default_precision='fixed<32,16>'),
         'KerasH5': str(output_dir / 'model.h5'),
