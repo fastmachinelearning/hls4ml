@@ -78,7 +78,8 @@ def build_table(
             raw_log2_step = 0
             raw_range = [raw_x_min]
             break
-        raw_log2_step = math.ceil(math.log2((raw_x_max - raw_x_min) / (table_size - 1)))
+        # Every entry covers a whole step, including the last one
+        raw_log2_step = math.ceil(math.log2((raw_x_max - raw_x_min + 1) / table_size))
         if raw_log2_step < 0:
             raw_log2_step = 0
         raw_step = 2**raw_log2_step
