@@ -69,4 +69,4 @@
   extends: .pytest
   variables:
     CONDA_ENV: "hls4ml-testing-keras3"
-    EXTRA_DEPS: "[qkeras-v3]"
+    EXTRA_DEPS: "[qkeras-v3,xls]"
