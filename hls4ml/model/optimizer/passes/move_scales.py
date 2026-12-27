@@ -487,6 +487,8 @@ class ScaleDownConv(OptimizerPass):
             model.remove_node(in2)
 
         # after the big if-else above
+        if np.any(newbias):
+            new_attrs.pop('bias_precision', None)  # remove special bias precision settings
         new_attrs['scale_data'] = newscale
         new_attrs['bias_data'] = newbias
 

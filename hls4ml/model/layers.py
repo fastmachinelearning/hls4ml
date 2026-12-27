@@ -325,6 +325,10 @@ class Layer(Serializable):
         if var_name is None:
             var_name = name + '{index}'
 
+        if isinstance(precision, NamedType):
+            # Precisions stored as attributes are wrapped in a type, so copied attributes have one
+            precision = precision.precision
+
         if precision is None:
             precision, _ = self.model.config.get_precision(self, var=name)
         elif type_name is None:
