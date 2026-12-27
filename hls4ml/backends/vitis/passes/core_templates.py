@@ -208,6 +208,7 @@ activ_config_template = """struct {type}_config{index} : nnet::activ_config {{
 
 param_activ_config_template = """struct {type}_config{index} : nnet::activ_config {{
     static const unsigned n_in = {n_in};
+    static const unsigned n_filt = {n_filt};
     static const unsigned table_size = {table_size};
     static const unsigned io_type = nnet::{iotype};
     static const unsigned reuse_factor = {reuse};
@@ -273,6 +274,7 @@ class ParamActivationConfigTemplate(LayerConfigTemplate):
     def format(self, node):
         params = self._default_config_params(node)
         params['type'] = node.get_attr('activation')
+        params['n_filt'] = node.get_attr('n_filt', params['n_in'])  # number of stored weights
 
         return self.template.format(**params)
 

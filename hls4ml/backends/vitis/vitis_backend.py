@@ -34,6 +34,7 @@ from hls4ml.model.layers import (
     LayerNormalization,
     Pooling1D,
     Pooling2D,
+    PReLU,
     SeparableConv1D,
     SeparableConv2D,
     SimpleRNN,
@@ -214,6 +215,7 @@ class VitisBackend(FPGABackend):
             'vitis:distributed_arithmetic_einsum_codegen',
             'vitis:fuse_quantizer_into_d_a_layers',
             'vitis:process_fixed_point_quantizer_layer',
+            'vitis:compact_prelu_weights',
         ]
         optimization_flow = register_flow('optimize', optimization_passes, requires=[init_flow], backend=self.name)
 
@@ -809,6 +811,31 @@ class VitisBackend(FPGABackend):
     def init_embed(self, layer):
         if layer.attributes['n_in'] is None:
             raise Exception('Input length of Embedding layer must be specified.')
+
+    @layer_optimizer(PReLU)
+    def compact_prelu_weights(self, node):
+        """Store one PReLU weight per channel instead of one per element."""
+        # io_parallel only, the io_stream kernel still indexes one weight per element
+        if node.model.config.get_config_value('IOType') != 'io_parallel' or node.get_attr('n_filt') is not None:
+            return
+
+        var = node.get_weights('param')
+        data = np.asarray(var.data)
+        if data.size != np.prod(node.get_output_variable().shape):
+            return
+        channels = data.reshape(-1, data.shape[-1])
+        if not np.all(channels == channels[0]):
+            return
+        compact = channels[0].copy()
+        if np.all(compact == compact[0]):
+            compact = compact[:1]
+
+        var.data = compact
+        var.shape = list(compact.shape)
+        var.data_length = compact.size
+        var.nzeros = int(np.sum(compact == 0))
+        var.nonzeros = compact.size - var.nzeros
+        node.set_attr('n_filt', compact.size)
 
     @layer_optimizer(Softmax)
     def init_softmax(self, layer):
