@@ -13,7 +13,7 @@ def read_vivado_report(hls_dir, full_report=False):
     top_func_name = None
 
     if os.path.isfile(hls_dir + '/project.tcl'):
-        prj_dir, top_func_name, _ = _parse_project_script(hls_dir)
+        prj_dir, top_func_name = _parse_project_script(hls_dir)
 
     if prj_dir is None or top_func_name is None:
         print('Unable to read project data. Exiting.')
@@ -43,13 +43,8 @@ def _parse_project_script(path):
             if 'set project_name' in line:
                 top_func_name = line.split('"')[-2]
                 prj_dir = top_func_name + '_prj'
-            if 'set backend' in line:
-                backend_name = line.split('"')[-2]
 
-    if 'accelerator' in backend_name:
-        top_func_name += '_axi'
-
-    return prj_dir, top_func_name, backend_name
+    return prj_dir, top_func_name
 
 
 def _find_solutions(sln_dir):
@@ -129,10 +124,6 @@ def _show_cosim_report(cosim_file):
     with open(cosim_file) as f:
         print('CO-SIMULATION RESULT:')
         print(f.read())
-
-
-def _get_abs_and_percentage_values(unparsed_cell):
-    return int(unparsed_cell.split('(')[0]), float(unparsed_cell.split('(')[1].replace('%', '').replace(')', ''))
 
 
 def _parse_csynth_xml(syn_file):
@@ -302,10 +293,9 @@ def parse_vivado_report(hls_dir):
 
     prj_dir = None
     top_func_name = None
-    backend_name = None
 
     if os.path.isfile(hls_dir + '/project.tcl'):
-        prj_dir, top_func_name, backend_name = _parse_project_script(hls_dir)
+        prj_dir, top_func_name = _parse_project_script(hls_dir)
 
     if prj_dir is None or top_func_name is None:
         print('Unable to read project data. Exiting.')
@@ -423,57 +413,6 @@ def parse_vivado_report(hls_dir):
             report['CosimReport']['IntervalMax'] = cosim_transactions['InitiationInterval']['max']
             report['CosimReport']['IntervalAvg'] = cosim_transactions['InitiationInterval']['avg']
 
-    util_rpt_file = hls_dir + '/util.rpt'
-    if os.path.isfile(util_rpt_file):
-        implementation_report = {}
-        with open(util_rpt_file) as f:
-            for line in f.readlines():
-                if re.search(r'\(top\)', line):
-                    # Total LUTs | Logic LUTs | LUTRAMs | SRLs | FFs | RAMB36 | RAMB18 (|   URAM   )| DSP48 Blocks
-                    # skipping the first 2 unnecessary cells with [:2]
-                    results = [_get_abs_and_percentage_values(elem) for elem in line.replace('|', '').split()[2:]]
-                    implementation_report['TotLUTs'] = results[0][0]
-                    implementation_report['TotLUTs%'] = results[0][1]
-
-                    implementation_report['LogicLUTs'] = results[1][0]
-                    implementation_report['LogicLUTs%'] = results[1][1]
-
-                    implementation_report['LUTRAMs'] = results[2][0]
-                    implementation_report['LUTRAMs%'] = results[2][1]
-
-                    implementation_report['SRLs'] = results[3][0]
-                    implementation_report['SRLs%'] = results[3][1]
-
-                    implementation_report['FFs'] = results[4][0]
-                    implementation_report['FFs%'] = results[4][1]
-
-                    implementation_report['RAMB36s'] = results[5][0]
-                    implementation_report['RAMB36s%'] = results[5][1]
-
-                    implementation_report['RAMB18s'] = results[6][0]
-                    implementation_report['RAMB18s%'] = results[6][1]
-
-                    if len(results) == 9:
-                        implementation_report['URAMs'] = results[7][0]
-                        implementation_report['URAMs%'] = results[7][1]
-
-                        implementation_report['DSPs'] = results[8][0]
-                        implementation_report['DSPs%'] = results[8][1]
-                    else:
-                        implementation_report['DSPs'] = results[7][0]
-                        implementation_report['DSPs%'] = results[7][1]
-        report['ImplementationReport'] = implementation_report
-    elif 'accelerator' in backend_name:
-        print('Implementation report not found.')
-
-    project_name = prj_dir.removesuffix('_prj')
-    timing_report_file = (
-        f'{hls_dir}/{project_name}_vivado_accelerator/project_1.runs/impl_1/design_1_wrapper_timing_summary_routed.rpt'
-    )
-    if os.path.isfile(timing_report_file):
-        report['TimingReport'] = _parse_vivado_timing_summary(timing_report_file)
-    elif 'accelerator' in backend_name:
-        print('Timing report not found.')
     return report
 
 
@@ -747,63 +686,6 @@ def _make_report_body(report_dict, make_table_template, make_header_template):
         params['worst_latency'] = cosim_report['LatencyMax']
         params['interval_min'] = cosim_report['IntervalMin']
         params['interval_max'] = cosim_report['IntervalMax']
-
-        body = body.format(**params)
-
-    if 'ImplementationReport' in report_dict:
-        body += make_header_template('Implementation report')
-        area_rows = {
-            'Total LUTs': 'lut',
-            'Logic LUTs': 'logiclut',
-            'LUTRAM': 'lutram',
-            'SRLs': 'srl',
-            'FF': 'ff',
-            'RAMB18': 'bram18',
-            'RAMB36': 'bram36',
-            'DSP': 'dsp',
-            'URAM': 'uram',
-        }
-        body += make_table_template('Resource utilization', area_rows)
-
-        impl_report = report_dict['ImplementationReport']
-
-        params = {}
-        params['lut'] = f'{impl_report["TotLUTs"]} ({impl_report["TotLUTs%"]}%)'
-        params['logiclut'] = f'{impl_report["LogicLUTs"]} ({impl_report["LogicLUTs%"]}%)'
-        params['lutram'] = f'{impl_report["LUTRAMs"]} ({impl_report["LUTRAMs%"]}%)'
-        params['srl'] = f'{impl_report["SRLs"]} ({impl_report["SRLs%"]}%)'
-        params['ff'] = f'{impl_report["FFs"]} ({impl_report["FFs%"]}%)'
-        params['bram18'] = f'{impl_report["RAMB18s"]} ({impl_report["RAMB18s%"]}%)'
-        params['bram36'] = f'{impl_report["RAMB36s"]} ({impl_report["RAMB36s%"]}%)'
-        params['dsp'] = f'{impl_report["DSPs"]} ({impl_report["DSPs%"]}%)'
-        if 'URAMs' in impl_report:
-            params['uram'] = f'{impl_report["URAMs"]} ({impl_report["URAMs%"]}%)'
-        else:
-            params['uram'] = 'N/A'
-
-        body = body.format(**params)
-
-    if 'TimingReport' in report_dict:
-        body += make_header_template('Timing report')
-        perf_rows = {
-            'Worst Negative Slack (WNS)': 'wns',
-            'Total Negative Slack (TNS)': 'tns',
-            'Worst Hold Slack (WHS)': 'whs',
-            'Total Hold Slack (THS)': 'ths',
-            'Worst Pulse Width Slack (WPWS)': 'wpws',
-            'Total Pulse Width Slack (TPWS)': 'tpws',
-        }
-        body += make_table_template('Timing', perf_rows)
-
-        timing_report = report_dict['TimingReport']
-
-        params = {}
-        params['wns'] = round(timing_report['WNS'], 2)
-        params['tns'] = round(timing_report['TNS'], 2)
-        params['whs'] = round(timing_report['WHS'], 2)
-        params['ths'] = round(timing_report['THS'], 2)
-        params['wpws'] = round(timing_report['WPWS'], 2)
-        params['tpws'] = round(timing_report['TPWS'], 2)
 
         body = body.format(**params)
 

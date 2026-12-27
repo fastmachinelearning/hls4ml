@@ -367,7 +367,7 @@ class FPGABackend(Backend):
         """Check that softmax is along a supported axis, and canonicalize the last axis to -1.
 
         With io_stream, or with ``last_axis_only`` for a backend whose kernel has no n_outer and n_inner, only softmax
-        along the last axis is supported. With io_parallel, Vivado, Vitis and Altera also support other axes, as
+        along the last axis is supported. With io_parallel, Vitis and Altera also support other axes, as
         described by n_outer and n_inner; a different axis with n_outer and n_inner describing the last axis is
         rejected.
         """

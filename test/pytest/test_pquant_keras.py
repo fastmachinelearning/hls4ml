@@ -179,7 +179,7 @@ def get_shape(
 )
 @pytest.mark.parametrize('N', [1000])
 @pytest.mark.parametrize('io_type', ['io_parallel'])
-@pytest.mark.parametrize('backend', ['vivado', 'vitis'])
+@pytest.mark.parametrize('backend', ['vitis'])
 @pytest.mark.parametrize('use_hgq', [True, False])
 @pytest.mark.parametrize('strategy', ['latency', 'resource'])
 def test_syn_hlayers(layer, N: int, io_type: str, backend: str, use_hgq: bool, strategy: str):

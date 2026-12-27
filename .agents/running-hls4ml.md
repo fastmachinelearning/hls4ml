@@ -63,7 +63,7 @@ vendor toolchain. `build()` does that, and is a separate, much slower step.
 - **`granularity`** in `config_from_keras_model`: `'model'` (one set of keys for everything, the default),
   `'type'` (per layer class), `'name'` (per layer instance). Use `'name'` whenever a task involves setting
   anything per layer; the other two silently give you no place to put it.
-- **`backend`** defaults to `'Vivado'` in `convert_from_keras_model`, so it must be passed explicitly for
+- **`backend`** defaults to `'Vitis'` in `convert_from_keras_model`, so it must be passed explicitly for
   anything else, and passed to `config_from_keras_model` as well — the config helper asks the backend which
   attributes are configurable, so a config built without it lacks backend-specific keys.
 - **`io_type`** defaults to `'io_parallel'`. `'io_stream'` is a different code path in most layer families,
@@ -72,8 +72,8 @@ vendor toolchain. `build()` does that, and is a separate, much slower step.
   (Vitis: `xcvu13p-flga2577-2-e`, 5 ns, 27%). Any comparison must fix them explicitly.
 - **`default_precision`** accepts `'fixed<16,6>'` or a backend-specific spelling; `'auto'` is not allowed as
   the default, but individual layer types may be set to `'auto'` to be inferred.
-- Registered backends: `vivado`, `vivadoaccelerator`, `vitis`, `quartus`, `catapult`, `symbolicexpression`,
-  `altera`, `libero`. `hls4ml.backends.get_available_backends()` lists them.
+- Registered backends: `vitis`, `vitisunified`, `coyote`, `catapult`, `symbolicexpression`, `altera`,
+  `libero`, `xls`. `hls4ml.backends.get_available_backends()` lists them.
 
 ## What the numbers should look like
 

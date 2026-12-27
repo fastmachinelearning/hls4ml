@@ -70,7 +70,7 @@ def test_hgq2_dead_channels_stay_zero():
     assert b[3] == 0 and i[3] == 0
     assert (b >= 0).all()
 
-    mask_fn = generate_mask_fn('mask', (8,), *(a.reshape(1, 8) for a in (k, b, i)), 'RND', 'SAT', 'vivado')
+    mask_fn = generate_mask_fn('mask', (8,), *(a.reshape(1, 8) for a in (k, b, i)), 'RND', 'SAT', 'vitis')
     assert 'out[3] = 0;' in mask_fn
 
 
@@ -87,7 +87,7 @@ def _dead_quantizer_model():
     return model
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
 def test_hgq2_dead_quantizer_outputs_zero(test_case_id, backend):
     """A homogeneous quantizer trained to a negative total bitwidth outputs zero, which no fused type can carry."""
     model = _dead_quantizer_model()
@@ -106,7 +106,6 @@ def test_hgq2_dead_quantizer_outputs_zero(test_case_id, backend):
 @pytest.mark.parametrize(
     'backend, io_type, reason',
     [
-        ('Vivado', 'io_stream', r'Vivado\.FixedPointQuantizer\.io_type'),
         ('Vitis', 'io_stream', r'Vitis\.FixedPointQuantizer\.io_type'),
         ('Altera', 'io_stream', r'dense_iq: the quantizer has total bitwidth <= 0 everywhere'),
         ('Catapult', 'io_parallel', r'Catapult\.FixedPointQuantizer, the layer is not supported'),

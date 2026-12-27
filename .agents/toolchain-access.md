@@ -1,7 +1,7 @@
 ---
 name: toolchain-access
 description: >-
-  Find, select and run the vendor toolchain an hls4ml backend needs (Vitis, Vivado, Quartus, Altera and
+  Find, select and run the vendor toolchain an hls4ml backend needs (Vitis, Quartus, Altera and
   others), including when the tool is not installed on the host. Use whenever you need to synthesize or build
   an hls4ml project, choose a tool version, launch a long build, or when a build fails with "installation not
   found". Covers what each backend looks for, where a toolchain can come from, writing wrappers, version
@@ -21,7 +21,6 @@ installation, a module, or a wrapper script.
 | Backend | Command it looks for | What `build()` runs |
 | --- | --- | --- |
 | Vitis | `vitis-run` | `vitis-run --tcl build_prj.tcl --mode hls` |
-| Vivado | `vivado_hls` | `vivado_hls -f build_prj.tcl "reset=… csim=… …"` |
 | Quartus | `quartus_sh` | `make <project>-fpga` in the project directory |
 | Altera | the compiler toolchain used by the generated build files | `make <build_type>` in the build directory |
 

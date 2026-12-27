@@ -22,7 +22,7 @@ hls4ml_description = """
 def main():
     warnings.warn(
         'The hls4ml command line interface is deprecated and will be removed after hls4ml 1.4.0, together with the '
-        'Keras 2 frontend and the Vivado backend. Use the Python API instead.',
+        'Keras 2 frontend. Use the Python API instead.',
         FutureWarning,
         stacklevel=2,
     )
@@ -48,7 +48,7 @@ def main():
     config_parser.add_argument('-d', '--dir', help='Project output directory', default='my-hls-test')
     config_parser.add_argument('-f', '--fpga', help='FPGA part', default='xcvu13p-flga2577-2-e')
     config_parser.add_argument('-bo', '--board', help='Board used.', default='pynq-z2')
-    config_parser.add_argument('-ba', '--backend', help='Backend to use (e.g. Vitis, VivadoAccelerator)', default='Vitis')
+    config_parser.add_argument('-ba', '--backend', help='Backend to use (e.g. Vitis, VitisUnified)', default='Vitis')
     config_parser.add_argument('-c', '--clock', help='Clock frequency (ns)', type=int, default=5)
     config_parser.add_argument(
         '-g', '--granularity', help='Granularity of configuration. One of "model", "type" or "name"', default='model'
@@ -164,7 +164,6 @@ def _build(args, extra_args):
         sys.exit(1)
 
     backend_map = {}
-    backend_map['vivado'] = _build_vivado
     backend_map['vitis'] = _build_vitis
 
     backend = yamlConfig.get('Backend')
@@ -221,21 +220,6 @@ def _parse_build_options(args, extra_args):
         opts.update(csim=True, synth=True, cosim=True, validation=True, export=True, vsynth=True)
 
     return {name: int(value) for name, value in opts.items()}
-
-
-def _build_vivado(args, extra_args):
-    opts = _parse_build_options(args, extra_args)
-
-    # Check if vivado_hls is available
-    if 'linux' in sys.platform or 'darwin' in sys.platform:
-        found = os.system('command -v vivado_hls > /dev/null')
-        if found != 0:
-            print('Vivado HLS installation not found. Make sure "vivado_hls" is on PATH.')
-            sys.exit(1)
-
-    # Every option is given, so none is taken from the build_opt.tcl left by an earlier build() from Python
-    tcl_args = ' '.join(f'{name}={value}' for name, value in opts.items())
-    os.system(f'cd {args.project} && vivado_hls -f build_prj.tcl "{tcl_args}"')
 
 
 def _build_vitis(args, extra_args):

@@ -2,7 +2,7 @@
 name: kernels
 description: >-
   Write or modify hls4ml's C++ compute kernels. Use whenever the task touches a backend's nnet_utils headers
-  or adds the kernel behind a Strategy. The kernel-contract sections describe the Vivado/Vitis family
+  or adds the kernel behind a Strategy. The kernel-contract sections describe the Vitis family
   convention, which other backends follow only partly; the closing section says what holds for a backend that
   looks nothing like it. For the types flowing through these kernels, see precision-and-debugging.md.
 globs:
@@ -15,12 +15,12 @@ Paths are relative to the package directory `hls4ml/hls4ml/`.
 
 ## Scope: how much of this is a convention, not a rule
 
-The C++ side is **not uniform across backends**. What follows describes the Vivado/Vitis convention, which
+The C++ side is **not uniform across backends**. What follows describes the Vitis convention, which
 Libero follows closely and Catapult partly. Check the backend you are actually working on:
 
 | Backend | `strategy` in the config struct | `kernel` typedef dispatch | header location | Dense weight layout |
 | --- | --- | --- | --- | --- |
-| Vivado, Vitis, Libero | yes | yes | `templates/<b>/nnet_utils/` | native `weights[i*n_out+j]` |
+| Vitis, Libero | yes | yes | `templates/<b>/nnet_utils/` | native `weights[i*n_out+j]` |
 | Catapult | yes | no (branches inside the header) | `templates/<b>/nnet_utils/` | native |
 | Quartus, Altera | no | no (`dense_rf_gt` / `dense_rf_lt` chosen by reuse factor) | `templates/<b>/firmware/nnet_utils/` | padded and rounded, `reuse_factor_rounded * block_factor_rounded` |
 | symbolic | no nnet_utils at all | | | |
@@ -31,7 +31,7 @@ kinds in `backends/altera/altera_template.py`. A backend under development may s
 So: read the target backend's own `nnet_common.h` and `nnet_dense.h` before assuming any of the sections
 below. If the backend has no such files, skip to "If your backend does not look like this" at the end.
 
-## The kernel contract (Vivado/Vitis family)
+## The kernel contract (Vitis family)
 
 Kernels live in `templates/<backend>/nnet_utils/*.h` and are copied verbatim into
 `<output_dir>/firmware/nnet_utils/` by the writer's `write_nnet_utils`. A backend can add a file from
@@ -59,7 +59,7 @@ nnet::dense<input_t, layer2_t, config2>(input, layer2_out, w2, b2);
   method of the fixed signature `(data[n_in], res[n_out], weights[n_in*n_out], biases[n_out])`.
   `Conv1DKernel` and `DepthwiseDenseKernel` follow the same pattern.
 - A new kernel is therefore three things: the class in a header, a `dense_function` branch in the config
-  template (`backends/vivado/passes/core_templates.py`), and an `init_dense` branch that sets `strategy`.
+  template (`backends/vitis/passes/core_templates.py`), and an `init_dense` branch that sets `strategy`.
 - Dense weight layout in this family is `weights[i * n_out + j]` (input-major), exactly as the frontend
   produced it. This is a per-backend decision, not a global one — Quartus and Altera pass a padded, rounded
   layout instead. If your kernel wants a different layout, rearrange it in a pass, not at runtime.
@@ -73,7 +73,7 @@ nnet::dense<input_t, layer2_t, config2>(input, layer2_out, w2, b2);
 
 ## io_parallel and io_stream
 
-Two io types with these two representations is a Vivado-family arrangement. Altera carries data in pipes
+Two io types with these two representations is a Vitis-family arrangement. Altera carries data in pipes
 instead, and a new backend may define something else entirely.
 
 - **io_parallel:** tensors are plain C arrays, partitioned by a pragma chosen in `transform_types.py`. The
@@ -86,7 +86,7 @@ instead, and a new backend may define something else entirely.
   `dense_latency_wrapper`, which carries `#pragma HLS PIPELINE II=CONFIG_T::reuse_factor` and therefore fully
   unrolls whatever kernel is underneath. A dataflow-style kernel must reach the `resource` branch, or its
   cost model is destroyed. When adding a strategy, check every place that compares against
-  `nnet::latency` or `nnet::resource`, including `backends/vivado/passes/pipeline_style.py`.
+  `nnet::latency` or `nnet::resource`, including `backends/vitis/passes/pipeline_style.py`.
 
 ## Dense is the simplest kernel, not a representative one
 
@@ -143,21 +143,21 @@ synthesis crashes rather than reporting an error, try a smaller factor, `ARRAY_P
 
 ## If your backend does not look like this
 
-For a backend under development, or one of the non-Vivado backends, treat everything above as one worked
+For a backend under development, or one of the non-Vitis backends, treat everything above as one worked
 example rather than a specification. Only the Python-side contract is fixed, and it is short:
 
-- Each node must end up with the attributes the backend's own writer reads. For the Vivado family those are
+- Each node must end up with the attributes the backend's own writer reads. For the Vitis family those are
   `config_cpp` and `function_cpp`; Altera adds `stream_function_cpp` and `task_sequence_cpp` through its own
   `Template` subclasses in `backends/altera/altera_template.py`. **Defining new template kinds is a supported
   extension point**, not a workaround — subclass `Template` with your own `attribute_name`.
 - The backend must supply variable and type converters that turn `TensorVariable` and `NamedType` into
   whatever its language needs, applied by its own `transform_types` pass. Arrays and `hls::stream` are the
-  Vivado answer; pipes are the Altera answer; a new backend may have a third.
+  Vitis answer; pipes are the Altera answer; a new backend may have a third.
 - The writer is registered per backend and may emit any layout it wants. There is no required project
   structure, only the one each writer creates.
 - Everything else — the `nnet::` namespace, `nnet_common.h`, the strategy enum, the `kernel` typedef, the
   `dense_config` base struct, io_parallel and io_stream as the only two io types — is a convention of the
-  Vivado family that other backends adopt as far as it suits them.
+  Vitis family that other backends adopt as far as it suits them.
 
 When shared machinery does not fit a new backend, the intended response is for that backend to define its
 own version, not to bend the design to what the shared code allows. Say out loud which convention you are
@@ -169,7 +169,7 @@ diverging from and why.
   argument makes the tool infer a limited-port memory interface, throttling whichever kernel reads more
   weights per cycle. Compare through real hls4ml, where the scaffolding around both kernels is identical;
   see [**evaluating implementations**](evaluating-implementations.md).
-- Do not carry a Vivado/Vitis convention into another backend without checking it there. The `strategy`
+- Do not carry a Vitis convention into another backend without checking it there. The `strategy`
   field, the `kernel` typedef, the header path and the weight layout all differ across backends already.
 - Do not generalize from Dense. Check whether the family you are touching has a separate io_stream
   implementation, generated per-layer code, several inputs, or several weight sets.

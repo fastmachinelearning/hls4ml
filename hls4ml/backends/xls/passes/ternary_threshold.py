@@ -7,7 +7,7 @@ from hls4ml.model.optimizer import OptimizerPass
 class MergeTernaryThreshold(OptimizerPass):
     """Moves the scale that extract_ternary_threshold puts before a ternary activation back into its threshold.
 
-    Vivado, Catapult and Altera fold the scale into a BatchNormalizationQuantizedTanh layer. As a separate layer, it
+    Vitis, Catapult and Altera fold the scale into a BatchNormalizationQuantizedTanh layer. As a separate layer, it
     would round the threshold to the precision of the scale and could overflow the type of its output.
     """
 

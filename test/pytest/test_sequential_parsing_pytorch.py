@@ -51,7 +51,7 @@ class SeqModelNamedLayers(nn.Module):
         return output
 
 
-@pytest.mark.parametrize('backend', ['Vivado'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('io_type', ['io_parallel'])
 @pytest.mark.parametrize('named_layers', [True, False])
 def test_unnamed_seq(test_case_id, backend, io_type, named_layers):
@@ -65,7 +65,7 @@ def test_unnamed_seq(test_case_id, backend, io_type, named_layers):
     convert_from_pytorch_model(model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type)
 
 
-@pytest.mark.parametrize('backend', ['Vivado'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('io_type', ['io_parallel'])
 @pytest.mark.parametrize('named_layers', [True, False])
 def test_named_seq(test_case_id, backend, io_type, named_layers):

@@ -1,15 +1,15 @@
-============
-Vivado/Vitis
-============
+=====
+Vitis
+=====
 
-The **Vivado** and **Vitis** backends are intended for use with AMD/Xilinx FPGAs. The **Vivado** backend targets the discontinued ``Vivado HLS`` compiler, while
-the **Vitis** backend targets the ``Vitis HLS`` compiler. Both are designed to produce IP for incorporation in ``Vivado`` designs. (See :doc:`VitisUnified <vitis_unified>`
-for generating easily-deployable models with ``Vitis``.) The ``Vitis`` accelerator flow is not directly supported, though HLS code produced with the **Vitis**
+The **Vitis** backend is intended for use with AMD/Xilinx FPGAs. It targets the ``Vitis HLS`` compiler and is designed to produce IP for incorporation in
+``Vivado`` designs. (See :doc:`VitisUnified <vitis_unified>` for generating easily-deployable models with ``Vitis``.) The ``Vitis`` accelerator flow is not directly supported, though HLS code produced with the **Vitis**
 backend can be easily incorporated into a Vitis kernel.
 
-.. warning::
-    The **Vivado** backend is deprecated and will be removed after ``hls4ml`` 1.4.0. Use the **Vitis** backend for designs that target AMD/Xilinx FPGAs;
-    new ``hls4ml`` developments are not necessarily backported to the **Vivado** backend.
+.. note::
+    The **Vivado** and **VivadoAccelerator** backends were removed after ``hls4ml`` 1.4.0. Use the **Vitis** backend in place of **Vivado**, and the
+    :doc:`VitisUnified <vitis_unified>` backend in place of **VivadoAccelerator**. The discontinued ``Vivado HLS`` compiler is only supported by
+    ``hls4ml`` 1.4.0 and older.
 
 Known issues
 ============
@@ -18,9 +18,6 @@ Known issues
   they use ``io_stream`` and the ``Latency`` strategy, or the ``Resource`` strategy with a reuse factor of 1. ``Vitis HLS`` 2024.1 is not affected. With
   2023.2, raising the clock uncertainty to 35% (``clock_uncertainty='35%'``) was enough for the models tested, at the cost of one to three extra
   clock cycles per time step.
-* With ``Vivado HLS`` 2020.1, ``Conv1DTranspose`` and ``Conv2DTranspose`` layers with the ``Latency`` strategy may not meet the target clock at the
-  default clock uncertainty. Raising the clock uncertainty to 27% (``clock_uncertainty='27%'``) was enough for most of the models tested, though some
-  layers required more. The same can happen with ``io_stream`` and the ``Resource`` strategy at a small reuse factor. ``Vitis HLS`` 2024.1 is not affected.
 * With ``Vitis HLS`` 2024.1, the ``io_stream`` implementation of ``Conv1DTranspose`` and ``Conv2DTranspose`` takes one clock cycle more per input
   than the interval given in :ref:`Transposed convolution` in some layers where the first of its two processes is the slower one.
 * The following are not supported with ``Vitis HLS`` 2025.1:
@@ -41,8 +38,7 @@ time. See :doc:`Fused Strategy <../advanced/fused>`.
 Vivado synthesis and place and route
 ====================================
 
-``build(vsynth=True)`` synthesizes the HLS design with Vivado, and ``build(pnr=True)`` also places and routes it. This works the same for the **Vivado**,
-**Vitis** and :doc:`VivadoAccelerator <accelerator>` backends; for VivadoAccelerator the AXI wrapper ``<project_name>_axi`` is synthesized. The design is
-synthesized alone, out of context, and only the clock is constrained. The slack therefore covers the paths between registers of the design, not the paths
+``build(vsynth=True)`` synthesizes the HLS design with Vivado, and ``build(pnr=True)`` also places and routes it. The design is synthesized alone, out of
+context, and only the clock is constrained. The slack therefore covers the paths between registers of the design, not the paths
 from its input ports or to its output ports. After place and route, the slack includes the delay and skew of the clock from the first clock buffer site of
 the device; another site changes it a little.

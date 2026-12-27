@@ -23,14 +23,9 @@ strides2d_options = [(1, 1), (2, 2)]
     [
         ('Altera', 'io_parallel', 'resource', 1),
         ('Altera', 'io_stream', 'resource', 1),
-        ('Vivado', 'io_parallel', 'resource', 1),
         ('Vitis', 'io_parallel', 'resource', 1),
-        ('Vivado', 'io_parallel', 'latency', 1),
         ('Vitis', 'io_parallel', 'latency', 1),
-        ('Vivado', 'io_parallel', 'latency', 14),
         ('Vitis', 'io_parallel', 'latency', 14),
-        ('Vivado', 'io_stream', 'latency', 1),
-        ('Vivado', 'io_stream', 'resource', 1),
         ('Vitis', 'io_stream', 'latency', 1),
         ('Vitis', 'io_stream', 'resource', 1),
         ('Catapult', 'io_stream', 'latency', 1),
@@ -90,10 +85,10 @@ def test_pointwiseconv1d(test_case_id, chans, padds, strides, backend, io_type, 
     [
         ('Altera', 'io_parallel', 'resource'),
         ('Altera', 'io_stream', 'resource'),
-        ('Vivado', 'io_parallel', 'resource'),
-        ('Vivado', 'io_parallel', 'latency'),
-        ('Vivado', 'io_stream', 'latency'),
-        ('Vivado', 'io_stream', 'resource'),
+        ('Vitis', 'io_parallel', 'resource'),
+        ('Vitis', 'io_parallel', 'latency'),
+        ('Vitis', 'io_stream', 'latency'),
+        ('Vitis', 'io_stream', 'resource'),
         ('Catapult', 'io_stream', 'latency'),
         ('Catapult', 'io_stream', 'resource'),
         ('XLS', 'io_parallel', 'latency'),
@@ -161,7 +156,7 @@ def test_pointwise_config(test_case_id, strategy):
 
     model.compile(optimizer='adam', loss='mse')
 
-    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vivado')
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vitis')
     config['Model']['Strategy'] = strategy
     config['LayerName']['conv2d_1x1']['Strategy'] = strategy  # Will fail if the strategy is not lowercase
     output_dir = str(test_root_path / test_case_id)

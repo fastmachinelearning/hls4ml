@@ -48,7 +48,7 @@ def _find(hls_model, cls, name):
     return next(node for node in hls_model.graph.values() if isinstance(node, cls) and node.name == name)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
 @pytest.mark.parametrize('n_chan, groups', [(16, 16), (16, 4), (16, 1)], ids=['depthwise', 'grouped', 'dense'])
 def test_bit_exact_grouped_conv1d(test_case_id, backend, n_chan, groups):
     with QuantizerConfigScope(f0=4, i0=4):
@@ -75,7 +75,7 @@ def test_bit_exact_grouped_conv1d(test_case_id, backend, n_chan, groups):
         _assert_exactly_representable(r_keras, *produce_kif(conv))
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
 @pytest.mark.parametrize('n_chan, groups', [(4, 4), (4, 2), (4, 1)], ids=['depthwise', 'grouped', 'dense'])
 def test_bit_exact_grouped_conv2d(test_case_id, backend, n_chan, groups):
     with QuantizerConfigScope(f0=4, i0=4):

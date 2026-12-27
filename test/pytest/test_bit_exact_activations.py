@@ -35,7 +35,7 @@ kernel_initializers = {
 }
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 @pytest.mark.parametrize('activation', activations)
 def test_bit_exact_activation(test_case_id, activation, io_type, backend):
@@ -67,7 +67,7 @@ def test_bit_exact_activation(test_case_id, activation, io_type, backend):
             assert out_var.type.precision.integer < 8
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
 @pytest.mark.parametrize('activation', ['softplus', 'selu'])
 def test_bit_exact_wide_input(test_case_id, activation, backend):
     """A 16-bit input gives a table of 65536 entries, which a signed 16-bit index can't address."""

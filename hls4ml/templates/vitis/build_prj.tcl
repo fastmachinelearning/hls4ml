@@ -48,71 +48,6 @@ proc remove_recursive_log_wave {} {
     file rename -force $temp $filename
 }
 
-proc add_vcd_instructions_tcl {} {
-    set tcldir [file dirname [info script]]
-    source [file join $tcldir project.tcl]
-
-    set filename ${project_name}_prj/solution1/sim/verilog/${project_name}.tcl
-    set timestamp [clock format [clock seconds] -format {%Y%m%d%H%M%S}]
-    set temp     $filename.new.$timestamp
-    # set backup   $filename.bak.$timestamp
-
-    set in  [open $filename r]
-    set out [open $temp     w]
-
-    # line-by-line, read the original file
-    while {[gets $in line] != -1} {
-        if {[string equal "$line" "log_wave -r /"]} {
-            set line {source "../../../../project.tcl"
-                if {[string equal "$backend" "vivadoaccelerator"]} {
-                    current_scope [get_scopes -regex "/apatb_${project_name}_axi_top/AESL_inst_${project_name}_axi/${project_name}_U0.*"]
-                    set scopes [get_scopes -regexp {layer(\d*)_.*data_0_V_U.*}]
-                    append scopes { }
-                    current_scope "/apatb_${project_name}_axi_top/AESL_inst_${project_name}_axi"
-                    append scopes [get_scopes -regexp {(in_local_V_data.*_0_.*)}]
-                    append scopes { }
-                    append scopes [get_scopes -regexp {(out_local_V_data.*_0_.*)}]
-                } else {
-                    current_scope [get_scopes -regex "/apatb_${project_name}_top/AESL_inst_${project_name}"]
-                    set scopes [get_scopes -regexp {layer(\d*)_.*data_0_V_U.*}]
-                }
-                open_vcd fifo_opt.vcd
-                foreach scope $scopes {
-                    current_scope $scope
-                    if {[catch [get_objects usedw]] == 0} {
-                        puts "$scope skipped"
-                        continue
-                    }
-                    set usedw [get_objects usedw]
-                    set depth [get_objects DEPTH]
-                    add_wave $usedw
-                    log_vcd $usedw
-                    log_wave $usedw
-                    add_wave $depth
-                    log_vcd $depth
-                    log_wave $depth
-                }
-            }
-        }
-
-        if {[string equal "$line" "quit"]} {
-            set line {flush_vcd
-                close_vcd
-                quit
-            }
-        }
-        # then write the transformed line
-        puts $out $line
-    }
-
-    close $in
-    close $out
-
-    # move the new data to the proper filename
-    file delete -force $filename
-    file rename -force $temp $filename
-}
-
 proc report_time { op_name time_start time_end } {
     set time_taken [expr $time_end - $time_start]
     set time_s [expr ($time_taken / 1000) % 60]
@@ -197,14 +132,6 @@ if {$opt(cosim)} {
 
     cosim_design -trace_level all -setup
 
-    if {$opt(fifo_opt)} {
-        puts "\[hls4ml\] - FIFO optimization started"
-
-        if {[string equal "$backend" "vivado"] || [string equal $backend "vivadoaccelerator"]} {
-            add_vcd_instructions_tcl
-        }
-    }
-
     remove_recursive_log_wave
     set old_pwd [pwd]
     cd ${project_name}_prj/solution1/sim/verilog/
@@ -213,11 +140,7 @@ if {$opt(cosim)} {
 
     set time_end [clock clicks -milliseconds]
     puts "INFO:"
-    if {[string equal "$backend" "vivadoaccelerator"]} {
-        puts [read [open ${project_name}_prj/solution1/sim/report/${project_name}_axi_cosim.rpt r]]
-    } else {
-        puts [read [open ${project_name}_prj/solution1/sim/report/${project_name}_cosim.rpt r]]
-    }
+    puts [read [open ${project_name}_prj/solution1/sim/report/${project_name}_cosim.rpt r]]
     report_time "C/RTL SIMULATION" $time_start $time_end
 }
 

@@ -464,34 +464,6 @@ def test_pooling_type_validation():
         IndexedPoolingLayer(use_3d_conv=False, pooling_type='median', temporal_pool_size=1, name='pool_1')
 
 
-@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
-def test_vivado_backend(test_case_id, io_type):
-    neighbor_indices = _circular_neighbor_map(with_border=True)
-
-    inp = tf.keras.Input(shape=(N_PIXELS, N_FEATURES), name='input_1')
-    x = NeighborGatherLayer(neighbor_indices=neighbor_indices, use_3d_conv=False, name='gather_1')(inp)
-    x = IndexedConvolutionLayer(use_3d_conv=False, temporal_kernel_size=1, filters=N_FILT_1, name='conv_1')(x)
-    x = NeighborGatherLayer(neighbor_indices=neighbor_indices, use_3d_conv=False, name='gather_2')(x)
-    x = IndexedPoolingLayer(use_3d_conv=False, pooling_type='max', temporal_pool_size=1, name='pool_1')(x)
-    x = tf.keras.layers.GlobalAveragePooling1D(name='gap')(x)
-    x = tf.keras.layers.Dense(2, activation='linear', name='output_dense')(x)
-    kmodel = tf.keras.Model(inputs=inp, outputs=x)
-
-    hls_config = hls4ml.utils.config_from_keras_model(
-        kmodel, granularity='name', backend='Vivado', default_precision='fixed<24,12>'
-    )
-    hmodel = hls4ml.converters.convert_from_keras_model(
-        kmodel, output_dir=str(test_root_path / test_case_id), backend='Vivado', io_type=io_type, hls_config=hls_config
-    )
-    hmodel.compile()
-
-    rng = np.random.default_rng(42)
-    x_test = rng.standard_normal((4, N_PIXELS, N_FEATURES)).astype(np.float32)
-    y_keras = kmodel.predict(x_test, verbose=0)
-    y_hls = hmodel.predict(x_test).reshape(y_keras.shape)
-    np.testing.assert_allclose(y_keras, y_hls, rtol=0, atol=0.1, verbose=True)
-
-
 @pytest.mark.parametrize('pack_neighbors', [False, True])
 def test_gather_result_precision_io_stream(test_case_id, pack_neighbors):
     """In io_stream the gather output can have a different precision from its input."""

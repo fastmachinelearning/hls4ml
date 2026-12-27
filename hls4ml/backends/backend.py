@@ -265,6 +265,16 @@ def get_backend(name):
             'The oneAPI backend has been replaced by the Altera backend. '
             'Please switch to using the Altera HLS IP Gen compiler or use hls4ml version 1.3.0 or older.'
         )
+    if name.lower() == 'vivado':
+        raise Exception(
+            "The Vivado backend has been removed. Use the Vitis backend instead (backend='Vitis'), "
+            'or hls4ml version 1.4.0 or older.'
+        )
+    if name.lower() == 'vivadoaccelerator':
+        raise Exception(
+            'The VivadoAccelerator backend has been removed. Use the VitisUnified backend instead '
+            "(backend='VitisUnified'), or hls4ml version 1.4.0 or older."
+        )
     return backend_map[name.lower()]
 
 

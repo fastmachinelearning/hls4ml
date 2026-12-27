@@ -162,30 +162,18 @@ def create_model_accuracy(rnn_layer, return_sequences):
     'rnn_layer, backend, io_type, strategy',
     [
         (SimpleRNN, 'Altera', 'io_parallel', 'resource'),
-        (SimpleRNN, 'Vivado', 'io_parallel', 'resource'),
-        (SimpleRNN, 'Vivado', 'io_parallel', 'latency'),
         (SimpleRNN, 'Vitis', 'io_parallel', 'resource'),
         (SimpleRNN, 'Vitis', 'io_parallel', 'latency'),
-        (SimpleRNN, 'Vivado', 'io_stream', 'resource'),
-        (SimpleRNN, 'Vivado', 'io_stream', 'latency'),
         (SimpleRNN, 'Vitis', 'io_stream', 'resource'),
         (SimpleRNN, 'Vitis', 'io_stream', 'latency'),
-        (LSTM, 'Vivado', 'io_parallel', 'resource'),
-        (LSTM, 'Vivado', 'io_parallel', 'latency'),
         (LSTM, 'Vitis', 'io_parallel', 'resource'),
         (LSTM, 'Vitis', 'io_parallel', 'latency'),
         (LSTM, 'Altera', 'io_parallel', 'resource'),
-        (LSTM, 'Vivado', 'io_stream', 'resource'),
-        (LSTM, 'Vivado', 'io_stream', 'latency'),
         (LSTM, 'Vitis', 'io_stream', 'resource'),
         (LSTM, 'Vitis', 'io_stream', 'latency'),
-        (GRU, 'Vivado', 'io_parallel', 'resource'),
-        (GRU, 'Vivado', 'io_parallel', 'latency'),
         (GRU, 'Vitis', 'io_parallel', 'resource'),
         (GRU, 'Vitis', 'io_parallel', 'latency'),
         (GRU, 'Altera', 'io_parallel', 'resource'),
-        (GRU, 'Vivado', 'io_stream', 'resource'),
-        (GRU, 'Vivado', 'io_stream', 'latency'),
         (GRU, 'Vitis', 'io_stream', 'resource'),
         (GRU, 'Vitis', 'io_stream', 'latency'),
         (GRU, 'Altera', 'io_stream', 'resource'),
@@ -197,37 +185,23 @@ def create_model_accuracy(rnn_layer, return_sequences):
         (GRU, 'Catapult', 'io_parallel', 'latency'),
         (GRU, 'Catapult', 'io_stream', 'resource'),
         (GRU, 'Catapult', 'io_stream', 'latency'),
-        (Bidirectional, 'Vivado', 'io_parallel', 'resource'),
-        (Bidirectional, 'Vivado', 'io_parallel', 'latency'),
         (Bidirectional, 'Vitis', 'io_parallel', 'resource'),
         (Bidirectional, 'Vitis', 'io_parallel', 'latency'),
     ],
     ids=[
         'SimpleRNN-Altera-io_parallel-resource',
-        'SimpleRNN-Vivado-io_parallel-resource',
-        'SimpleRNN-Vivado-io_parallel-latency',
         'SimpleRNN-Vitis-io_parallel-resource',
         'SimpleRNN-Vitis-io_parallel-latency',
-        'SimpleRNN-Vivado-io_stream-resource',
-        'SimpleRNN-Vivado-io_stream-latency',
         'SimpleRNN-Vitis-io_stream-resource',
         'SimpleRNN-Vitis-io_stream-latency',
-        'LSTM-Vivado-io_parallel-resource',
-        'LSTM-Vivado-io_parallel-latency',
         'LSTM-Vitis-io_parallel-resource',
         'LSTM-Vitis-io_parallel-latency',
         'LSTM-Altera-io_parallel-resource',
-        'LSTM-Vivado-io_stream-resource',
-        'LSTM-Vivado-io_stream-latency',
         'LSTM-Vitis-io_stream-resource',
         'LSTM-Vitis-io_stream-latency',
-        'GRU-Vivado-io_parallel-resource',
-        'GRU-Vivado-io_parallel-latency',
         'GRU-Vitis-io_parallel-resource',
         'GRU-Vitis-io_parallel-latency',
         'GRU-Altera-io_parallel-resource',
-        'GRU-Vivado-io_stream-resource',
-        'GRU-Vivado-io_stream-latency',
         'GRU-Vitis-io_stream-resource',
         'GRU-Vitis-io_stream-latency',
         'GRU-Altera-io_stream-resource',
@@ -239,8 +213,6 @@ def create_model_accuracy(rnn_layer, return_sequences):
         'GRU-Catapult-io_parallel-latency',
         'GRU-Catapult-io_stream-resource',
         'GRU-Catapult-io_stream-latency',
-        'Bidirectional-Vivado-io_parallel-resource',
-        'Bidirectional-Vivado-io_parallel-latency',
         'Bidirectional-Vitis-io_parallel-resource',
         'Bidirectional-Vitis-io_parallel-latency',
     ],
@@ -258,7 +230,7 @@ def test_rnn_accuracy(test_case_id, rnn_layer, return_sequences, backend, io_typ
     )
     hls_config['LayerName'][layer_name]['static'] = static
     hls_config['LayerName'][layer_name]['Strategy'] = strategy
-    if rnn_layer is SimpleRNN and backend in ['Vivado', 'Vitis']:
+    if rnn_layer is SimpleRNN and backend in ['Vitis']:
         # The SimpleRNN state is the output of the tanh lookup table, so the table's error adds up over the time steps
         hls_config['LayerName'][layer_name]['TableSize'] = 4096
     output_dir = str(test_root_path / test_case_id)
@@ -274,7 +246,7 @@ def test_rnn_accuracy(test_case_id, rnn_layer, return_sequences, backend, io_typ
 
 
 @pytest.mark.parametrize('rnn_layer', [SimpleRNN, LSTM, GRU], ids=['SimpleRNN', 'LSTM', 'GRU'])
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 @pytest.mark.parametrize('static', [True, False])
 def test_rnn_mixed_precision(test_case_id, rnn_layer, backend, io_type, static):
@@ -321,7 +293,7 @@ def create_model_reuse(rnn_layer):
     [(SimpleRNN, 20), (LSTM, 20), (GRU, 20), (Bidirectional, 4), (Bidirectional, 12)],
     ids=['SimpleRNN-20', 'LSTM-20', 'GRU-20', 'Bidirectional-4', 'Bidirectional-12'],
 )
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 def test_rnn_resource_reuse_factor(test_case_id, rnn_layer, reuse_factor, backend):
     """The resource strategy gives the same results as the latency strategy when the reuse factor is neither a divisor
     nor a multiple of the number of units, so the units are computed in groups over several cycles: four units for five
@@ -371,7 +343,7 @@ def test_rnn_resource_schedule(test_case_id, rnn_layer, reuse_factor, expected):
     """
 
     model = create_model_reuse(rnn_layer)
-    hls_config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vivado')
+    hls_config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vitis')
     hls_config['LayerName']['rnn']['Strategy'] = 'Resource'
     hls_config['LayerName']['rnn']['ReuseFactor'] = reuse_factor
     output_dir = str(test_root_path / test_case_id)
@@ -382,7 +354,7 @@ def test_rnn_resource_schedule(test_case_id, rnn_layer, reuse_factor, expected):
     assert tuple(layer.get_attr(a) for a in attributes) == expected
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 def test_bidirectional_resource_schedule(test_case_id, backend):
     """Each direction of a Bidirectional layer gets the schedule for its own number of units."""
 
@@ -430,7 +402,7 @@ def compare_resource_with_latency(test_case_id, model, reuse_factor, io_type='io
     predictions = []
     for strategy in ('Latency', 'Resource'):
         hls_config = hls4ml.utils.config_from_keras_model(
-            model, granularity='name', default_precision='ap_fixed<16, 6>', backend='Vivado'
+            model, granularity='name', default_precision='ap_fixed<16, 6>', backend='Vitis'
         )
         hls_config['LayerName']['rnn']['Strategy'] = strategy
         hls_config['LayerName']['rnn']['ReuseFactor'] = reuse_factor
@@ -527,7 +499,7 @@ def test_rnn_initial_state_rejected(test_case_id):
     model = Model([x, h, c], LSTM(8, name='rnn')(x, initial_state=[h, c]))
     output_dir = str(test_root_path / test_case_id)
     with pytest.raises(NotImplementedError, match='initial_state'):
-        hls4ml.converters.convert_from_keras_model(model, output_dir=output_dir, backend='Vivado')
+        hls4ml.converters.convert_from_keras_model(model, output_dir=output_dir, backend='Vitis')
 
 
 def test_rnn_return_state_rejected(test_case_id):
@@ -537,7 +509,7 @@ def test_rnn_return_state_rejected(test_case_id):
     model = Model(x, LSTM(8, return_state=True, name='rnn')(x)[0])
     output_dir = str(test_root_path / test_case_id)
     with pytest.raises(Exception, match='return_state'):
-        hls4ml.converters.convert_from_keras_model(model, output_dir=output_dir, backend='Vivado')
+        hls4ml.converters.convert_from_keras_model(model, output_dir=output_dir, backend='Vitis')
 
 
 def test_bidirectional_backward_forward_layer_rejected(test_case_id):
@@ -549,11 +521,11 @@ def test_bidirectional_backward_forward_layer_rejected(test_case_id):
     model.add(Bidirectional(GRU(8, go_backwards=True), backward_layer=LSTM(8), name='rnn'))
     output_dir = str(test_root_path / test_case_id)
     with pytest.raises(NotImplementedError, match='go_backwards'):
-        hls4ml.converters.convert_from_keras_model(model, output_dir=output_dir, backend='Vivado')
+        hls4ml.converters.convert_from_keras_model(model, output_dir=output_dir, backend='Vitis')
 
 
 @pytest.mark.parametrize('rnn_layer', [SimpleRNN, LSTM, GRU], ids=['SimpleRNN', 'LSTM', 'GRU'])
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('static', [True, False])
 def test_rnn_static_io_stream(test_case_id, rnn_layer, backend, static):
     """With io_stream one cell is always shared across time steps, so only Static set to False gives a warning."""
@@ -580,7 +552,7 @@ def test_rnn_static_io_stream(test_case_id, rnn_layer, backend, static):
 @pytest.mark.parametrize(
     'rnn_layer', [SimpleRNN, LSTM, GRU, Bidirectional], ids=['SimpleRNN', 'LSTM', 'GRU', 'Bidirectional']
 )
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('static', [True, False])
 def test_rnn_static_resource(test_case_id, rnn_layer, backend, static):
     """The cell of the resource strategy is always shared across time steps, so only Static set to False gives a
@@ -604,7 +576,7 @@ def test_rnn_static_resource(test_case_id, rnn_layer, backend, static):
 
 
 @pytest.mark.parametrize('rnn_layer', [SimpleRNN, LSTM, GRU], ids=['SimpleRNN', 'LSTM', 'GRU'])
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 def test_rnn_linear_activation(test_case_id, rnn_layer, backend):
     """A recurrent layer with the linear activation builds and matches Keras."""
 
@@ -635,7 +607,7 @@ def test_rnn_linear_activation(test_case_id, rnn_layer, backend):
     ],
     ids=['SimpleRNN', 'LSTM', 'GRU', 'Bidirectional'],
 )
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 def test_rnn_unsupported_activation(test_case_id, make_layer, rule, activation, backend):
     """Recurrent layers stop the conversion for an activation they do not implement."""
 
@@ -657,11 +629,11 @@ def test_rnn_no_bias(test_case_id, rnn_layer):
     model.add(rnn_layer(4, use_bias=False))
 
     hls_config = hls4ml.utils.config_from_keras_model(
-        model, granularity='name', default_precision='ap_fixed<32, 16>', backend='Vivado'
+        model, granularity='name', default_precision='ap_fixed<32, 16>', backend='Vitis'
     )
     output_dir = str(test_root_path / test_case_id)
     hls_model = hls4ml.converters.convert_from_keras_model(
-        model, hls_config=hls_config, output_dir=output_dir, backend='Vivado'
+        model, hls_config=hls_config, output_dir=output_dir, backend='Vitis'
     )
     hls_model.compile()
 
@@ -722,7 +694,7 @@ def test_bidirectional_no_bias(test_case_id, cell_type):
     [('io_stream', 'concat'), ('io_parallel', 'sum'), ('io_parallel', 'mul'), ('io_parallel', 'ave')],
     ids=['io_stream', 'sum', 'mul', 'ave'],
 )
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 def test_bidirectional_unsupported(test_case_id, io_type, merge_mode, backend):
     """Bidirectional layers stop the conversion with io_stream and with merge modes other than concat."""
 
@@ -738,7 +710,7 @@ def test_bidirectional_unsupported(test_case_id, io_type, merge_mode, backend):
         )
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 def test_bidirectional_resource_unrolled(test_case_id, backend):
     """Bidirectional layers have no unrolled implementation, so they use the resource strategy and give a warning."""
 
@@ -801,7 +773,7 @@ def gru_reference(X, kernel, recurrent_kernel, bias, reset_before):
 
 
 @pytest.mark.parametrize('reset_after', [True, False])
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize(
     'io_type, strategy, static, reuse_factor',
     [
@@ -850,11 +822,11 @@ def test_gru_reset_gate_placement(test_case_id, reset_after):
     assert np.abs(expected - other).max() > 0.2  # The two equations give different results
 
     hls_config = hls4ml.utils.config_from_keras_model(
-        model, granularity='name', default_precision='ap_fixed<32, 16>', backend='Vivado'
+        model, granularity='name', default_precision='ap_fixed<32, 16>', backend='Vitis'
     )
     output_dir = str(test_root_path / test_case_id)
     hls_model = hls4ml.converters.convert_from_keras_model(
-        model, hls_config=hls_config, output_dir=output_dir, backend='Vivado'
+        model, hls_config=hls_config, output_dir=output_dir, backend='Vitis'
     )
     hls_model.compile()
     hls_prediction = hls_model.predict(X).reshape(expected.shape)
@@ -870,12 +842,12 @@ def test_bidirectional_gru_reset_after_accuracy(test_case_id, reset_after, stati
     model, X = create_gru_reset_model(reset_after, bidirectional=True)
 
     hls_config = hls4ml.utils.config_from_keras_model(
-        model, granularity='name', default_precision='ap_fixed<32, 16>', backend='Vivado'
+        model, granularity='name', default_precision='ap_fixed<32, 16>', backend='Vitis'
     )
     hls_config['LayerName']['gru_bidir']['static'] = static
     output_dir = str(test_root_path / test_case_id)
     hls_model = hls4ml.converters.convert_from_keras_model(
-        model, hls_config=hls_config, output_dir=output_dir, backend='Vivado'
+        model, hls_config=hls_config, output_dir=output_dir, backend='Vitis'
     )
     hls_model.compile()
 
@@ -904,7 +876,7 @@ def create_return_sequences_model(rnn_layer):
 
 
 @pytest.mark.parametrize('rnn_layer', rnn_layers, ids=['SimpleRNN', 'LSTM', 'GRU', 'Bidirectional'])
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 def test_rnn_return_sequences_synthesis(test_case_id, synthesis_config, rnn_layer, backend):
     """Layers returning every time step match Keras and synthesize with a defined latency."""
     model, X = create_return_sequences_model(rnn_layer)

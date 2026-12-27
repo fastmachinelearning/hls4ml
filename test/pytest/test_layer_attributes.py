@@ -20,13 +20,13 @@ def make_model():
 
 def convert(model, config, test_case_id):
     return hls4ml.converters.convert_from_keras_model(
-        model, hls_config=config, backend='Vivado', output_dir=str(test_root_path / test_case_id)
+        model, hls_config=config, backend='Vitis', output_dir=str(test_root_path / test_case_id)
     )
 
 
 def test_config_values_reach_layer(test_case_id):
     model = make_model()
-    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vivado')
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vitis')
     config['LayerName']['dense']['ReuseFactor'] = 4
     config['LayerName']['dense']['Precision']['weight'] = 'fixed<8,3>'
 
@@ -39,7 +39,7 @@ def test_config_values_reach_layer(test_case_id):
 
 def test_defaults_fill_unset_attributes(test_case_id):
     model = make_model()
-    config = hls4ml.utils.config_from_keras_model(model, granularity='model', backend='Vivado')
+    config = hls4ml.utils.config_from_keras_model(model, granularity='model', backend='Vitis')
 
     conv = convert(model, config, test_case_id).graph['conv']
 
@@ -49,16 +49,16 @@ def test_defaults_fill_unset_attributes(test_case_id):
 
 def test_backend_adds_attributes():
     base = {attr.name for attr in Conv1D.expected_attributes}
-    vivado = {attr.name for attr in hls4ml.backends.get_backend('Vivado').create_layer_class(Conv1D).expected_attributes}
-    assert {'reuse_factor', 'conv_implementation'} <= vivado - base
+    vitis = {attr.name for attr in hls4ml.backends.get_backend('Vitis').create_layer_class(Conv1D).expected_attributes}
+    assert {'reuse_factor', 'conv_implementation'} <= vitis - base
 
-    config = hls4ml.utils.config_from_keras_model(make_model(), granularity='name', backend='Vivado')
+    config = hls4ml.utils.config_from_keras_model(make_model(), granularity='name', backend='Vitis')
     assert 'ConvImplementation' in config['LayerName']['conv']
 
 
 def test_attribute_views(test_case_id):
     model = make_model()
-    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vivado')
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vitis')
 
     dense = convert(model, config, test_case_id).graph['dense']
 
@@ -69,7 +69,7 @@ def test_attribute_views(test_case_id):
 
 def test_wrong_type_is_rejected(test_case_id):
     model = make_model()
-    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vivado')
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vitis')
     config['LayerName']['dense']['ReuseFactor'] = 'four'
 
     with pytest.raises(Exception, match=r'"reuse_factor" of layer "dense" \(Dense\)\. Expected .*Integral'):
@@ -78,7 +78,7 @@ def test_wrong_type_is_rejected(test_case_id):
 
 def test_choice_error_lists_choices(test_case_id):
     model = make_model()
-    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vivado')
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vitis')
     config['LayerName']['conv']['ConvImplementation'] = 'Bogus'
 
     with pytest.raises(Exception, match=r"Expected one of \['LineBuffer', 'Encoded'\]"):

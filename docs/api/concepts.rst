@@ -46,7 +46,7 @@ Frontends and Backends
 
 ``hls4ml`` has a concept of a **frontend** that parses the input NN into an internal model graph, and a **backend** that controls
 what type of output is produced from the graph. Frontends and backends can be independently chosen. Examples of frontends are the
-parsers for Keras or ONNX, and examples of backends are Vivado HLS, Intel HLS, and Vitis HLS. See :ref:`Status and Features` for the
+parsers for Keras or ONNX, and examples of backends are Vitis HLS, Catapult HLS, and Altera HLS. See :ref:`Status and Features` for the
 currently supported frontends and backends or the dedicated sections for each frontend/backend.
 
 

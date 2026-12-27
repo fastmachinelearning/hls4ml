@@ -152,7 +152,7 @@ def test_onnx_softmax_batch_axis_is_rejected(test_case_id, opset):
 def test_onnx_legacy_softmax_channels_last(test_case_id, axis):
     shape = (1, 2, 3, 4)
     model = _make_softmax_onnx(11, shape, axis=axis)
-    config = config_from_onnx_model(model, granularity='name', backend='Vivado', default_precision='fixed<24,8>')
+    config = config_from_onnx_model(model, granularity='name', backend='Vitis', default_precision='fixed<24,8>')
     config['Model'].update(ChannelsLastConversion='full', TransposeOutputs=False)
     hls_model = convert_from_onnx_model(model, output_dir=str(test_root_path / test_case_id), hls_config=config)
     hls_model.compile()

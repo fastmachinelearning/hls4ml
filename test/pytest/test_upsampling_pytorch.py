@@ -51,7 +51,7 @@ class Upsample2DModel(nn.Module):
 
 
 @pytest.mark.parametrize('io_type', ['io_stream', 'io_parallel'])
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 def test_pytorch_upsampling1d(test_case_id, data_1d, io_type, backend):
     model = Upsample1DModel()
 
@@ -81,7 +81,7 @@ def test_pytorch_upsampling1d(test_case_id, data_1d, io_type, backend):
 
 
 @pytest.mark.parametrize('io_type', ['io_parallel'])  # Fractional scaling doesn't work with io_stream
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 def test_pytorch_upsampling2d(test_case_id, data_2d, io_type, backend):
     model = Upsample2DModel()
 
@@ -116,7 +116,7 @@ class UpsampleSizeModel(nn.Module):
         return self.relu(self.upsample(x))
 
 
-@pytest.mark.parametrize('backend', ['Vivado'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 def test_pytorch_upsampling_size(test_case_id, data_1d, backend):
     model = UpsampleSizeModel()
 
@@ -163,7 +163,7 @@ def test_pytorch_upsampling_fractional_size_rejected(test_case_id):
             model, (None, in_feat, in_width), channels_last_conversion='internal', transpose_outputs=False
         )
         hls4ml.converters.convert_from_pytorch_model(
-            model, hls_config=config, io_type='io_parallel', output_dir=odir, backend='Vivado'
+            model, hls_config=config, io_type='io_parallel', output_dir=odir, backend='Vitis'
         )
 
 
@@ -177,7 +177,7 @@ class Upsample2DSizeModel(nn.Module):
         return self.relu(self.upsample(x))
 
 
-@pytest.mark.parametrize('backend', ['Vivado'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 def test_pytorch_upsampling2d_size(test_case_id, data_2d, backend):
     model = Upsample2DSizeModel()
 

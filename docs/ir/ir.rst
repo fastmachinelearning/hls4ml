@@ -53,13 +53,13 @@ io_parallel
 
 Parallel IO is applicable to small models that require a low-latency implementation. Larger models face synthesizability limits very quickly.
 
-In Vivado/Vitis backends, parallel convolution relies on the *im2col* transformation of the input, which turns convolution into a matrix-multiplication task. This task is then implemented as a sequence of matrix-vector multiplications using the routine mentioned above. The ``Latency`` and ``Resource`` strategies refer to the function used for the matrix-vector multiplication routine, with ``Resource`` allowing slightly larger models to be synthesized. Parallelism can be further controlled via the ``ParallelizationFactor``. The Catapult backend in turn uses a direct implementation of convolution via nested loops. The ``Altera`` backend also implements the Winograd algorithm, chosen by setting ``ConvImplementation`` to ``winograd`` or ``combination``. Winograd implementation is available for only a handful of filter size configurations, and it is less concerned about bit accuracy and overflow. In certain conditions it can be faster.
+In the Vitis backends, parallel convolution relies on the *im2col* transformation of the input, which turns convolution into a matrix-multiplication task. This task is then implemented as a sequence of matrix-vector multiplications using the routine mentioned above. The ``Latency`` and ``Resource`` strategies refer to the function used for the matrix-vector multiplication routine, with ``Resource`` allowing slightly larger models to be synthesized. Parallelism can be further controlled via the ``ParallelizationFactor``. The Catapult backend in turn uses a direct implementation of convolution via nested loops. The ``Altera`` backend also implements the Winograd algorithm, chosen by setting ``ConvImplementation`` to ``winograd`` or ``combination``. Winograd implementation is available for only a handful of filter size configurations, and it is less concerned about bit accuracy and overflow. In certain conditions it can be faster.
 
 io_stream
 ^^^^^^^^^
 
 There are two main classes of io_stream implementations, ``LineBuffer`` and ``Encoded``. ``LineBuffer`` is the default, and generally produces marginally better results,
-while ``Catapult`` and ``Vivado`` also implement ``Encoded``, choosable with the ``ConvImplementation`` configuration option. In all cases, the data is processed serially, one pixel at a time, with a pixel containing an array of all the channel values for the pixel.
+while ``Catapult`` also implements ``Encoded``, choosable with the ``ConvImplementation`` configuration option. In all cases, the data is processed serially, one pixel at a time, with a pixel containing an array of all the channel values for the pixel.
 
 Depthwise convolution
 *********************
@@ -71,7 +71,7 @@ Pointwise convolution
 
 Pointwise convolutions are a special case of convolution where the filter size is ``1`` for 1D or ``1x1`` for 2D.
 
-For the Vivado/Vitis backends, there is a dedicated ``io_parallel``/``Latency`` strategy implementation of 1D pointwise convolutional layers originally developed for `arXiv:2402.01876 <https://arxiv.org/abs/2402.01876>`_.
+For the Vitis backends, there is a dedicated ``io_parallel``/``Latency`` strategy implementation of 1D pointwise convolutional layers originally developed for `arXiv:2402.01876 <https://arxiv.org/abs/2402.01876>`_.
 The reuse factor (RF) is used to split the layer execution and reuse the existing module RF times. The RF also limits the number of multipliers in each module.
 The initiation interval scales as the RF. One limitation is that it assumes ``in_width`` is divisible by the RF.
 
@@ -79,7 +79,7 @@ Transposed convolution
 **********************
 
 Transposed convolutions are the ``Conv1DTranspose`` and ``Conv2DTranspose`` layers in Keras, their quantized equivalents in QKeras-v3, and the
-``ConvTranspose1d`` and ``ConvTranspose2d`` layers in PyTorch. The Vivado and Vitis backends implement them for ``io_parallel`` and ``io_stream``
+``ConvTranspose1d`` and ``ConvTranspose2d`` layers in PyTorch. The Vitis backends implement them for ``io_parallel`` and ``io_stream``
 with the ``Latency`` and ``Resource`` strategies. Strides, dilation, ``'valid'`` and ``'same'`` padding (any padding in PyTorch) and output padding
 are supported, as is an ``output_size`` passed to ``forward()`` in PyTorch when it is a constant. The data must be in the ``channels_last`` format,
 which PyTorch models are converted to as usual, and PyTorch layers with ``groups`` larger than 1 are not supported.
@@ -100,8 +100,7 @@ block to the output and drops the positions that the padding removes. ``ReuseFac
 time. The initiation interval is the number of blocks divided by ``ParallelizationFactor``, times ``ReuseFactor``, where the number of blocks is the
 number of blocks that hold output pixels, usually one per input pixel.
 
-The whole input and output are kept in registers, so this implementation suits small layers only. Vivado HLS 2020.1 stops at an output of more
-than 4096 values, the largest array it partitions. With Vitis HLS, C synthesis and co-simulation become slow for outputs of a few thousand values
+The whole input and output are kept in registers, so this implementation suits small layers only. With Vitis HLS, C synthesis and co-simulation become slow for outputs of a few thousand values
 (14 and 77 minutes for an output of 16x16x8), and the ``Resource`` strategy uses many flip-flops (75 000 for the same layer). ``io_stream`` is the
 better choice for larger layers.
 
@@ -123,7 +122,7 @@ Recurrent Layers
 ``SimpleRNN``, ``LSTM`` and ``GRU`` layers, and ``Bidirectional`` layers of ``LSTM`` and ``GRU`` layers, carry a state from one time step to the
 next. In each step they multiply the input and the state by their weights, apply the activations of their gates, and update the state.
 
-In the Vivado/Vitis backends, the ``Latency`` strategy computes a step with two matrix-vector multiplications, one for the input and one for the
+In the Vitis backends, the ``Latency`` strategy computes a step with two matrix-vector multiplications, one for the input and one for the
 state, followed by the activations and the state update of all the units at once. With ``io_parallel``, setting ``Static`` to ``False`` builds a
 separate block for each time step, which lowers the initiation interval at the cost of resources; otherwise one block is used for all of them.
 
@@ -148,4 +147,4 @@ Backends have four softmax implementations that the user can choose from by sett
 * **legacy**:  An older implementation with poor accuracy, but good performance. Usually the latency implementation is preferred.
 * **argmax**:  If you don't care about normalized outputs and only care about which one has the highest value, using argmax saves a lot of resources. This sets the highest value to 1, the others to 0.
 
-Vivado/Vitis backends additionally support completely skipping softmax activation and returning raw outputs.
+The Vitis backends additionally support completely skipping softmax activation and returning raw outputs.

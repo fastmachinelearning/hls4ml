@@ -37,7 +37,7 @@ The three layers implement the neighbor-indexed convolution pipeline:
   to `[batch, n_pixels, n_features]`.
 
 Both the `io_parallel` and `io_stream` hls4ml io types are supported,
-with the Vitis and Vivado backends (see "Known limitations" below for
+with the Vitis backend (see "Known limitations" below for
 `io_parallel`'s scaling limits). Only `use_3d_conv=False` (2D) models
 are supported; `use_3d_conv=True` raises `NotImplementedError`.
 
@@ -176,7 +176,7 @@ details and expected results.
 ## Testing
 
 Tests for these layers live in `test/pytest/test_indexed_geometry.py`,
-covering both `io_type`s, the Vitis and Vivado backends,
+covering both `io_type`s, the Vitis backend,
 `pack_neighbors`, both pooling types, border pixels, numbers of
 neighbors other than seven, explicit weight, bias and accumulator
 precisions, invalid `ReuseFactor` values, conversion from an HDF5 file,

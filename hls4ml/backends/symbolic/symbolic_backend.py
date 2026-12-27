@@ -12,10 +12,10 @@ class SymbolicExpressionBackend(FPGABackend):
         self._register_flows()
 
     def _register_flows(self):
-        vivado_types = [
-            'vivado:transform_types',
+        vitis_types = [
+            'vitis:transform_types',
         ]
-        vivado_types_flow = register_flow('specific_types', vivado_types, requires=None, backend=self.name)
+        vitis_types_flow = register_flow('specific_types', vitis_types, requires=None, backend=self.name)
 
         validation_passes = [
             'check_supported_features',
@@ -26,9 +26,9 @@ class SymbolicExpressionBackend(FPGABackend):
         template_flow = register_flow('apply_templates', self._get_layer_templates, requires=None, backend=self.name)
 
         writer_passes = ['make_stamp', 'symbolicexpression:write_hls']
-        self._writer_flow = register_flow('write', writer_passes, requires=['vivado:ip'], backend=self.name)
+        self._writer_flow = register_flow('write', writer_passes, requires=['vitis:ip'], backend=self.name)
 
-        ip_flow_requirements = [vivado_types_flow, validation_flow, template_flow]
+        ip_flow_requirements = [vitis_types_flow, validation_flow, template_flow]
         ip_flow_requirements = list(filter(None, ip_flow_requirements))
 
         self._default_flow = register_flow('ip', None, requires=ip_flow_requirements, backend=self.name)

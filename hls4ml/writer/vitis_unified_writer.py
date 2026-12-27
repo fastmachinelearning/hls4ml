@@ -21,7 +21,7 @@ cp "$HWH" ../../export/system.hwh"""
 class VitisUnifiedWriter(VitisWriter):
     """Writer for Vitis Unified backend.
 
-    This class follows the same pattern as Vivado/Vitis writers:
+    This class follows the same pattern as the Vitis writer:
     all generation logic is implemented as writer instance methods instead of
     split helper generator classes.
     """
@@ -43,18 +43,6 @@ class VitisUnifiedWriter(VitisWriter):
             dstpath = f'{model.config.get_output_dir()}/firmware/{subdir}/'
 
             copytree(srcpath, dstpath, dirs_exist_ok=True)
-
-    def write_board_script_override(self, model):
-        """No-op: Vitis Unified uses vitis-comp.json and hls_kernel_config, not project.tcl."""
-        pass
-
-    def write_build_prj_override(self, model):
-        """No-op: Vitis Unified builds with v++ and the cfg files, not build_prj.tcl."""
-        pass
-
-    def write_build_opts(self, model):
-        """No-op: Vitis Unified builds with v++ and the cfg files, not build_opt.tcl."""
-        pass
 
     # ===== sanity check function =====
     def sanity_check(self, model):
@@ -198,7 +186,7 @@ class VitisUnifiedWriter(VitisWriter):
         """Copy the script that synthesizes, and optionally places and routes, the kernel with Vivado."""
         filedir = os.path.dirname(os.path.abspath(__file__))
         copyfile(
-            os.path.join(filedir, '../templates/vivado/vivado_synth.tcl'),
+            os.path.join(filedir, '../templates/vitis/vivado_synth.tcl'),
             os.path.join(model.config.get_output_dir(), 'vivado_synth.tcl'),
         )
 

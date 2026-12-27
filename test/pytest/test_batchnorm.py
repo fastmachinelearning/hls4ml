@@ -29,7 +29,7 @@ def model(request):
 
 
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Catapult', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Catapult', 'Altera'])
 @pytest.mark.parametrize('model', [True, False], indirect=True)
 def test_batchnorm(test_case_id, model, data, backend, io_type):
     default_precision = 'fixed<32, 1>'
@@ -82,7 +82,7 @@ def test_batchnorm_rejects_non_channel_axis(test_case_id):
     model.compile()
 
     with pytest.raises(NotImplementedError, match='axis'):
-        config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vivado')
+        config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vitis')
         hls4ml.converters.convert_from_keras_model(
-            model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend='Vivado'
+            model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend='Vitis'
         )

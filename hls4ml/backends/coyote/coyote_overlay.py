@@ -8,7 +8,6 @@ import numpy as np
 
 class CoyoteOverlay:
     """
-    CoyoteOverlay class, similar to NeuralNetworkOverlay for the VivadoAccelerator backend
     This class can be used to run model inference on the FPGA with the Coyote backend
     """
 

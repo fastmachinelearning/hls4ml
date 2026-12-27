@@ -5,10 +5,10 @@ from pathlib import Path
 from shutil import copyfile, copytree, rmtree
 
 from hls4ml.backends import get_backend
-from hls4ml.writer.vivado_writer import VivadoWriter
+from hls4ml.writer.vitis_writer import VitisWriter
 
 
-class SymbolicExpressionWriter(VivadoWriter):
+class SymbolicExpressionWriter(VitisWriter):
     def write_nnet_utils(self, model):
         """Copy the nnet_utils, AP types headers and any custom source to the project output directory
 
@@ -19,7 +19,7 @@ class SymbolicExpressionWriter(VivadoWriter):
         # nnet_utils
         filedir = os.path.dirname(os.path.abspath(__file__))
 
-        srcpath = os.path.join(filedir, '../templates/vivado/nnet_utils/')
+        srcpath = os.path.join(filedir, '../templates/vitis/nnet_utils/')
         dstpath = f'{model.config.get_output_dir()}/firmware/nnet_utils/'
 
         if not os.path.exists(dstpath):
@@ -35,7 +35,7 @@ class SymbolicExpressionWriter(VivadoWriter):
 
         srcpath = model.config.get_config_value('HLSIncludePath')
         if not os.path.exists(srcpath):
-            srcpath = os.path.join(filedir, '../templates/vivado/ap_types/')
+            srcpath = os.path.join(filedir, '../templates/vitis/ap_types/')
         dstpath = f'{model.config.get_output_dir()}/firmware/ap_types/'
 
         if os.path.exists(dstpath):
@@ -46,7 +46,7 @@ class SymbolicExpressionWriter(VivadoWriter):
         # custom source
         filedir = os.path.dirname(os.path.abspath(__file__))
 
-        custom_source = get_backend('Vivado').get_custom_source()
+        custom_source = get_backend('Vitis').get_custom_source()
         for dst, srcpath in custom_source.items():
             dstpath = f'{model.config.get_output_dir()}/firmware/{dst}'
             copyfile(srcpath, dstpath)
@@ -81,7 +81,7 @@ class SymbolicExpressionWriter(VivadoWriter):
         if compiler == 'vitis_hls':
             srcpath = (filedir / '../templates/vitis/build_prj.tcl').resolve()
         else:
-            srcpath = (filedir / '../templates/vivado/build_prj.tcl').resolve()
+            srcpath = (filedir / '../templates/symbolic/build_prj_vivado_hls.tcl').resolve()
         dstpath = f'{model.config.get_output_dir()}/build_prj.tcl'
         copyfile(srcpath, dstpath)
 
@@ -92,7 +92,7 @@ class SymbolicExpressionWriter(VivadoWriter):
             copyfile(str(srcpath), dstpath)
 
         # vivado_synth.tcl
-        srcpath = (filedir / '../templates/vivado/vivado_synth.tcl').resolve()
+        srcpath = (filedir / '../templates/vitis/vivado_synth.tcl').resolve()
         dstpath = f'{model.config.get_output_dir()}/vivado_synth.tcl'
         copyfile(srcpath, dstpath)
 

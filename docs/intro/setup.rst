@@ -66,8 +66,6 @@ Specific functionalities may need additional Python packages. If any of them is 
 
 To run FPGA synthesis, installation of the following tools is required:
 
-* Xilinx Vivado HLS 2020.1 for synthesis for Xilinx FPGAs using the ``Vivado`` backend, which is deprecated and will be removed after ``hls4ml`` 1.4.0. Older versions may work, but use at your own risk.
-
 * Vitis HLS 2023.1 or newer is required for synthesis for Xilinx FPGAs using the ``Vitis`` backend.
 
 * Altera HLS IP Gen (version 2026.1.0 tested) and recent Intel/Altera Quartus for Intel/Altera FPGAs using the ``Altera`` backend.

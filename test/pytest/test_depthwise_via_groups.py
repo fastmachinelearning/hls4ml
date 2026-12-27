@@ -16,7 +16,7 @@ import hls4ml  # noqa: E402
 test_root_path = Path(__file__).parent
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 @pytest.mark.parametrize('padding', ['same', 'valid', 'causal'])
 def test_depthwise1d_via_groups(test_case_id, backend, io_type, padding):
@@ -41,7 +41,7 @@ def test_depthwise1d_via_groups(test_case_id, backend, io_type, padding):
     np.testing.assert_allclose(y_hls, y_keras, rtol=1e-2, atol=0.01)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_depthwise2d_via_groups(test_case_id, backend, io_type):
     n_chan = 4

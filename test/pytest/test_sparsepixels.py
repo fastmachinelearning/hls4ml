@@ -84,7 +84,7 @@ def _convert_and_check(model, x, output_dir, backend, layer_overrides=None):
     assert mean_abs_diff < 0.05
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('pool', ['avg', 'max'])
 def test_sparse_cnn(test_case_id, backend, pool):
     np.random.seed(42)
@@ -116,7 +116,7 @@ def _build_sparse_cnn_chain(input_shape, n, pools, pool='avg', threshold=0.4):
     return keras.Model(x_in, x, name='cnn_sparse_asym_test')
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('pool', ['avg', 'max'])
 @pytest.mark.parametrize('pools', [((1, 4), (2, 2)), ((2, 2), (1, 2))])
 def test_sparse_cnn_asymmetric_pool(test_case_id, backend, pool, pools):

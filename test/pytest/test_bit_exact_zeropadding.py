@@ -26,7 +26,7 @@ from keras.layers import Input, ZeroPadding1D, ZeroPadding2D  # noqa: E402
 test_root_path = Path(__file__).parent
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
 @pytest.mark.parametrize('io_type', ['io_parallel'])
 def test_bit_exact_zeropadding1d(test_case_id, backend, io_type):
     """ZeroPadding1D between two quantized Conv1D layers must convert via the
@@ -53,7 +53,7 @@ def test_bit_exact_zeropadding1d(test_case_id, backend, io_type):
     np.testing.assert_array_equal(r_keras, r_hls)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
 @pytest.mark.parametrize('io_type', ['io_parallel'])
 def test_bit_exact_zeropadding2d(test_case_id, backend, io_type):
     """ZeroPadding2D between two quantized Conv2D layers must convert via the

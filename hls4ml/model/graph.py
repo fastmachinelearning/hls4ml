@@ -7,7 +7,6 @@ import platform
 import shutil
 import threading
 import uuid
-import warnings
 from collections import OrderedDict
 
 import numpy as np
@@ -20,15 +19,6 @@ from hls4ml.model.optimizer import optimize_model
 from hls4ml.model.types import Serializable
 from hls4ml.utils.string_utils import convert_to_snake_case
 
-# Backends that will be removed after 1.4.0, with what to use instead
-_deprecated_backends = {
-    'Vivado': "Use the Vitis backend instead (backend='Vitis').",
-    'VivadoAccelerator': (
-        "Use the VitisUnified backend instead (backend='VitisUnified'). It supports the same boards except pynq-z2, for "
-        "models with io_stream, and takes only float or double as input_type and output_type, so use 'float' for now."
-    ),
-}
-
 
 class HLSConfig(Serializable):
     """The configuration class as stored in the ModelGraph.
@@ -40,13 +30,6 @@ class HLSConfig(Serializable):
     def __init__(self, config):
         self.config = config
         self.backend = get_backend(self.config.get('Backend', 'Vitis'))
-        if self.backend.name in _deprecated_backends:
-            warnings.warn(
-                f'The {self.backend.name} backend is deprecated and will be removed after hls4ml 1.4.0. '
-                + _deprecated_backends[self.backend.name],
-                FutureWarning,
-                stacklevel=2,
-            )
 
         self.model_precision = {}
         self.layer_type_precision = {}
@@ -1074,7 +1057,7 @@ class MultiModelGraph:
                 }
 
             # NOTE might need to examine other subgraph-related flows (i.e., fifo_optimizer)
-            subgraph.apply_flow('vivado:specific_types')
+            subgraph.apply_flow('vitis:specific_types')
             subgraph.apply_flow('vitis:apply_templates')
 
             input_var = subgraph.output_vars[input_layer.name]
@@ -1303,8 +1286,7 @@ class MultiModelGraph:
             g.write()
         self.nn_config = self.parse_nn_config()
         self.config.config['Stamp'] = self._make_stamp()
-        # Bypass VitisWriter and invoke write_hls directly from VivadoWriter
-        super(self.backend.writer.__class__, self.backend.writer).write_hls(self, is_multigraph=True)
+        self.backend.writer.write_hls(self, is_multigraph=True)
 
     def compile(self):
         self.write()

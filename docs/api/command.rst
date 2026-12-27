@@ -4,7 +4,7 @@ Command Line Interface (deprecated)
 
 .. warning::
     The command line interface is deprecated and will be removed after ``hls4ml`` 1.4.0, together with the Keras v2
-    frontend that ``hls4ml config`` reads and the Vivado backend. Use the Python API instead.
+    frontend that ``hls4ml config`` reads. Use the Python API instead.
 
 This page documents all the commands that ``hls4ml`` supports as a reference for those that have not migrated.
 
@@ -93,7 +93,7 @@ hls4ml build
 
    hls4ml build [-h] [-p PROJECT] [-l] [-c] [-s] [-r] [-v] [-e] [--vivado-synthesis] [--pnr] [-a] [--reset]
 
-Build your HLS project, for projects of the Vitis and Vivado backends. If you have a project directory called ``my-hls-test``\ , you can often do the following to build the whole project with all the steps described in the arguments section:
+Build your HLS project, for projects of the Vitis backend. If you have a project directory called ``my-hls-test``\ , you can often do the following to build the whole project with all the steps described in the arguments section:
 
 .. code-block::
 

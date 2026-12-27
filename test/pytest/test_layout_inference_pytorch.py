@@ -349,9 +349,8 @@ boundary_transposes.update(
 # In io_stream the output of conv_output_and_flatten shares the Transpose before Flatten
 boundary_transposes_stream = {'conv_output_and_flatten': 1}
 
-# LayerNorm has no io_stream kernel on any backend, Einsum none on Vivado
+# LayerNorm has no io_stream kernel on any backend, Einsum none on Vitis
 io_parallel_only = ['layernorm_on_seq', 'conv_flatten_and_ln', 'einsum_matmul']
-vitis_models = ['conv1d_flatten_linear', 'gru_seq', 'conv_then_gru']
 
 
 def count_transposes(hls_model):
@@ -365,13 +364,11 @@ def _cases():
             if io_type == 'io_stream' and name in io_parallel_only:
                 continue
             for layout in ['source', 'native']:
-                cases.append(pytest.param(name, io_type, layout, 'Vivado'))
-    for name in vitis_models:
-        cases.append(pytest.param(name, 'io_parallel', 'source', 'Vitis'))
+                cases.append(pytest.param(name, io_type, layout, 'Vitis'))
     return cases
 
 
-def _convert(model, input_shapes, precision, output_dir, backend='Vivado', io_type='io_parallel', **layout_args):
+def _convert(model, input_shapes, precision, output_dir, backend='Vitis', io_type='io_parallel', **layout_args):
     config = hls4ml.utils.config_from_pytorch_model(
         model,
         input_shapes if len(input_shapes) > 1 else input_shapes[0],

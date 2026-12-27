@@ -150,7 +150,7 @@ def keras_model_sepconv2d(backend):
 
 
 @pytest.mark.parametrize('io_type', ['io_stream', 'io_parallel'])
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'XLS'])
+@pytest.mark.parametrize('backend', ['Vitis', 'XLS'])
 @pytest.mark.parametrize('model_type', ['conv1d', 'conv2d'])
 def test_auto_precision_conv(
     test_case_id, keras_model_conv1d, keras_model_conv2d, data_2d, data_3d, model_type, io_type, backend
@@ -203,7 +203,7 @@ def test_auto_precision_conv(
 
 
 @pytest.mark.parametrize('io_type', ['io_stream'])  # Until we implement SeparableConv1D/2D for io_parallel
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('model_type', ['sepconv1d', 'sepconv2d'])
 def test_auto_precision_sepconv(
     test_case_id, keras_model_sepconv1d, keras_model_sepconv2d, data_2d, data_3d, model_type, io_type, backend
@@ -252,7 +252,7 @@ def test_auto_precision_sepconv(
 
 
 @pytest.mark.parametrize('io_type', ['io_stream', 'io_parallel'])
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'XLS'])
+@pytest.mark.parametrize('backend', ['Vitis', 'XLS'])
 def test_auto_precision_dense(test_case_id, keras_model_dense, data_1d, io_type, backend):
     if backend == 'XLS' and io_type != 'io_parallel':
         pytest.skip(f'XLS backend only supports IOType: io_parallel, but got: {io_type}')
@@ -307,7 +307,7 @@ def test_auto_precision_weight_rounding(test_case_id):
     config = hls4ml.utils.config_from_keras_model(model, default_precision='ap_fixed<16,6>', granularity='model')
     config['LayerName'] = {'first_layer': {'Precision': {'weight': 'auto', 'bias': 'auto'}}}
     odir = str(test_root_path / test_case_id)
-    hls_model = hls4ml.converters.convert_from_keras_model(model, hls_config=config, output_dir=odir, backend='Vivado')
+    hls_model = hls4ml.converters.convert_from_keras_model(model, hls_config=config, output_dir=odir, backend='Vitis')
 
     layer = hls_model.graph['first_layer']
     for type_name in ('weight_t', 'bias_t'):
@@ -370,7 +370,7 @@ def test_auto_precision_relu(test_case_id, input_precision, expected_width, expe
         'first_layer_relu': {'Precision': {'result': 'auto'}},
     }
     odir = str(test_root_path / test_case_id)
-    hls_model = hls4ml.converters.convert_from_keras_model(model, hls_config=config, output_dir=odir, backend='Vivado')
+    hls_model = hls4ml.converters.convert_from_keras_model(model, hls_config=config, output_dir=odir, backend='Vitis')
 
     relu_precision = hls_model.graph['first_layer_relu'].get_output_variable().type.precision
     assert not relu_precision.signed

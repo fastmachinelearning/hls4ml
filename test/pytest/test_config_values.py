@@ -34,7 +34,7 @@ def model():
 def test_settings_reach_layers(test_case_id, model, level):
     """A setting reaches the layer from every level of the configuration, and its value may be written in any case."""
 
-    config = hls4ml.utils.config_from_keras_model(model, granularity='model', backend='Vivado')
+    config = hls4ml.utils.config_from_keras_model(model, granularity='model', backend='Catapult')
     settings = {'conv': ('Conv1D', 'ConvImplementation', 'encoded'), 'tanh': ('Activation', 'TableSize', 2048)}
     for name, (layer_type, key, value) in settings.items():
         if level == 'Model':
@@ -45,7 +45,7 @@ def test_settings_reach_layers(test_case_id, model, level):
             config.setdefault('LayerName', {}).setdefault(name, {})[key] = value
 
     hls_model = hls4ml.converters.convert_from_keras_model(
-        model, hls_config=config, io_type='io_stream', backend='Vivado', output_dir=str(test_root_path / test_case_id)
+        model, hls_config=config, io_type='io_stream', backend='Catapult', output_dir=str(test_root_path / test_case_id)
     )
 
     assert hls_model.graph['conv'].get_attr('conv_implementation') == 'Encoded'
@@ -55,11 +55,11 @@ def test_settings_reach_layers(test_case_id, model, level):
 def test_type_granularity_uses_layer_classes(test_case_id, model):
     """The configuration made with granularity='type' names layer types the way the lookups do."""
 
-    config = hls4ml.utils.config_from_keras_model(model, granularity='type', backend='Vivado')
+    config = hls4ml.utils.config_from_keras_model(model, granularity='type', backend='Vitis')
     config['LayerType']['Pooling1D']['Precision']['result'] = 'fixed<10,4>'
 
     hls_model = hls4ml.converters.convert_from_keras_model(
-        model, hls_config=config, backend='Vivado', output_dir=str(test_root_path / test_case_id)
+        model, hls_config=config, backend='Vitis', output_dir=str(test_root_path / test_case_id)
     )
 
     assert hls_model.graph['pool'].get_output_variable().type.precision.width == 10
@@ -76,9 +76,9 @@ def test_profiling_before_optimization(test_case_id):
             tf.keras.layers.Activation('linear', name='linear'),
         ]
     )
-    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vivado')
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vitis')
     hls_model = hls4ml.converters.convert_from_keras_model(
-        model, hls_config=config, backend='Vivado', output_dir=str(test_root_path / test_case_id)
+        model, hls_config=config, backend='Vitis', output_dir=str(test_root_path / test_case_id)
     )
 
     unoptimized, output_dir = get_unoptimized_hlsmodel(hls_model)
@@ -108,9 +108,9 @@ def test_profiling_onnx(test_case_id):
         initializer=[weight, bias],
     )
     model = cleanup_model(ModelWrapper(helper.make_model(graph)))
-    config = hls4ml.utils.config_from_onnx_model(model, granularity='name', backend='Vivado')
+    config = hls4ml.utils.config_from_onnx_model(model, granularity='name', backend='Vitis')
     hls_model = hls4ml.converters.convert_from_onnx_model(
-        model, hls_config=config, backend='Vivado', output_dir=str(test_root_path / test_case_id)
+        model, hls_config=config, backend='Vitis', output_dir=str(test_root_path / test_case_id)
     )
 
     weight_plot, _, _, _ = numerical(hls_model=hls_model)

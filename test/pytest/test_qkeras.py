@@ -80,7 +80,7 @@ def convert(load_jettagging_model, request, test_case_id):
     strategy = request.param
     model = load_jettagging_model
 
-    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vivado')
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vitis')
     config['Model']['Strategy'] = strategy
     config['LayerName']['softmax']['exp_table_t'] = 'ap_fixed<18,8>'
     config['LayerName']['softmax']['inv_table_t'] = 'ap_fixed<18,4>'
@@ -137,7 +137,7 @@ def randX_100_16():
 # https://github.com/fastmachinelearning/hls4ml/issues/381
 # @pytest.mark.parametrize('bits', [4, 6, 8])
 @pytest.mark.parametrize('bits,alpha', [(4, 1), (4, 'auto_po2')])
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'XLS'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera', 'XLS'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_single_dense_activation_exact(test_case_id, randX_100_16, bits, alpha, backend, io_type):
     """
@@ -202,7 +202,7 @@ def randX_100_10():
 @pytest.mark.parametrize(
     'quantizer', [(quantized_tanh(8)), (quantized_sigmoid(5)), (quantized_sigmoid(7, use_real_sigmoid=True))]
 )
-@pytest.mark.parametrize('backend', ['Vivado', 'Altera', 'Catapult'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera', 'Catapult'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_quantizer_special(test_case_id, randX_1000_1, quantizer, backend, io_type):
     """
@@ -241,7 +241,7 @@ def test_quantizer_special(test_case_id, randX_1000_1, quantizer, backend, io_ty
         (7, 10, binary(), quantized_bits(5, 2), binary(), False, True),
     ],
 )
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_btnn(test_case_id, make_btnn, randX_100_10, backend, io_type):
     model, is_xnor, test_no = make_btnn
@@ -265,7 +265,7 @@ def test_btnn(test_case_id, make_btnn, randX_100_10, backend, io_type):
     'quantizer', ['ternary()', 'ternary(threshold=0.5)', 'ternary(alpha=1, threshold=0.2)', 'binary(alpha=1)']
 )
 @pytest.mark.parametrize('position', ['output', 'before_dense'])
-@pytest.mark.parametrize('backend', ['Vivado', 'XLS'])
+@pytest.mark.parametrize('backend', ['Vitis', 'XLS'])
 def test_binary_ternary_activation(test_case_id, quantizer, position, backend):
     """A binary or ternary QActivation as the model output and before a Dense layer, over the whole range of
     ap_fixed<16,6>, with inputs it holds exactly."""
@@ -378,7 +378,7 @@ def randX_1000_1():
         (quantized_relu(10, 5)),
     ],
 )
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_quantizer(test_case_id, randX_1000_1, quantizer, backend, io_type):
     """
@@ -413,7 +413,7 @@ def test_quantizer(test_case_id, randX_1000_1, quantizer, backend, io_type):
         (quantized_relu(10, 2, negative_slope=0.25)),
     ],
 )
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_relu_negative_slope(test_case_id, randX_1000_1, quantizer, backend, io_type):
     """
@@ -468,7 +468,7 @@ def test_qactivation_kwarg(test_case_id, randX_100_10, activation_quantizer, wei
     )(inputs)
     model = Model(inputs, outputs)
 
-    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vivado')
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vitis')
 
     out_dir = str(test_root_path / test_case_id)
 
@@ -494,7 +494,7 @@ def test_qactivation_kwarg(test_case_id, randX_100_10, activation_quantizer, wei
         assert sum(wrong) / len(wrong) <= 0.005
 
 
-ALL_BACKENDS = ['Vivado', 'Vitis', 'Altera']
+ALL_BACKENDS = ['Vitis', 'Altera']
 RNN_LAYERS = ('QSimpleRNN', 'QLSTM', 'QGRU')
 
 # Q layers built without quantizers: name -> (input shape, layer factory, supported backends)
@@ -506,9 +506,9 @@ NO_QUANT_LAYERS = {
     ),
     'QConv1D': ((8, 3), lambda: QConv1D(4, 3), ALL_BACKENDS),
     'QConv2D': ((8, 8, 3), lambda: QConv2D(4, (3, 3)), ALL_BACKENDS),
-    'QDepthwiseConv2D': ((8, 8, 3), lambda: QDepthwiseConv2D((3, 3)), ['Vivado', 'Vitis']),
-    'QSeparableConv1D': ((8, 3), lambda: QSeparableConv1D(4, 3), ['Vivado', 'Vitis']),
-    'QSeparableConv2D': ((8, 8, 3), lambda: QSeparableConv2D(4, (3, 3)), ['Vivado', 'Vitis']),
+    'QDepthwiseConv2D': ((8, 8, 3), lambda: QDepthwiseConv2D((3, 3)), ['Vitis']),
+    'QSeparableConv1D': ((8, 3), lambda: QSeparableConv1D(4, 3), ['Vitis']),
+    'QSeparableConv2D': ((8, 8, 3), lambda: QSeparableConv2D(4, (3, 3)), ['Vitis']),
     'QSimpleRNN': ((5, 3), lambda: QSimpleRNN(4, activation='relu'), ALL_BACKENDS),
     'QLSTM': (
         (5, 3),
@@ -577,7 +577,7 @@ def randX_100_8_8_1():
     return np.random.rand(100, 8, 8, 1)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_qconv2dbn(test_case_id, randX_100_8_8_1, backend, io_type):
     """
@@ -615,7 +615,7 @@ def test_qconv2dbn(test_case_id, randX_100_8_8_1, backend, io_type):
     np.testing.assert_array_equal(y_qkeras, y_hls4ml.reshape(y_qkeras.shape))
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_qconv2dbn_no_quantizer(test_case_id, randX_100_8_8_1, backend, io_type):
     """
@@ -659,7 +659,7 @@ def test_qconv2dbn_no_quantizer(test_case_id, randX_100_8_8_1, backend, io_type)
     np.testing.assert_allclose(y_qkeras, y_hls4ml.reshape(y_qkeras.shape), rtol=0, atol=2e-2)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Catapult'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Catapult'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 @pytest.mark.parametrize('strategy', ['Latency', 'Resource'])
 def test_qconv2dbn_strategy(test_case_id, backend, io_type, strategy):
@@ -710,9 +710,9 @@ def randX_10_32_32_3():
     return np.random.rand(10, 32, 32, 3)
 
 
-# Currently only Vivado and Vitis is supported for io_stream.
+# Currently only Vitis is supported for io_stream.
 # Note, qkeras only supports 2d version of depthwise
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('io_type', ['io_stream'])
 def test_qdepthwiseconv2d(test_case_id, randX_10_32_32_3, backend, io_type):
     """
@@ -748,7 +748,7 @@ def test_qdepthwiseconv2d(test_case_id, randX_10_32_32_3, backend, io_type):
     np.testing.assert_allclose(y_qkeras, y_hls4ml.reshape(y_qkeras.shape), rtol=1e-2, atol=0.01)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 @pytest.mark.parametrize('strategy', ['Latency', 'Resource'])
 def test_quantised_po2_bit_width(test_case_id, backend, io_type, strategy):
@@ -799,7 +799,7 @@ def assert_rnn_weights_quantized(hls_layer, quantizers, backend):
         np.testing.assert_array_equal(w.data, expected)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
 def test_qsimplernn(test_case_id, backend):
     """
     Test proper handling of QSimpleRNN.
@@ -846,7 +846,7 @@ def test_qsimplernn(test_case_id, backend):
     )
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
 def test_qlstm(test_case_id, backend):
     """
     Test proper handling of QLSTM.
@@ -894,7 +894,7 @@ def test_qlstm(test_case_id, backend):
     )
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
 def test_qgru(test_case_id, backend):
     """
     Test proper handling of QGRU.
@@ -982,7 +982,7 @@ def make_qrnn_model(layer, quantizers):
 @pytest.mark.parametrize('layer', ['QSimpleRNN', 'QLSTM', 'QGRU'])
 @pytest.mark.parametrize(
     'quantizers, strategy, backend',
-    [(q, s, b) for q in RNN_QUANTIZERS for s in ('Latency', 'Resource') for b in ('Vivado', 'Vitis')]
+    [(q, s, b) for q in RNN_QUANTIZERS for s in ('Latency', 'Resource') for b in ('Vitis',)]
     + [('quantized_bits', 'Latency', 'Altera')],  # no power-of-two kernels: Altera's SimpleRNN and LSTM do not compile
 )
 def test_qrnn_weight_quantizers(test_case_id, layer, quantizers, strategy, backend):
@@ -1042,7 +1042,7 @@ def test_qlstm_altera_gate_quantizers(test_case_id):
 
 
 @pytest.mark.parametrize('rnn_layer', ['SimpleRNN', 'LSTM', 'GRU', 'Bidirectional'])
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 @pytest.mark.parametrize('strategy', ['Latency', 'Resource'])
 def test_binary_input_rnn(test_case_id, rnn_layer, backend, io_type, strategy):
@@ -1085,7 +1085,7 @@ def test_binary_input_rnn(test_case_id, rnn_layer, backend, io_type, strategy):
     np.testing.assert_allclose(y_hls4ml, y_keras, rtol=0, atol=5e-2)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('io_type', ['io_stream'])
 def test_qseparableconv1d(test_case_id, backend, io_type):
     """
@@ -1131,7 +1131,7 @@ def test_qseparableconv1d(test_case_id, backend, io_type):
     np.testing.assert_allclose(y_qkeras, y_hls4ml.reshape(y_qkeras.shape), rtol=0, atol=0)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('io_type', ['io_stream'])
 def test_qseparableconv2d(test_case_id, backend, io_type):
     """
@@ -1201,7 +1201,7 @@ def test_qconv_dilation_parse():
     assert list(output_shapes[conv_layer['name']][1:]) == list(model.output_shape[1:])
 
 
-@pytest.mark.parametrize('backend', ['Vivado'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('io_type', ['io_stream'])
 def test_qconv_grouped_depthwise(test_case_id, backend, io_type):
     """A depthwise-shaped grouped QConv (groups == in_channels == filters) is routed to
@@ -1237,7 +1237,7 @@ def test_qconv_grouped_depthwise(test_case_id, backend, io_type):
     np.testing.assert_allclose(y_qkeras, y_hls4ml.reshape(y_qkeras.shape), rtol=0, atol=1e-3)
 
 
-@pytest.mark.parametrize('backend', ['Vivado'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 def test_qlstm_no_bias(test_case_id, backend):
     """use_bias=False previously crashed the parser instead of substituting zeros."""
     X = np.linspace(-0.5, 0.5, 5)
@@ -1290,7 +1290,7 @@ def test_qgru_reset_after_false_parse(test_case_id):
     )
     model.compile()
 
-    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vivado')
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vitis')
     output_dir = str(test_root_path / test_case_id)
     hls_model = hls4ml.converters.convert_from_keras_model(model, hls_config=config, output_dir=output_dir)
     gru_layer = [layer for layer in hls_model.get_layers() if layer.class_name == 'GRU'][0]

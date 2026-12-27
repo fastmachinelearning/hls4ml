@@ -732,7 +732,6 @@ CONFIGURATION_ERRORS = [
     ('reuse_factor_one', dict(reuse_factor=1), 'Vitis.Dense.fused_reuse_factor'),
     ('io_stream', dict(io_type='io_stream'), 'io_parallel'),
     ('io_stream_model_level', dict(io_type='io_stream', level='model'), 'io_parallel'),
-    ('vivado_backend', dict(backend='Vivado'), 'fused'),
 ]
 
 

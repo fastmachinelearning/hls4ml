@@ -27,7 +27,7 @@ import hls4ml
 test_root_path = Path(__file__).parent
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'XLS'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera', 'XLS'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_dense(test_case_id, backend, io_type, synthesis_config):
     if backend == 'XLS' and io_type != 'io_parallel':
@@ -98,7 +98,7 @@ def test_dense(test_case_id, backend, io_type, synthesis_config):
     ids=['relu', 'leaky_relu', 'elu', 'prelu', 'sigmoid'],
 )
 # ThresholdedReLU(theta=1.0)])
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'XLS'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera', 'XLS'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_activations(test_case_id, activation_function, backend, io_type, synthesis_config):
     if backend == 'XLS' and io_type != 'io_parallel':
@@ -136,8 +136,6 @@ padds_options = ['same', 'valid']
 @pytest.mark.parametrize(
     'backend,strategy',
     [
-        ('Vivado', 'Resource'),
-        ('Vivado', 'Latency'),
         ('Vitis', 'Resource'),
         ('Vitis', 'Latency'),
         ('Altera', 'Resource'),
@@ -189,8 +187,8 @@ def test_conv1d(test_case_id, padds, backend, strategy, io_type, synthesis_confi
     np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0, atol=5e-2)
 
     off = 0
-    # Vitis/Vivado adds a padding layer after the input in the io_stream case
-    if backend in ['Vitis', 'Vivado'] and io_type == 'io_stream' and padds == 'same':
+    # Vitis adds a padding layer after the input in the io_stream case
+    if backend in ['Vitis'] and io_type == 'io_stream' and padds == 'same':
         off = 1
     assert len(model.layers) + 2 + off == len(hls_model.get_layers())
     assert list(hls_model.get_layers())[1 + off].attributes['name'] == model.layers[0]._name
@@ -231,8 +229,6 @@ padds_options = ['same', 'valid']
 @pytest.mark.parametrize(
     'backend,strategy',
     [
-        ('Vivado', 'Resource'),
-        ('Vivado', 'Latency'),
         ('Vitis', 'Resource'),
         ('Vitis', 'Latency'),
         ('Altera', 'Resource'),
@@ -361,7 +357,7 @@ def test_conv2d(test_case_id, chans, padds, backend, strategy, io_type, synthesi
 
 
 @pytest.mark.parametrize('conv, input_shape, reuse_factor, max_rf', [(Conv1D, (8, 1), 6, 3), (Conv2D, (6, 6, 1), 18, 9)])
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 def test_conv_resource_reuse_factor_io_parallel(test_case_id, conv, input_shape, reuse_factor, max_rf, backend):
     """
     The io_parallel Resource kernels of convolutions support a reuse factor up to the kernel size times the number of
@@ -387,8 +383,8 @@ def test_conv_resource_reuse_factor_io_parallel(test_case_id, conv, input_shape,
     np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0, atol=1e-2)
 
 
-# Currently only Vivado and Vitis is supported for io_stream.
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+# Currently only Vitis is supported for io_stream.
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('io_type', ['io_stream'])
 def test_depthwise2d(test_case_id, backend, io_type, synthesis_config):
     """
@@ -419,8 +415,8 @@ def test_depthwise2d(test_case_id, backend, io_type, synthesis_config):
     run_synthesis_test(config=synthesis_config, hls_model=hls_model, baseline_file_name=baseline_file_name, backend=backend)
 
 
-# Currently only Vivado and Vitis is supported for io_stream.
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+# Currently only Vitis is supported for io_stream.
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('io_type', ['io_stream'])
 def test_depthwise1d(test_case_id, backend, io_type, synthesis_config):
     """
@@ -457,7 +453,7 @@ pooling_layers = [MaxPooling1D, MaxPooling2D, AveragePooling1D, AveragePooling2D
 )
 @pytest.mark.parametrize('padds', padds_options)
 @pytest.mark.parametrize('chans', chans_options)
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'XLS'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera', 'XLS'])
 def test_pooling(test_case_id, pooling, padds, chans, backend, synthesis_config):
     assert '1D' in pooling.__name__ or '2D' in pooling.__name__
 
@@ -592,10 +588,10 @@ def test_relu_negative_slope_threshold(test_case_id):
         ]
     )
     config = hls4ml.utils.config_from_keras_model(
-        model, granularity='name', default_precision='ap_fixed<32,16>', backend='Vivado'
+        model, granularity='name', default_precision='ap_fixed<32,16>', backend='Vitis'
     )
     output_dir = str(test_root_path / test_case_id)
-    hls_model = hls4ml.converters.convert_from_keras_model(model, hls_config=config, output_dir=output_dir, backend='Vivado')
+    hls_model = hls4ml.converters.convert_from_keras_model(model, hls_config=config, output_dir=output_dir, backend='Vitis')
 
     activations = [str(layer.get_attr('activation', '')).lower() for layer in hls_model.get_layers()]
     assert 'leakyrelu' in activations and 'thresholdedrelu' in activations
@@ -619,10 +615,10 @@ def test_grouped_depthwise_conv(test_case_id, dim):
         X = np.random.rand(20, 16, 16, 4).astype('float32')
 
     config = hls4ml.utils.config_from_keras_model(
-        model, granularity='name', default_precision='ap_fixed<32,16>', backend='Vivado'
+        model, granularity='name', default_precision='ap_fixed<32,16>', backend='Vitis'
     )
     output_dir = str(test_root_path / test_case_id)
-    hls_model = hls4ml.converters.convert_from_keras_model(model, hls_config=config, output_dir=output_dir, backend='Vivado')
+    hls_model = hls4ml.converters.convert_from_keras_model(model, hls_config=config, output_dir=output_dir, backend='Vitis')
     assert f'DepthwiseConv{dim.upper()}' in [layer.class_name for layer in hls_model.get_layers()]
 
     hls_model.compile()
@@ -640,7 +636,7 @@ def test_relu_max_value_layer_structure(test_case_id):
 
     config = hls4ml.utils.config_from_keras_model(model, granularity='name')
     output_dir = str(test_root_path / test_case_id)
-    hls_model = hls4ml.converters.convert_from_keras_model(model, hls_config=config, output_dir=output_dir, backend='Vivado')
+    hls_model = hls4ml.converters.convert_from_keras_model(model, hls_config=config, output_dir=output_dir, backend='Vitis')
 
     layers = list(hls_model.get_layers())
     assert [layer.attributes['class_name'] for layer in layers] == ['InputLayer', 'Dense', 'ClippedReLU']

@@ -21,7 +21,7 @@ def base_model(output_dir='graph_base_model', iotype='io_parallel'):
     config['OutputDir'] = output_dir
     config['ProjectName'] = 'myprj'
     config['IOType'] = iotype
-    config['Backend'] = 'Vivado'
+    config['Backend'] = 'Vitis'
     model = hls4ml.model.ModelGraph.from_layer_list(config, layers)
     return model
 
@@ -150,7 +150,7 @@ def test_final_reshape(test_case_id, iotype):
     config = hls4ml.utils.config_from_keras_model(model, granularity='model')
     odir = str(test_root_path / test_case_id)
     hls_model = hls4ml.converters.convert_from_keras_model(
-        model, output_dir=odir, backend='Vivado', io_type=iotype, hls_config=config
+        model, output_dir=odir, backend='Vitis', io_type=iotype, hls_config=config
     )
     hls_model.compile()
 
@@ -187,7 +187,7 @@ def test_broadcast_stream(test_case_id, shapes, layer):
     config = hls4ml.utils.config_from_keras_model(model, granularity='model', default_precision='ap_fixed<32,16>')
     odir = str(test_root_path / test_case_id)
     hls_model = hls4ml.converters.convert_from_keras_model(
-        model, output_dir=odir, backend='Vivado', io_type='io_stream', hls_config=config
+        model, output_dir=odir, backend='Vitis', io_type='io_stream', hls_config=config
     )
     hls_model.compile()
 
@@ -213,7 +213,7 @@ def test_multiple_outputs(test_case_id, batch):
     config = hls4ml.utils.config_from_keras_model(model, granularity='model', default_precision='ap_fixed<32,16>')
     odir = str(test_root_path / test_case_id)
     hls_model = hls4ml.converters.convert_from_keras_model(
-        model, output_dir=odir, backend='Vivado', io_type='io_parallel', hls_config=config
+        model, output_dir=odir, backend='Vitis', io_type='io_parallel', hls_config=config
     )
     hls_model.compile()
 

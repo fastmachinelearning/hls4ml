@@ -154,7 +154,7 @@ def get_data(shape: tuple[int, ...], v: float, max_scale: float):
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 @pytest.mark.parametrize('cover_factor', [1.0])
 @pytest.mark.parametrize('aggressive', [True, False])
-@pytest.mark.parametrize('backend', ['vivado', 'vitis'])
+@pytest.mark.parametrize('backend', ['vitis'])
 def test_syn_players(
     test_case_id, layer, N: int, rnd_strategy: str, io_type: str, cover_factor: float, aggressive: bool, backend: str
 ):

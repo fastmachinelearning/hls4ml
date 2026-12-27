@@ -47,9 +47,9 @@ def hls_model(keras_model, request, test_case_id):
 
 @pytest.mark.parametrize(
     'hls_model',
-    [('io_stream', 'Vivado')],
+    [('io_stream', 'Vitis')],
     indirect=True,
-    ids=['io_stream_Vivado'],
+    ids=['io_stream_Vitis'],
 )
 def test_accuracy(data, keras_model, hls_model):
     X = data

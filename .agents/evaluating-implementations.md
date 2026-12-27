@@ -76,7 +76,7 @@ because the answer changes what a result means:
 - **Held in memory, on-chip or off-chip, or reloadable at runtime.** Weights are read rather than folded into
   the arithmetic, so strength reduction does not apply and the multipliers come back. hls4ml exposes part of
   this today through `BramFactor`, which turns weights above a size threshold into a BRAM interface on the
-  Vivado, Vitis and Catapult backends; the default threshold is high enough that weights stay constant unless
+  Vitis and Catapult backends; the default threshold is high enough that weights stay constant unless
   you ask otherwise. Work aimed at off-chip or reloadable weights lives in this mode by design.
 
 The mistake is carrying a result across the boundary. A constant-weight comparison says nothing about a

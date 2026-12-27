@@ -41,7 +41,7 @@ def custom_epsilon_model():
     return model
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 def test_layernorm_parsing(test_case_id, custom_epsilon_model, backend):
     custom_config = hls4ml.utils.config_from_keras_model(custom_epsilon_model, granularity='name', backend=backend)
     custom_config['LayerName']['layer_normalization']['Precision']['accum'] = 'ap_fixed<10,4>'
@@ -63,8 +63,8 @@ def test_layernorm_parsing(test_case_id, custom_epsilon_model, backend):
     assert hls_layer.attributes['epsilon_power_of_10'] == 2
 
 
-# Currently only Vivado/Vitis in io_parallel mode is supported
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+# Currently only Vitis in io_parallel mode is supported
+@pytest.mark.parametrize('backend', ['Vitis'])
 def test_layernorm_accuracy(test_case_id, model, data, backend):
     config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend=backend)
     output_dir = str(test_root_path / test_case_id)
@@ -79,7 +79,7 @@ def test_layernorm_accuracy(test_case_id, model, data, backend):
     np.testing.assert_allclose(y_keras, y_hls, rtol=0, atol=5e-2, verbose=True)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 def test_layernorm_no_center_scale(test_case_id, data, backend):
     """center=False / scale=False previously fed None weight data into the graph."""
     model = Sequential()

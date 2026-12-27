@@ -174,7 +174,7 @@ def custom_activation_fn(x):
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 @pytest.mark.parametrize('cover_factor', [1.0])
 @pytest.mark.parametrize('aggressive', [True, False])
-@pytest.mark.parametrize('backend', ['vivado', 'vitis'])
+@pytest.mark.parametrize('backend', ['vitis'])
 def test_syn_hlayers(
     test_case_id, layer, N: int, rnd_strategy: str, io_type: str, cover_factor: float, aggressive: bool, backend: str
 ):
@@ -203,7 +203,7 @@ def test_syn_hlayers(
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 @pytest.mark.parametrize('cover_factor', [1.0])
 @pytest.mark.parametrize('aggressive', [True, False])
-@pytest.mark.parametrize('backend', ['vivado', 'vitis'])
+@pytest.mark.parametrize('backend', ['vitis'])
 def test_syn_hlayers_da(
     test_case_id, layer, N: int, rnd_strategy: str, io_type: str, cover_factor: float, aggressive: bool, backend: str
 ):

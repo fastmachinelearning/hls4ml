@@ -5,7 +5,7 @@ hls4ml Extension API contribution for non-standard (e.g. hexagonal)
 detector-pixel geometries indexed by a static neighbor map.
 
 Provides three custom Keras layers, and their hls4ml Extension API
-registration for the Vivado/Vitis backends (io_parallel and io_stream):
+registration for the Vitis backend (io_parallel and io_stream):
 
     - ``NeighborGatherLayer``: gathers neighbor features per pixel
     - ``IndexedConvolutionLayer``: applies a Conv2D per pixel

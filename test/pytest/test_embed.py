@@ -43,21 +43,17 @@ def hls_model(keras_model, request, test_case_id):
 @pytest.mark.parametrize(
     'hls_model',
     [
-        ('Vivado', 'io_parallel'),
         ('Vitis', 'io_parallel'),
         ('Catapult', 'io_parallel'),
         ('Altera', 'io_parallel'),
-        ('Vivado', 'io_stream'),
         ('Vitis', 'io_stream'),
         ('Catapult', 'io_stream'),
         ('Altera', 'io_stream'),
     ],
     ids=[
-        'vivado_parallel',
         'vitis_parallel',
         'catapult_parallel',
         'altera_parallel',
-        'vivado_stream',
         'vitis_stream',
         'catapult_stream',
         'altera_stream',
@@ -96,7 +92,7 @@ def test_embedding_rejects_mask_zero(test_case_id):
     model = Model(inputs=inputs, outputs=embedding)
 
     with pytest.raises(NotImplementedError, match='mask_zero'):
-        config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vivado')
+        config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vitis')
         hls4ml.converters.convert_from_keras_model(
-            model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend='Vivado'
+            model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend='Vitis'
         )

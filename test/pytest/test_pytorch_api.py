@@ -23,7 +23,7 @@ class LinearModel(nn.Module):
         return self.linear(x)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'XLS'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera', 'XLS'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_linear(test_case_id, backend, io_type):
     if backend == 'XLS' and io_type != 'io_parallel':
@@ -62,7 +62,7 @@ def test_linear(test_case_id, backend, io_type):
     assert list(hls_model.get_layers())[1].attributes['n_out'] == 1
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 @pytest.mark.parametrize('channels_last_conversion', ['off', 'internal', 'full'])
 def test_linear_channels_last_conversion(test_case_id, backend, io_type, channels_last_conversion):
@@ -98,9 +98,7 @@ def test_linear_sequence_input_no_conversion(test_case_id, io_type):
 
     config = config_from_pytorch_model(model, (4, 5), channels_last_conversion='off', transpose_outputs=False)
     output_dir = str(test_root_path / test_case_id)
-    hls_model = convert_from_pytorch_model(
-        model, hls_config=config, output_dir=output_dir, backend='Vivado', io_type=io_type
-    )
+    hls_model = convert_from_pytorch_model(model, hls_config=config, output_dir=output_dir, backend='Vitis', io_type=io_type)
     hls_model.compile()
 
     hls_prediction = np.reshape(hls_model.predict(X_input), pytorch_prediction.shape)
@@ -122,7 +120,7 @@ def test_linear_sequence_input_no_conversion(test_case_id, io_type):
     ],
     ids=['softmax', 'relu', 'tanh', 'leaky_relu', 'elu', 'prelu', 'sigmoid', 'threshold'],
 )
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'XLS'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera', 'XLS'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_activations(test_case_id, activation_function, backend, io_type):
     if backend == 'XLS' and io_type != 'io_parallel':
@@ -237,7 +235,7 @@ class SigmoidModel(nn.Module):
     ],
     ids=['softmax', 'relu', 'tanh', 'leaky_relu', 'elu', 'sigmoid', 'threshold'],
 )
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'XLS'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera', 'XLS'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_activation_functionals(test_case_id, activation_function, backend, io_type):
     if backend == 'XLS' and io_type != 'io_parallel':
@@ -273,7 +271,7 @@ padds_options = [0, 1]
 
 
 @pytest.mark.parametrize('padds', padds_options)
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'XLS'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera', 'XLS'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_conv1d(test_case_id, padds, backend, io_type):
     if backend == 'XLS' and io_type != 'io_parallel':
@@ -315,8 +313,8 @@ def test_conv1d(test_case_id, padds, backend, io_type):
             reluNode = _node
 
     if io_type == 'io_stream':
-        # Vivado inserts and additional layer for 'same' padding in io_stream
-        if (backend == 'Vivado' or backend == 'Vitis') and padds == 1:
+        # Vitis inserts and additional layer for 'same' padding in io_stream
+        if backend == 'Vitis' and padds == 1:
             assert nNodes == len(hls_model.get_layers())
         else:
             assert nNodes - 1 == len(hls_model.get_layers())
@@ -340,16 +338,16 @@ def test_conv1d(test_case_id, padds, backend, io_type):
     # results are not very good at the moment
     np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=0, atol=5e-2)
 
-    # if not (backend == 'Vivado' and io_type == 'io_stream' and padds == 1):
+    # if not (backend == 'Vitis' and io_type == 'io_stream' and padds == 1):
     conv_index = 2
     act_index = 3
-    if io_type == 'io_stream' and not ((backend == 'Vivado' or backend == 'Vitis') and padds == 1):
+    if io_type == 'io_stream' and not (backend == 'Vitis' and padds == 1):
         conv_index = 1
         act_index = 2
     assert list(hls_model.get_layers())[conv_index].attributes['name'] == convNode.name
     assert list(hls_model.get_layers())[conv_index].attributes['class_name'] == 'Conv1D'
     assert list(hls_model.get_layers())[act_index].attributes['activation'] == class_object_relu.__class__.__name__.lower()
-    if io_type == 'io_stream' and (backend == 'Vivado' or backend == 'Vitis') and padds == 1:
+    if io_type == 'io_stream' and backend == 'Vitis' and padds == 1:
         assert list(hls_model.get_layers())[conv_index].attributes['in_width'] == size_in + 2
     else:
         assert list(hls_model.get_layers())[conv_index].attributes['in_width'] == size_in
@@ -358,7 +356,7 @@ def test_conv1d(test_case_id, padds, backend, io_type):
     assert list(hls_model.get_layers())[conv_index].attributes['n_filt'] == class_object_conv.out_channels
     assert list(hls_model.get_layers())[conv_index].attributes['stride_width'] == class_object_conv.stride[0]
     padding = padds
-    if io_type == 'io_stream' and (backend == 'Vivado' or backend == 'Vitis') and padds == 1:
+    if io_type == 'io_stream' and backend == 'Vitis' and padds == 1:
         padding = 1
         padds = 0
 
@@ -382,7 +380,7 @@ padds_options = [0, 1]
 
 
 @pytest.mark.parametrize('padds', padds_options)
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'XLS'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera', 'XLS'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_conv2d(test_case_id, padds, backend, io_type):
     if backend == 'XLS' and io_type != 'io_parallel':
@@ -485,8 +483,8 @@ def test_conv2d(test_case_id, padds, backend, io_type):
     # results are not very good at the moment
     np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=0, atol=5e-2)
 
-    if not ((backend == 'Vivado' or backend == 'Vitis') and io_type == 'io_stream' and padds == 1):
-        # Vivado inserts and additional layer for 'same' padding in io_stream
+    if not (backend == 'Vitis' and io_type == 'io_stream' and padds == 1):
+        # Vitis inserts and additional layer for 'same' padding in io_stream
         conv_index = 2
         act_index = 3
         if io_type == 'io_stream':
@@ -539,7 +537,7 @@ pooling_layers = [MaxPool1d, MaxPool2d, AvgPool1d, AvgPool2d]
 
 @pytest.mark.parametrize('pooling', pooling_layers, ids=['MaxPool1d', 'MaxPool2d', 'AvgPool1d', 'AvgPool2d'])
 @pytest.mark.parametrize('padds', padds_options)
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'XLS'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera', 'XLS'])
 def test_pooling(test_case_id, pooling, padds, backend):
     assert '1d' in pooling.__name__ or '2d' in pooling.__name__
 
@@ -659,7 +657,7 @@ class BatchNormModel(nn.Module):
         return self.bn(x)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'XLS'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera', 'XLS'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_bn(test_case_id, backend, io_type):
     if backend == 'XLS' and io_type != 'io_parallel':
@@ -703,7 +701,7 @@ class SqueezeModel(nn.Module):
 
 
 # TODO: this test fails for XLS due to PyTorch weights shape mismatch.
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_squeeze(test_case_id, backend, io_type):
     model = SqueezeModel()
@@ -761,7 +759,7 @@ class SqueezeDimModel(nn.Module):
         ((1, 3, 4), (1, 2)),  # only the first of the two listed dimensions has size 1
     ],
 )
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_squeeze_dim(test_case_id, input_shape, dim, backend, io_type):
     model = SqueezeDimModel(dim)
@@ -801,7 +799,7 @@ class UnsqueezeModel(nn.Module):
         return x
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_unsqueeze(test_case_id, backend, io_type):
     model = UnsqueezeModel()
@@ -826,7 +824,7 @@ def test_unsqueeze(test_case_id, backend, io_type):
     assert reshape_layer.attributes['target_shape'] == [4, 1]
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'XLS'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera', 'XLS'])
 def test_flatten(test_case_id, backend):
     input = torch.randn(1, 1, 5, 5)
     model = nn.Sequential(nn.Conv2d(1, 32, 5, 1, 1), nn.Flatten(), nn.ReLU())
@@ -870,7 +868,7 @@ class ModelSkippedLayers(nn.Module):
         return x
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'XLS'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera', 'XLS'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_skipped_layers(test_case_id, backend, io_type):
     if backend == 'XLS' and io_type != 'io_parallel':
@@ -905,7 +903,7 @@ def test_skipped_layers(test_case_id, backend, io_type):
     np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=0, atol=5e-2)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'XLS'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera', 'XLS'])
 @pytest.mark.parametrize('io_type', ['io_parallel'])  # Only io_parallel for now
 @pytest.mark.parametrize('tensor_rank', [2, 3])
 def test_remove_transpose(test_case_id, backend, io_type, tensor_rank):
@@ -972,7 +970,7 @@ def test_remove_transpose(test_case_id, backend, io_type, tensor_rank):
     np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=0, atol=5e-2)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'XLS'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera', 'XLS'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_view(test_case_id, backend, io_type):
     if backend == 'XLS' and io_type != 'io_parallel':
@@ -1058,7 +1056,7 @@ class EinsumSingleInput(nn.Module):
         return torch.einsum('ij,ij->i', out, out)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('io_type', ['io_parallel'])
 def test_einsum_outer_product(test_case_id, backend, io_type):
     model = EinsumOuterProduct()
@@ -1087,7 +1085,7 @@ def test_einsum_outer_product(test_case_id, backend, io_type):
     np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=1e-2, atol=0.01)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('io_type', ['io_parallel'])
 def test_einsum_batch_matmul(test_case_id, backend, io_type):
     model = EinsumBatchMatMul()
@@ -1116,7 +1114,7 @@ def test_einsum_batch_matmul(test_case_id, backend, io_type):
     np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=1e-2, atol=0.01)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('io_type', ['io_parallel'])
 def test_einsum_single_input(test_case_id, backend, io_type):
     model = EinsumSingleInput()
@@ -1163,7 +1161,7 @@ class EinsumFlatten(nn.Module):
 
 
 @pytest.mark.parametrize('model_class', [EinsumConv1d, EinsumFlatten])
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 def test_einsum_output_shape(test_case_id, model_class, backend):
     """The layer after an einsum sees the einsum's output shape, without a batch axis."""
     torch.manual_seed(0)
@@ -1202,7 +1200,7 @@ def _convert_parse_only(model, test_case_id, input_shape, io_type='io_parallel')
     """Converts without compiling, to assert parse results and parse-time rejects."""
     config = config_from_pytorch_model(model, input_shape, channels_last_conversion='off', transpose_outputs=False)
     output_dir = str(test_root_path / test_case_id)
-    return convert_from_pytorch_model(model, hls_config=config, output_dir=output_dir, backend='Vivado', io_type=io_type)
+    return convert_from_pytorch_model(model, hls_config=config, output_dir=output_dir, backend='Vitis', io_type=io_type)
 
 
 @pytest.mark.parametrize('kernel_size', [1, 2, 3, 4, 5, 7])
@@ -1220,7 +1218,7 @@ def test_conv1d_string_padding(test_case_id, kernel_size, padds):
     config = config_from_pytorch_model(model, (n_chan, size_in), channels_last_conversion='full', transpose_outputs=True)
     output_dir = str(test_root_path / test_case_id)
     hls_model = convert_from_pytorch_model(
-        model, hls_config=config, output_dir=output_dir, backend='Vivado', io_type='io_parallel'
+        model, hls_config=config, output_dir=output_dir, backend='Vitis', io_type='io_parallel'
     )
     hls_model.compile()
 
@@ -1245,7 +1243,7 @@ def test_conv2d_string_padding(test_case_id, kernel_size, padds):
     )
     output_dir = str(test_root_path / test_case_id)
     hls_model = convert_from_pytorch_model(
-        model, hls_config=config, output_dir=output_dir, backend='Vivado', io_type='io_parallel'
+        model, hls_config=config, output_dir=output_dir, backend='Vitis', io_type='io_parallel'
     )
     hls_model.compile()
 
@@ -1295,7 +1293,7 @@ def test_functional_activation_arguments(test_case_id, activation):
     config = config_from_pytorch_model(model, (4,))
     output_dir = str(test_root_path / test_case_id)
     hls_model = convert_from_pytorch_model(
-        model, hls_config=config, output_dir=output_dir, backend='Vivado', io_type='io_parallel'
+        model, hls_config=config, output_dir=output_dir, backend='Vitis', io_type='io_parallel'
     )
     hls_model.compile()
 
@@ -1314,7 +1312,7 @@ def test_functional_activation_arguments(test_case_id, activation):
 @pytest.mark.parametrize('activation', ['relu6_module', 'hardtanh_module', 'relu6_functional', 'hardtanh_functional'])
 def test_clipped_relu_parsed(test_case_id, activation):
     # ReLU6 and Hardtanh(0, x) are ingested as the ClippedReLU parametrized activation.
-    # The Vivado and Vitis backends compute it (see test_clipped_relu); the other backends have no kernel.
+    # The Vitis backend computes it (see test_clipped_relu); the other backends have no kernel.
     if activation == 'relu6_module':
         model = torch.nn.Sequential(nn.Linear(4, 4), nn.ReLU6())
         max_value = 6.0
@@ -1337,7 +1335,7 @@ def test_clipped_relu_parsed(test_case_id, activation):
 
 
 @pytest.mark.parametrize('activation', [nn.ReLU6(), nn.Hardtanh(0.0, 3.0)], ids=['relu6', 'hardtanh'])
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_clipped_relu(test_case_id, activation, backend, io_type):
     model = torch.nn.Sequential(nn.Linear(8, 16), activation)
@@ -1412,7 +1410,7 @@ def test_functional_pooling_arguments(test_case_id, pool):
     config = config_from_pytorch_model(model, input_shape, channels_last_conversion='full', transpose_outputs=True)
     output_dir = str(test_root_path / test_case_id)
     hls_model = convert_from_pytorch_model(
-        model, hls_config=config, output_dir=output_dir, backend='Vivado', io_type='io_parallel'
+        model, hls_config=config, output_dir=output_dir, backend='Vitis', io_type='io_parallel'
     )
     hls_model.compile()
 
@@ -1598,7 +1596,7 @@ def test_softmax_multidim(test_case_id, dim, layout, io_type, backend):
     np.testing.assert_allclose(hls_prediction, pytorch_prediction, atol=0.05)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('io_type', ['io_parallel'])
 @pytest.mark.parametrize(
     'op_fn',
@@ -1638,7 +1636,7 @@ def test_matmul_bmm(test_case_id, backend, io_type, op_fn):
     np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=1e-2, atol=0.01)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('io_type', ['io_parallel'])
 def test_bmm_same_input(test_case_id, backend, io_type):
     class BmmSelfModel(nn.Module):
@@ -1659,7 +1657,7 @@ def test_bmm_same_input(test_case_id, backend, io_type):
     np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=1e-2, atol=0.02)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('io_type', ['io_parallel'])
 def test_matmul_then_linear(test_case_id, backend, io_type):
     class MatMulLinearModel(nn.Module):
@@ -1693,7 +1691,7 @@ def test_matmul_unsupported_rank():
     model = MatMul2D()
     with pytest.raises(ValueError, match='only supports rank-3'):
         config = config_from_pytorch_model(model, [(None, 4), (None, 4)])
-        convert_from_pytorch_model(model, hls_config=config, backend='Vivado', io_type='io_parallel')
+        convert_from_pytorch_model(model, hls_config=config, backend='Vitis', io_type='io_parallel')
 
 
 def test_matmul_parameter_operand_rejected():
@@ -1708,10 +1706,10 @@ def test_matmul_parameter_operand_rejected():
     model = MatMulParam().eval()
     with pytest.raises(ValueError, match='parameter or constant operand'):
         config = config_from_pytorch_model(model, [(None, 3, 4)])
-        convert_from_pytorch_model(model, hls_config=config, backend='Vivado', io_type='io_parallel')
+        convert_from_pytorch_model(model, hls_config=config, backend='Vitis', io_type='io_parallel')
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('io_type', ['io_parallel'])
 def test_matmul_attention(test_case_id, backend, io_type):
     class AttentionModel(nn.Module):
@@ -1739,7 +1737,7 @@ def test_matmul_attention(test_case_id, backend, io_type):
     np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=1e-2, atol=0.02)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('io_type', ['io_parallel'])
 def test_matmul_then_conv1d(test_case_id, backend, io_type):
     class MatMulConv1DModel(nn.Module):
@@ -1765,7 +1763,7 @@ def test_matmul_then_conv1d(test_case_id, backend, io_type):
     np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=1e-2, atol=0.02)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('num_parameters', [1, 2])
 def test_prelu_on_multi_element_input(test_case_id, backend, num_parameters):
     # PReLU has one weight per channel (axis 1 of the input) or a single one; both have to apply to every element
@@ -1809,7 +1807,7 @@ def test_tensor_indexing_rejected(index):
     model = IndexedModel()
     with pytest.raises(NotImplementedError, match='indexing or slicing'):
         config = config_from_pytorch_model(model, (None, 4))
-        convert_from_pytorch_model(model, hls_config=config, backend='Vivado')
+        convert_from_pytorch_model(model, hls_config=config, backend='Vitis')
 
 
 @pytest.mark.parametrize(
@@ -1836,7 +1834,7 @@ def test_rnn_state_indexing_after_layer(test_case_id, activation):
 
     config = config_from_pytorch_model(model, (None, 5, 4))
     hls_model = convert_from_pytorch_model(
-        model, hls_config=config, backend='Vivado', output_dir=str(test_root_path / test_case_id)
+        model, hls_config=config, backend='Vitis', output_dir=str(test_root_path / test_case_id)
     )
     hls_model.compile()
 
@@ -1866,7 +1864,7 @@ def test_rnn_batch_indexing_rejected(case):
     model = BatchIndexModel()
     with pytest.raises(NotImplementedError, match='indexing or slicing'):
         config = config_from_pytorch_model(model, (None, 5, 4))
-        convert_from_pytorch_model(model, hls_config=config, backend='Vivado')
+        convert_from_pytorch_model(model, hls_config=config, backend='Vitis')
 
 
 @pytest.mark.parametrize('rnn_type, index', [('GRU', -1), ('GRU', -2), ('LSTM', -1)])
@@ -1886,7 +1884,7 @@ def test_rnn_negative_tuple_index(test_case_id, rnn_type, index):
 
     config = config_from_pytorch_model(model, (None, 5, 4))
     hls_model = convert_from_pytorch_model(
-        model, hls_config=config, backend='Vivado', output_dir=str(test_root_path / test_case_id)
+        model, hls_config=config, backend='Vitis', output_dir=str(test_root_path / test_case_id)
     )
     hls_model.compile()
 
@@ -1908,4 +1906,4 @@ def test_rnn_negative_cell_state_index_rejected():
     model = CellModel()
     with pytest.raises(NotImplementedError, match='cell state'):
         config = config_from_pytorch_model(model, (None, 5, 4))
-        convert_from_pytorch_model(model, hls_config=config, backend='Vivado')
+        convert_from_pytorch_model(model, hls_config=config, backend='Vitis')

@@ -15,13 +15,6 @@
     - if [ $EXAMPLEMODEL == 1 ]; then git submodule update --init example-models; fi
     - pip install .${EXTRA_DEPS}
 
-    # set up vivado_hls command
-    - mkdir -p cmd_vivado_${VIVADO_VERSION}
-    - echo '#!/bin/bash' > cmd_vivado_${VIVADO_VERSION}/vivado_hls
-    - echo "apptainer exec --cleanenv --env LANG=C,LC_ALL=C /cvmfs/projects.cern.ch/hls4ml/vivado/${VIVADO_VERSION} vivado_hls \"\$@\"" >> cmd_vivado_${VIVADO_VERSION}/vivado_hls
-    - chmod +x cmd_vivado_${VIVADO_VERSION}/vivado_hls
-    - export PATH=$PWD/cmd_vivado_${VIVADO_VERSION}:$PATH
-
     # set up vitis-run and v++ commands
     - mkdir -p cmd_vitis_${VITIS_VERSION}
     - echo '#!/bin/bash' > cmd_vitis_${VITIS_VERSION}/vitis-run

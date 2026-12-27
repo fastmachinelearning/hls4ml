@@ -19,7 +19,7 @@ test_root_path = Path(__file__).parent
 
 @pytest.mark.parametrize('strategy', ['latency'])
 @pytest.mark.parametrize('io_type', ['io_parallel'])
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
 @pytest.mark.parametrize(
     'operation',
     [

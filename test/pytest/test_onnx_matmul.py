@@ -12,7 +12,7 @@ from hls4ml.utils.config import config_from_onnx_model
 test_root_path = Path(__file__).parent
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 @pytest.mark.parametrize('shape', [(4,), (5, 4), (2, 3, 4)])
 @pytest.mark.parametrize('op_type,per_position', [(None, False), ('Add', False), ('Add', True), ('Mul', False)])

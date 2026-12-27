@@ -185,9 +185,9 @@ types_plots = {'boxplot': types_boxplot, 'histogram': types_histogram}
 
 
 def ap_fixed_WIFS(dtype):
-    from hls4ml.backends import VivadoBackend
+    from hls4ml.backends import VitisBackend
 
-    dtype = VivadoBackend.convert_precision_string(dtype)
+    dtype = VitisBackend.convert_precision_string(dtype)
     W, I, F, S = dtype.width, dtype.integer, dtype.fractional, dtype.signed
     return W, I, F, S
 

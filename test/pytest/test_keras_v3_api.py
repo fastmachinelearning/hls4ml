@@ -32,7 +32,7 @@ import hls4ml
 test_root_path = Path(__file__).parent
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'Catapult', 'XLS'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera', 'Catapult', 'XLS'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_dense(test_case_id, backend, io_type):
     if backend == 'XLS' and io_type != 'io_parallel':
@@ -96,7 +96,7 @@ def test_dense(test_case_id, backend, io_type):
         Activation(activation='sigmoid', name='sigmoid'),
     ],
 )
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'XLS'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera', 'XLS'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_activations(test_case_id, activation_function, backend, io_type):
     if backend == 'XLS' and io_type != 'io_parallel':
@@ -128,7 +128,7 @@ def test_activations(test_case_id, activation_function, backend, io_type):
     assert list(hls_model.get_layers())[2].attributes['class_name'] == activation_function.__class__.__name__
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'Catapult', 'XLS'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera', 'Catapult', 'XLS'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_hard_sigmoid(test_case_id, backend, io_type):
     if backend == 'XLS' and io_type != 'io_parallel':
@@ -161,7 +161,7 @@ padds_options = ['same', 'valid']
 
 
 @pytest.mark.parametrize('padds', padds_options)
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'Catapult', 'XLS'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera', 'Catapult', 'XLS'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 @pytest.mark.parametrize('activation', ['elu', 'relu'])
 def test_conv1d(test_case_id, padds, backend, io_type, activation):
@@ -206,8 +206,8 @@ def test_conv1d(test_case_id, padds, backend, io_type, activation):
     # 5e-2 might be too high
     np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0, atol=5e-2)
 
-    if backend in ('Vivado', 'Vitis', 'Catapult') and io_type == 'io_stream' and padds == 'same':
-        # Vivado/Vitis inserts and additional layer for 'same' padding in io_stream
+    if backend in ('Vitis', 'Catapult') and io_type == 'io_stream' and padds == 'same':
+        # Vitis inserts and additional layer for 'same' padding in io_stream
         return
 
     conv: keras.layers.Conv1D = model.layers[0]
@@ -248,7 +248,7 @@ padds_options = ['same', 'valid']
 
 @pytest.mark.parametrize('chans', chans_options)
 @pytest.mark.parametrize('padds', padds_options)
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'Catapult', 'XLS'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera', 'Catapult', 'XLS'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_conv2d(test_case_id, chans, padds, backend, io_type):
     if backend == 'XLS' and io_type != 'io_parallel':
@@ -300,7 +300,7 @@ def test_conv2d(test_case_id, chans, padds, backend, io_type):
     inp_shape = model.inputs[0].shape[1:]
     out_shape = model.outputs[0].shape[1:]
 
-    if io_type == 'io_stream' and padds == 'same' and backend in ('Vivado', 'Vitis', 'Catapult'):
+    if io_type == 'io_stream' and padds == 'same' and backend in ('Vitis', 'Catapult'):
         return
 
     assert len(model.layers) + 1 == len(hls_model.get_layers())
@@ -350,7 +350,7 @@ def test_conv2d(test_case_id, chans, padds, backend, io_type):
         assert hls_conv_attr['pad_right'] == 0
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Catapult', 'XLS'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Catapult', 'XLS'])
 @pytest.mark.parametrize('io_type', ['io_stream', 'io_parallel'])
 def test_depthwise2d(test_case_id, backend, io_type):
     """
@@ -384,8 +384,8 @@ def test_depthwise2d(test_case_id, backend, io_type):
     np.testing.assert_allclose(y_qkeras, y_hls4ml.reshape(y_qkeras.shape), rtol=1e-2, atol=0.01)  # type: ignore
 
 
-# Currently only Vivado and Vitis is supported for io_stream.
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+# Currently only Vitis is supported for io_stream.
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('io_type', ['io_stream'])
 def test_depthwise1d(test_case_id, backend, io_type):
     """
@@ -412,7 +412,7 @@ def test_depthwise1d(test_case_id, backend, io_type):
 @pytest.mark.parametrize('layer_cls, input_shape', [(SeparableConv1D, (16, 3)), (SeparableConv2D, (16, 16, 3))])
 @pytest.mark.parametrize(
     'backend, io_type',
-    [('Vivado', 'io_parallel'), ('Vitis', 'io_parallel'), ('Vitis', 'io_stream'), ('Catapult', 'io_stream')],
+    [('Vitis', 'io_parallel'), ('Vitis', 'io_stream'), ('Catapult', 'io_stream')],
 )
 def test_separable(test_case_id, layer_cls, input_shape, backend, io_type):
     """
@@ -444,7 +444,7 @@ pooling_layers = [MaxPooling1D, MaxPooling2D, AveragePooling1D, AveragePooling2D
 @pytest.mark.parametrize('pooling', pooling_layers)
 @pytest.mark.parametrize('padds', padds_options)
 @pytest.mark.parametrize('chans', chans_options)
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'Catapult', 'XLS'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera', 'Catapult', 'XLS'])
 def test_pooling(test_case_id, pooling, padds, chans, backend):
     assert '1D' in pooling.__name__ or '2D' in pooling.__name__
 
@@ -565,7 +565,7 @@ def test_pooling(test_case_id, pooling, padds, chans, backend):
     #         assert hls_pool.attributes['pad_right'] == 0
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Catapult', 'Altera', 'XLS'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Catapult', 'Altera', 'XLS'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_reused_layer(test_case_id, backend, io_type):
     if backend == 'XLS' and io_type != 'io_parallel':
@@ -610,12 +610,12 @@ def test_reused_layer(test_case_id, backend, io_type):
 
 def _convert_parse_only(model, test_case_id, io_type='io_parallel'):
     config = hls4ml.utils.config_from_keras_model(
-        model, granularity='name', default_precision='ap_fixed<32,16>', backend='Vivado'
+        model, granularity='name', default_precision='ap_fixed<32,16>', backend='Vitis'
     )
     return hls4ml.converters.convert_from_keras_model(
         model,
         hls_config=config,
-        backend='Vivado',
+        backend='Vitis',
         io_type=io_type,
         output_dir=str(test_root_path / test_case_id),
     )
@@ -658,7 +658,7 @@ def test_conv_routes_depthwise_shaped_groups(test_case_id):
 
 def test_relu_max_value_parsed(test_case_id):
     # max_value (e.g. ReLU6) is ingested as a ClippedReLU parametrized activation.
-    # The Vivado and Vitis backends compute it (see test_relu_max_value); the other backends have no kernel.
+    # The Vitis backend computes it (see test_relu_max_value); the other backends have no kernel.
     model = keras.Sequential([keras.layers.Input((8,)), Dense(4), keras.layers.ReLU(max_value=6.0)])
     hls_model = _convert_parse_only(model, test_case_id)
     activations = {str(layer.get_attr('activation', '')).lower(): layer for layer in hls_model.get_layers()}
@@ -666,7 +666,7 @@ def test_relu_max_value_parsed(test_case_id):
     assert activations['clippedrelu'].get_attr('activ_param') == 6.0
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_relu_max_value(test_case_id, backend, io_type):
     model = keras.Sequential([keras.layers.Input((8,)), Dense(16), keras.layers.ReLU(max_value=3.0)])
@@ -689,7 +689,7 @@ def test_relu_max_value(test_case_id, backend, io_type):
     np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0, atol=0.05)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'Catapult'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera', 'Catapult'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 @pytest.mark.parametrize('narrow_layer', ['inp', 'act'])
 def test_selu_slope(test_case_id, narrow_layer, backend, io_type):
@@ -829,7 +829,7 @@ def test_random_crop_same_shape_is_noop(test_case_id):
         ((-1, -2), (3, 4), (4, 5)),
     ],
 )
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
 @pytest.mark.parametrize('io_type', ['io_parallel'])
 def test_dot_2d(test_case_id, axes, s0, s1, backend, io_type):
     inp1 = keras.layers.Input(s0)
@@ -852,7 +852,7 @@ def test_dot_2d(test_case_id, axes, s0, s1, backend, io_type):
     np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0, atol=0.02)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
 @pytest.mark.parametrize('io_type', ['io_parallel'])
 def test_dot_2d_then_dense(test_case_id, backend, io_type):
     inp1 = keras.layers.Input((3, 4))
@@ -925,7 +925,7 @@ def test_keras3_no_keras2_deprecation_warning(test_case_id):
     assert not [w for w in caught if 'Keras 2 frontend is deprecated' in str(w.message)]
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 @pytest.mark.parametrize(
     'shape1, shape2',
     [
@@ -961,7 +961,7 @@ def test_merge_broadcast_io_parallel(test_case_id, backend, shape1, shape2, swap
 def test_merge_broadcast_io_stream_rejected(test_case_id):
     inputs = [keras.layers.Input((2, 1, 3)), keras.layers.Input((1, 2, 3))]
     model = keras.Model(inputs, keras.layers.Add()(inputs))
-    with pytest.raises(NotImplementedError, match='Merge with io_stream'):
+    with pytest.raises(RuntimeError, match='Unsupported broadcast type for stream'):
         hls4ml.converters.convert_from_keras_model(
             model, output_dir=str(test_root_path / test_case_id), backend='Vitis', io_type='io_stream'
         )

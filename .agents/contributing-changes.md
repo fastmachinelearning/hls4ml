@@ -25,7 +25,7 @@ description become the permanent record.
 scope rules that decide how a feature is received:
 
 - **Prefer a Strategy or a pass inside an existing backend over a new backend.** If the change could be
-  expressed as a strategy plus a kernel plus a few passes in Vitis or Vivado, that is what it should be. A
+  expressed as a strategy plus a kernel plus a few passes in Vitis, that is what it should be. A
   new backend is justified only by genuinely different structure, such as a different toolchain or a
   different memory model.
 - **Keep backend-specific code out of `hls4ml/model/`.** Anything that names a toolchain, a pragma, or an
@@ -36,9 +36,9 @@ scope rules that decide how a feature is received:
   `supported_features.yaml`, which stops the conversion before any pass of the backend runs. Only checks that
   depend on layer sizes, precision or how the layers are connected stay in code. See
   "Refusing unsupported cases" in [**optimizer passes**](optimizer-passes.md).
-- **Every backend that shares the code path has to keep working.** Vitis inherits from Vivado, so a change in
-  `backends/vivado/` affects both. Changes to `model/` affect all backends including Quartus, Altera,
-  Catapult and Libero.
+- **Every backend that shares the code path has to keep working.** Coyote and VitisUnified inherit from
+  Vitis, so a change in `backends/vitis/` affects all three. Changes to `model/` affect all backends
+  including Quartus, Altera, Catapult and Libero.
 
 ## Formatting: pre-commit is required
 
@@ -81,7 +81,8 @@ One test is the floor, not the target. **Cover a reasonable set of the configura
 because a feature that works in one configuration and silently misbehaves in another is the usual way
 regressions reach users. Parametrize over the axes your change is actually keyed on:
 
-- `backend` — every backend the change reaches. A change under `backends/vivado/` reaches Vitis too.
+- `backend` — every backend the change reaches. A change under `backends/vitis/` reaches Coyote and
+  VitisUnified too.
 - `io_type` — both `io_parallel` and `io_stream` when the feature exists in both; for several layer families
   these are separate implementations rather than a shared one.
 - `strategy`, `reuse_factor`, precision, layer shapes — whichever your feature is keyed on, including the

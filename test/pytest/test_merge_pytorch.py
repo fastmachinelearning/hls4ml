@@ -32,7 +32,7 @@ class ConcatModule(nn.Module):
 
 @pytest.mark.parametrize('merge_op', ['cat', 'add', 'mul', 'sub', 'minimum', 'maximum'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 def test_merge(test_case_id, merge_op, io_type, backend):
     input_shape = (3, 10, 10)
 
@@ -109,7 +109,7 @@ def test_merge_scalar_operand(test_case_id, merge_op):
     config = hls4ml.utils.config_from_pytorch_model(model, (8,), default_precision='ap_fixed<32,16>')
     output_dir = str(test_root_path / test_case_id)
     hls_model = hls4ml.converters.convert_from_pytorch_model(
-        model, hls_config=config, output_dir=output_dir, io_type='io_parallel', backend='Vivado'
+        model, hls_config=config, output_dir=output_dir, io_type='io_parallel', backend='Vitis'
     )
     hls_model.compile()
 
@@ -137,7 +137,7 @@ def test_concat_positional_dim(test_case_id, dim):
     config = hls4ml.utils.config_from_pytorch_model(model, [(8,), (8,)], default_precision='ap_fixed<32,16>')
     output_dir = str(test_root_path / test_case_id)
     hls_model = hls4ml.converters.convert_from_pytorch_model(
-        model, hls_config=config, output_dir=output_dir, io_type='io_parallel', backend='Vivado'
+        model, hls_config=config, output_dir=output_dir, io_type='io_parallel', backend='Vitis'
     )
     hls_model.compile()
 
@@ -162,7 +162,7 @@ def test_concat_batch_dim_rejected(test_case_id):
         # config_from_pytorch_model traces the model too, so the reject can fire already there
         config = hls4ml.utils.config_from_pytorch_model(model, [(8,), (8,)])
         hls4ml.converters.convert_from_pytorch_model(
-            model, hls_config=config, output_dir=output_dir, io_type='io_parallel', backend='Vivado'
+            model, hls_config=config, output_dir=output_dir, io_type='io_parallel', backend='Vitis'
         )
 
 
@@ -179,7 +179,7 @@ def test_merge_broadcast_rejected(test_case_id):
         # config_from_pytorch_model traces the model too, so the reject can fire already there
         config = hls4ml.utils.config_from_pytorch_model(model, [(2, 6), (6,)])
         hls4ml.converters.convert_from_pytorch_model(
-            model, hls_config=config, output_dir=output_dir, io_type='io_parallel', backend='Vivado'
+            model, hls_config=config, output_dir=output_dir, io_type='io_parallel', backend='Vitis'
         )
 
 
@@ -203,9 +203,9 @@ def test_merge_alpha_rejected(test_case_id, merge_op, as_method):
     model = AlphaModel(merge_op, 2, as_method).eval()
 
     with pytest.raises(NotImplementedError, match='alpha'):
-        config = hls4ml.utils.config_from_pytorch_model(model, [(4,), (4,)], granularity='name', backend='Vivado')
+        config = hls4ml.utils.config_from_pytorch_model(model, [(4,), (4,)], granularity='name', backend='Vitis')
         hls4ml.converters.convert_from_pytorch_model(
-            model, hls_config=config, output_dir=str(test_root_path / test_case_id), io_type='io_parallel', backend='Vivado'
+            model, hls_config=config, output_dir=str(test_root_path / test_case_id), io_type='io_parallel', backend='Vitis'
         )
 
 
@@ -215,10 +215,10 @@ def test_merge_default_alpha(test_case_id, merge_op):
     model = AlphaModel(merge_op, 1, False).eval()
 
     config = hls4ml.utils.config_from_pytorch_model(
-        model, [(4,), (4,)], granularity='name', backend='Vivado', default_precision='ap_fixed<32,16>'
+        model, [(4,), (4,)], granularity='name', backend='Vitis', default_precision='ap_fixed<32,16>'
     )
     hls_model = hls4ml.converters.convert_from_pytorch_model(
-        model, hls_config=config, output_dir=str(test_root_path / test_case_id), io_type='io_parallel', backend='Vivado'
+        model, hls_config=config, output_dir=str(test_root_path / test_case_id), io_type='io_parallel', backend='Vitis'
     )
     hls_model.compile()
 
@@ -246,7 +246,7 @@ class RepeatedOperandModel(nn.Module):
 
 @pytest.mark.parametrize('merge_op', ['mul', 'add', 'cat'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('backend', ['Vitis'])
 def test_merge_repeated_operand(test_case_id, merge_op, io_type, backend):
     """The same tensor used as both operands has to reach the layer twice."""
     model = RepeatedOperandModel(merge_op).eval()
