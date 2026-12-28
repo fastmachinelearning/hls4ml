@@ -226,3 +226,43 @@ def test_bit_exact_small_merge_input_reshape(test_case_id, backend):
     x = keras.layers.Concatenate()([keras.layers.Reshape((2, 1))(branch) for branch in branches])
     model = keras.Model(inputs, Quantizer(quantizer(1, 3, 0))(keras.layers.Flatten()(x)))
     check_all_values(str(test_root_path / test_case_id), model, in_kif, backend)
+
+
+# The type between two layers keeps only the bits that the next quantizer uses. The layers that are concatenated have no
+# quantizers, and multiply the input with these scales
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+@pytest.mark.parametrize(
+    'in_kif, scales, out_kif, overflow_mode, round_mode',
+    [
+        # From -0.125 to 0.109375 without its fractional bits gives -0.5, which is outside this range
+        pytest.param((1, 1, 2), (1, 0.0625), (1, 3, 0), 'SAT', 'RND', id='step'),
+        # -1 wraps to 3, and -0.5 to 3.5
+        pytest.param((1, 0, 2), (1, 0.5), (0, 2, 1), 'WRAP', 'RND', id='negative'),
+        # The input has no sign, but 4 wraps to -4
+        pytest.param((0, 3, 0), (1, 2), (1, 2, 1), 'WRAP', 'RND', id='sign'),
+        # 1.5 wraps to -0.5, which these modes round differently: 1.5 gives 1, 1 and 2, but -0.5 gives 0, 0 and -1
+        pytest.param((1, 1, 2), (1, 0.5), (1, 0, 0), 'WRAP', 'TRN_ZERO', id='trn_zero'),
+        pytest.param((1, 1, 2), (1, 0.5), (1, 0, 0), 'WRAP', 'RND_ZERO', id='rnd_zero'),
+        pytest.param((1, 1, 2), (1, 0.5), (1, 0, 0), 'WRAP', 'RND_INF', id='rnd_inf'),
+    ],
+)
+def test_bit_exact_type_between_layers(test_case_id, in_kif, scales, out_kif, overflow_mode, round_mode, io_type, backend):
+    inputs = keras.Input((1,))
+    x = Quantizer(quantizer(*in_kif))(inputs)
+    x = keras.layers.Concatenate()([dense([[scale]])(x) for scale in scales])
+    model = keras.Model(inputs, Quantizer(quantizer(*out_kif, overflow_mode, round_mode))(x))
+    check_all_values(str(test_root_path / test_case_id), model, in_kif, backend, io_type)
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+def test_bit_exact_type_between_layers_own(test_case_id, backend):
+    """A quantizer with a type for each output rounds the type of the layer before it"""
+    in_kif = 1, -1, 3  # From -0.5 to 0.375, truncated to multiples of 2 and 4
+    bits = {
+        f'{name}0': keras.initializers.Constant(np.array([values], np.float32))
+        for name, values in {'i': (2, 3), 'f': (-1, -2)}.items()
+    }
+    config = QuantizerConfig('kif', 'datalane', k0=1, round_mode='TRN', overflow_mode='SAT', homogeneous_axis=(0,), **bits)
+    model = sequential(dense([[1, 1]], config, quantizer(*in_kif)))
+    check_all_values(str(test_root_path / test_case_id), model, in_kif, backend)

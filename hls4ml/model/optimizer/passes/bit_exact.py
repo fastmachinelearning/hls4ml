@@ -120,7 +120,8 @@ def _(layer: FixedPointQuantizer):
     i = np.broadcast_to(i, out_shape).astype(np.int16)
     f = np.broadcast_to(f, out_shape).astype(np.int16)
 
-    if layer.SAT != 'WRAP':
+    # With these modes, the sign changes how a value is rounded, and wrapping it before that can change the sign
+    if layer.SAT != 'WRAP' or layer.RND in ('TRN_ZERO', 'RND_ZERO', 'RND_INF'):
         k[:] = 1
         i[:] = 126
     if layer.RND == 'TRN':
@@ -981,11 +982,17 @@ def default_register_precision(layer: Layer):
     _pk, _pi, _pf = produce_kif(layer)  # Maximum possible k,i,f output from this layer
     _rk, _ri, _rf = requested_kif(layer)  # Maximum possible k,i,f may be utilized by the next layer
     _oi, _of = np.minimum(_pi, _ri), np.minimum(_pf, _rf)
+    # Without all fractional bits, negative values give at least one step, -2**-f, which can be larger than their range
+    _oi = np.where((_pf > _of) & (_pk > 0) & (_rk > 0), np.maximum(_oi, -_of), _oi)
 
     if requested_by_non_saturating_quantizer(layer):
         _ok = _rk
     else:
         _ok = np.minimum(_pk, _rk)
+
+    # Values that exceed the range that the next layer uses have to wrap in the same way as there
+    wraps = (_pi > _ri) | (_pk > _rk)
+    _ok, _oi = np.where(wraps, _rk, _ok), np.where(wraps, _ri, _oi)
 
     ok, oi, of = kif_arrs_to_ints((_ok, _oi, _of))
 
