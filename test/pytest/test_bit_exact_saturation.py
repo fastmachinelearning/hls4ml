@@ -1,0 +1,104 @@
+"""BitExact must not change the values of a quantizer when it narrows the type of the quantizer."""
+
+from pathlib import Path
+
+import keras
+import numpy as np
+import pytest
+
+if keras.__version__ < '3.0.0':
+    pytest.skip('This test requires keras 3.0.0 or higher', allow_module_level=True)
+
+from hgq.config import QuantizerConfig
+from hgq.layers import QDense
+
+from hls4ml.converters import convert_from_keras_model
+
+test_root_path = Path(__file__).parent
+
+
+def quantizer(k, i, f, overflow_mode='SAT', round_mode='RND'):
+    """A quantizer with one type for all its outputs, with k sign bits, i integer bits and f fractional bits"""
+    return QuantizerConfig(
+        'kif', 'datalane', k0=k, i0=i, f0=f, round_mode=round_mode, overflow_mode=overflow_mode, heterogeneous_axis=()
+    )
+
+
+def dense(kernel, out_quantizer=None, in_quantizer=None, bias=None):
+    """A dense layer with weights for (inputs, outputs), and with quantizers only where they are given"""
+    kernel = np.array(kernel, dtype=np.float32)
+    weights = QuantizerConfig('kif', 'weight', k0=1, i0=4, f0=8, heterogeneous_axis=())
+    return QDense(
+        kernel.shape[1],
+        use_bias=bias is not None,
+        kernel_initializer=keras.initializers.Constant(kernel),
+        bias_initializer=keras.initializers.Constant(0 if bias is None else bias),
+        enable_iq=in_quantizer is not None,
+        enable_oq=out_quantizer is not None,
+        iq_conf=in_quantizer,
+        kq_conf=weights,
+        bq_conf=weights,
+        oq_conf=out_quantizer,
+    )
+
+
+def sequential(*layers):
+    return keras.Sequential([keras.Input(layers[0].kernel_initializer.value.shape[:1]), *layers])
+
+
+def check_all_values(output_dir, model, in_kif, backend, io_type='io_parallel', out_width=None):
+    """Compares the outputs for all the values of the input type, and the width of the output type"""
+    k, i, f = in_kif
+    values = np.arange(-k * 2.0**i, 2.0**i, 2.0**-f, dtype=np.float32)
+    n_in = model.input_shape[-1]
+    data = np.stack(np.meshgrid(*[values] * n_in), axis=-1).reshape(-1, n_in)
+    r_keras = np.array(model(data))
+
+    model_hls = convert_from_keras_model(model, output_dir=output_dir, backend=backend, io_type=io_type)
+    model_hls.compile()
+    r_hls = model_hls.predict(data).reshape(r_keras.shape)
+
+    np.testing.assert_array_equal(r_hls, r_keras)
+    if out_width is not None:
+        assert model_hls.get_output_variables()[0].type.precision.width == out_width
+
+
+# (k, i, f) of the input and output quantizers of a layer that doesn't change its input
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+@pytest.mark.parametrize(
+    'overflow_mode, in_kif, out_kif, out_width',
+    [
+        # The largest output is 1.9375, which needs all 4 fractional bits
+        pytest.param('SAT', (1, 3, 2), (1, 1, 4), 6, id='sat_upper'),
+        # The largest output is 0, but the lowest is -0.5, which needs the fractional bit
+        pytest.param('SAT', (1, 0, 0), (1, -1, 1), 1, id='sat_lower'),
+        # The input is never negative, so the output needs no sign
+        pytest.param('SAT', (0, 3, 2), (1, 1, 4), 5, id='sat_unsigned'),
+        # The lowest output is -1.9375
+        pytest.param('SAT_SYM', (1, 1, 2), (1, 1, 4), 6, id='sat_sym_lower'),
+        # Large inputs wrap to negative outputs, so the output needs a sign although the input has none
+        pytest.param('WRAP', (0, 3, 2), (1, 1, 4), 6, id='wrap'),
+        # Negative inputs wrap to large outputs
+        pytest.param('WRAP', (1, 1, 2), (0, 2, 4), 6, id='wrap_negative'),
+    ],
+)
+def test_bit_exact_saturation(test_case_id, overflow_mode, in_kif, out_kif, out_width, io_type, backend):
+    layer = dense([[1]], quantizer(*out_kif, overflow_mode), quantizer(*in_kif))
+    check_all_values(str(test_root_path / test_case_id), sequential(layer), in_kif, backend, io_type, out_width)
+
+
+# The outputs have a smaller range than their type, so the quantizer can be narrowed although the type exceeds its limits
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize(
+    'overflow_mode, in_kif, kernel, out_kif, out_width',
+    [
+        # From -3.75 to 0 in steps of 0.125, so only the lower limit is reached, which needs no fractional bits
+        pytest.param('SAT', (0, 2, 2), [[-0.5], [-0.5]], (1, 1, 6), 5, id='sat'),
+        # From -1.5 to 1.125 in steps of 0.125, so the lower limit isn't reached
+        pytest.param('SAT_SYM', (1, 0, 2), [[1], [0.5]], (1, 1, 6), 5, id='sat_sym'),
+    ],
+)
+def test_bit_exact_saturation_range(test_case_id, overflow_mode, in_kif, kernel, out_kif, out_width, backend):
+    layer = dense(kernel, quantizer(*out_kif, overflow_mode), quantizer(*in_kif))
+    check_all_values(str(test_root_path / test_case_id), sequential(layer), in_kif, backend, out_width=out_width)

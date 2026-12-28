@@ -321,6 +321,19 @@ def get_input_kifs(layer: Layer):
     return [_produce_kif(l) for l in get_input_layers(layer)]
 
 
+def interval_to_kif(layer: Layer, interval: QIntervalArray) -> KIF_t:
+    """The k, i, f for the outputs of a layer. Keeps their range as well, as k, i, f often allow a larger one."""
+    layer.attributes['_produced_range'] = interval.min, interval.max
+    k, i, f = interval.to_kif()
+    return k.astype(np.int16), i, f
+
+
+def produced_range(layer: Layer):
+    """The lowest and the highest outputs of a layer."""
+    k, i, f = produce_kif(layer)
+    return layer.attributes.get('_produced_range', (-k * 2.0**i, 2.0**i - 2.0**-f))
+
+
 @_produce_kif.register
 def _(layer: FixedPointQuantizer):
     assert layer.mask_kbi is not None
@@ -350,14 +363,20 @@ def _(layer: FixedPointQuantizer):
     else:
         _i += ((lf > f) & (i > li) & k).astype(np.int16)
 
-    if layer.SAT in ('SAT', 'SAT_SM'):
-        k, i, f = _k, _i, _f
+    # Preserve repr boundaries unless overflow never happens
+    low, high = produced_range(last_layer)
+    upper = 2.0**i - 2.0**-f
+    if layer.SAT == 'SAT':
+        # The lower limit, -2**i, doesn't depend on f, so the narrowed type can have the same one
+        mask = (high <= upper) & ((low >= -(2.0**i)) | (_f >= -i))
+        k = _k  # The upper limit doesn't depend on the sign bit
     else:
-        # Preserve repr boundaries unless overflow never happens
-        mask = (2.0**i - 2.0**-f >= 2.0**li - 2.0**-lf) & (k >= lk)
-        i = np.where(mask, _i, i)
-        f = np.where(mask, _f, f)
-        k = np.where(mask, _k, k)
+        mask = (2.0**li - 2.0**-lf <= upper) & (k >= lk)
+        if layer.SAT == 'SAT_SYM':
+            mask &= low >= -k * upper  # The lower limit depends on f as well
+    i = np.where(mask, _i, i)
+    f = np.where(mask, _f, f)
+    k = np.where(mask, _k, k)
     # Set zeros to zero
     idx_zeros = np.where(k + i + f <= 0)
     k[idx_zeros] = 0
@@ -445,8 +464,7 @@ def _(layer: EinsumDense):
     qint_out = einsum(eq, qint_in, kernel)
     if _bias is not None:
         qint_out = qint_out + _bias.data
-    k, i, f = qint_out.to_kif()
-    return k.astype(np.int16), i, f
+    return interval_to_kif(layer, qint_out)
 
 
 @_produce_kif.register
@@ -456,8 +474,7 @@ def _(layer: Einsum):
     qint_in2 = QIntervalArray.from_kif(*kif_in2)
     eq = layer.attributes['equation']
     qint_out = einsum(eq, qint_in1, qint_in2)
-    k, i, f = qint_out.to_kif()
-    return k.astype(np.int16), i, f
+    return interval_to_kif(layer, qint_out)
 
 
 @_produce_kif.register
@@ -469,8 +486,7 @@ def _(layer: Dense):
     qint_out = qint_in @ kernel
     if _bias is not None:
         qint_out = qint_out + _bias.data
-    k, i, f = qint_out.to_kif()
-    return k.astype(np.int16), i, f
+    return interval_to_kif(layer, qint_out)
 
 
 @_produce_kif.register
@@ -569,8 +585,7 @@ def _(layer: Conv1D | Conv2D):
         qint_in = QIntervalArray.from_kif(k_in, i_in, f_in)
         qint_out = qint_in @ kernel
         qint_out = qint_out + bias
-        k, i, f = qint_out.to_kif()
-        return k.astype(np.int16), i, f
+        return interval_to_kif(layer, qint_out)
 
     # Grouped/depthwise: process each group as an independent conv over its channel
     # slice and concatenate along the channel axis.
@@ -639,8 +654,7 @@ def _(layer: BatchNormalization):
     bias = _bias.data if _bias is not None else 0
 
     qint_out = qint_in * scale + bias
-    k, i, f = qint_out.to_kif()
-    return k.astype(np.int16), i, f
+    return interval_to_kif(layer, qint_out)
 
 
 @_produce_kif.register
@@ -1186,10 +1200,9 @@ class BitExact(ModelOptimizerPass):
             node.attributes['bit_exact_transformed'] = True
 
         for node in model.graph.values():
-            if '_produce_kif' in node.attributes:
-                del node.attributes['_produce_kif']
-            if '_request_kif' in node.attributes:
-                del node.attributes['_request_kif']
+            for name in ('_produce_kif', '_request_kif', '_produced_range'):
+                if name in node.attributes:
+                    del node.attributes[name]
 
         return True
 
@@ -1264,8 +1277,7 @@ class FixInputPrecision(OptimizerPass):
         for layer in layers:
             register_precision(layer)
         for layer in layers:
-            if '_produce_kif' in layer.attributes:
-                del layer.attributes['_produce_kif']
-            if '_request_kif' in layer.attributes:
-                del layer.attributes['_request_kif']
+            for name in ('_produce_kif', '_request_kif', '_produced_range'):
+                if name in layer.attributes:
+                    del layer.attributes[name]
         return False
