@@ -70,7 +70,12 @@ class ReshapeStream(OptimizerPass):
         # Insert new Repack node instead of Reshape
         repack_layer = model.make_node(Repack, 'repack_' + node.name, attrs, node.inputs.copy())
         # As result_t attribute is not honored by type conversion, set it manually here
-        repack_layer.attributes[repack_layer.name].type = node.attributes[node.name].type
+        repack_type = node.attributes[node.name].type
+        if len(node.get_output_variable().shape) == 1 and node.outputs[0] not in model.outputs:
+            # A flatten that isn't repacked has the type of its input.
+            repack_type.precision = node.get_input_variable().type.precision
+        repack_layer.attributes[repack_layer.name].type = repack_type
+        repack_layer.set_attr('result_t', repack_type)
         model.replace_node(node, repack_layer)
 
         return True

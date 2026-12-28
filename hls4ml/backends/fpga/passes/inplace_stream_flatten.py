@@ -1,3 +1,4 @@
+from hls4ml.backends.fpga.passes.clone import Clone
 from hls4ml.model.layers import Concatenate, Dense, Reshape
 from hls4ml.model.optimizer import OptimizerPass
 from hls4ml.model.types import InplaceTensorVariable
@@ -22,15 +23,25 @@ class InplaceStreamFlatten(OptimizerPass):
         if node.name in node.model.outputs:
             # If used as model output. Output shape shall be preserved in this case.
             return False
-        # Dense, Concatenate and Reshape can consume the existing packets. Other
-        # consumers expect the flattened tensor's packet layout, so leave those
-        # Flatten outputs for ReshapeStream to repack.
-        output_nodes = node.get_output_nodes()
-        return bool(output_nodes) and all(isinstance(output, (Dense, Concatenate, Reshape)) for output in output_nodes)
+        if isinstance(node.get_output_variable(), InplaceTensorVariable):
+            # Revisit the alias after graph rewrites replace a downstream layer.
+            return True
+        invar = node.get_input_variable()
+        while isinstance(invar, InplaceTensorVariable):
+            invar = invar.input_var
+        if invar.shape[-1] == node.get_output_variable().shape[0]:
+            # The packet width is already the flattened width.
+            return True
+        # These layers can gather the flatten data from the existing packets.
+        return all(isinstance(layer, (Dense, Concatenate, Reshape)) for layer in node.get_output_nodes())
 
     def transform(self, model, node):
         outvar = node.get_output_variable()
         invar = node.get_input_variable()
         newoutvar = InplaceTensorVariable(outvar, invar)
         node.set_attr(node.outputs[0], newoutvar)
+        for layer in node.get_output_nodes():
+            if isinstance(layer, Clone):
+                for output in layer.outputs:
+                    layer.get_output_variable(output).type = newoutvar.type
         return False

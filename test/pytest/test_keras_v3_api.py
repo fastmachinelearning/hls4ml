@@ -208,6 +208,33 @@ def test_flatten_reshape_stream_packet_layout(test_case_id, backend):
     np.testing.assert_allclose(hls_model.predict(X_input).reshape(keras_prediction.shape), keras_prediction, rtol=0)
 
 
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('n_readers', [1, 2])
+def test_flatten_repacked_stream_keeps_input_precision(test_case_id, backend, n_readers):
+    input_layer = keras.Input((4, 3), name='inp')
+    flat = Flatten(name='flatten')(input_layer)
+    output = keras.layers.ReLU(name='relu')(flat)
+    if n_readers == 2:
+        output = Concatenate(name='concat')([output, keras.layers.ReLU(name='relu_2')(flat)])
+    model = keras.Model(input_layer, output)
+    data = np.linspace(-1.5, 1.5, 24, dtype='float32').reshape(2, 4, 3)
+    layer_config = {name: {'Precision': 'fixed<24,8>'} for name in ('inp', 'relu', 'relu_2', 'concat')}
+    config = {
+        'Model': {'Precision': 'fixed<16,1>', 'ReuseFactor': 1},
+        'LayerName': layer_config,
+    }
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model,
+        hls_config=config,
+        output_dir=str(test_root_path / test_case_id),
+        backend=backend,
+        io_type='io_stream',
+    )
+    hls_model.compile()
+    expected = keras.ops.convert_to_numpy(model(data, training=False))
+    np.testing.assert_allclose(hls_model.predict(data).reshape(expected.shape), expected, rtol=0, atol=0.03)
+
+
 @pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'Catapult', 'XLS'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_hard_sigmoid(test_case_id, backend, io_type):
