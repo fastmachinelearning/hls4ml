@@ -374,6 +374,8 @@ def _(layer: FixedPointQuantizer):
         mask = (2.0**li - 2.0**-lf <= upper) & (k >= lk)
         if layer.SAT == 'SAT_SYM':
             mask &= low >= -k * upper  # The lower limit depends on f as well
+            # The limits are symmetric, so an input of -2**li needs one more integer bit
+            _i = np.minimum(i, np.maximum(_i, li + (low <= -(2.0**li))))
     i = np.where(mask, _i, i)
     f = np.where(mask, _f, f)
     k = np.where(mask, _k, k)

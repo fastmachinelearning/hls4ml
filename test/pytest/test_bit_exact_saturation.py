@@ -75,6 +75,8 @@ def check_all_values(output_dir, model, in_kif, backend, io_type='io_parallel', 
         pytest.param('SAT', (1, 0, 0), (1, -1, 1), 1, id='sat_lower'),
         # The input is never negative, so the output needs no sign
         pytest.param('SAT', (0, 3, 2), (1, 1, 4), 5, id='sat_unsigned'),
+        # -2 is within the limits, but it isn't with 1 integer bit
+        pytest.param('SAT_SYM', (1, 1, 2), (1, 2, 4), 5, id='sat_sym_in_range'),
         # The lowest output is -1.9375
         pytest.param('SAT_SYM', (1, 1, 2), (1, 1, 4), 6, id='sat_sym_lower'),
         # Large inputs wrap to negative outputs, so the output needs a sign although the input has none
@@ -119,6 +121,8 @@ def test_bit_exact_saturation_range(test_case_id, overflow_mode, in_kif, kernel,
         # The second output is always zero. The type for the first one has -1 integer bits
         pytest.param('RND', 'WRAP', (1, 3, 2), [[1, 0]], (1, -1, 2), 2, id='rnd_zero_output'),
         pytest.param('TRN', 'WRAP', (1, 3, 2), [[1, 0]], (1, -1, 2), 2, id='trn_zero_output'),
+        # -8 needs one more integer bit for the first output. The second one still needs its 6 fractional bits
+        pytest.param('RND', 'SAT_SYM', (1, 3, 2), [[1, 0.9375]], (1, 5, 8), 11, id='sat_sym'),
     ],
 )
 def test_bit_exact_shared_type(test_case_id, round_mode, overflow_mode, in_kif, kernel, out_kif, width, io_type, backend):
