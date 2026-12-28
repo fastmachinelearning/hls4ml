@@ -39,7 +39,15 @@ from hls4ml.model.layers import (
     TimeDistributed,
 )
 from hls4ml.model.optimizer import get_backend_passes, layer_optimizer
-from hls4ml.model.types import FixedPrecisionType, IntegerPrecisionType, NamedType, PackedType, RoundingMode, SaturationMode
+from hls4ml.model.types import (
+    FixedPrecisionType,
+    IntegerPrecisionType,
+    NamedType,
+    PackedType,
+    RoundingMode,
+    SaturationMode,
+    UnspecifiedPrecisionType,
+)
 from hls4ml.report import parse_vivado_report
 from hls4ml.utils import attribute_descriptions as descriptions
 from hls4ml.utils.einsum_utils import parse_einsum
@@ -128,20 +136,12 @@ class VivadoBackend(FPGABackend):
                 TypeAttribute(
                     'table',
                     default=FixedPrecisionType(
-                        8, 5, signed=False, rounding_mode=RoundingMode.RND_CONV, saturation_mode=SaturationMode.SAT
+                        16, 6, signed=False, rounding_mode=RoundingMode.RND_CONV, saturation_mode=SaturationMode.SAT
                     ),
                     description=descriptions.table_type,
                 )
             )
-            attrs.append(
-                TypeAttribute(
-                    'accum',
-                    default=FixedPrecisionType(
-                        14, 4, signed=True, rounding_mode=RoundingMode.RND_CONV, saturation_mode=SaturationMode.SAT
-                    ),
-                    description=descriptions.accum_type,
-                )
-            )
+            attrs.append(TypeAttribute('accum', default=UnspecifiedPrecisionType(), description=descriptions.accum_type))
             self.attribute_map[layer] = attrs
 
         # Add TimeStepLoopParallelism to TimeDistributed

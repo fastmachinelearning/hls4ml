@@ -1368,6 +1368,8 @@ class LayerNormalization(Layer):
         shape = inp.shape
         self.add_output_variable(shape)
 
+        self._set_type_t('table')
+
         scale = self.get_attr('gamma_data')
         bias = self.get_attr('beta_data')
 

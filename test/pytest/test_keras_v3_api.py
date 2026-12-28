@@ -19,6 +19,7 @@ from keras.layers import (
     Dense,
     DepthwiseConv1D,
     DepthwiseConv2D,
+    LayerNormalization,
     LeakyReLU,
     MaxPooling1D,
     MaxPooling2D,
@@ -996,3 +997,67 @@ def test_merge_broadcast_io_stream_rejected(test_case_id):
         hls4ml.converters.convert_from_keras_model(
             model, output_dir=str(test_root_path / test_case_id), backend='Vitis', io_type='io_stream'
         )
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+def test_layernorm_input_range(test_case_id, backend):
+    """Inputs whose sums or variance are well above 1 were saturated or clipped to the end of the lookup table."""
+    model = keras.Sequential([keras.layers.Input((4, 64)), LayerNormalization()])
+    scale = np.array([0.25, 0.5, 1, 4, 8], dtype='float32')[:, None, None]
+    X_input = np.random.default_rng(0).standard_normal((5, 4, 64)).astype('float32') * scale
+    X_input = np.ascontiguousarray(np.concatenate([X_input, X_input + 3]))
+
+    config = hls4ml.utils.config_from_keras_model(
+        model, granularity='name', default_precision='fixed<32,16>', backend=backend
+    )
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend=backend
+    )
+    hls_model.compile()
+
+    keras_prediction = keras.ops.convert_to_numpy(model(X_input))
+    hls_prediction = np.reshape(hls_model.predict(X_input), keras_prediction.shape)
+    np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0.0, atol=5e-2)
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('granularity', ['model', 'name'])
+@pytest.mark.parametrize(
+    'n_in, precision, accum', [(16, 'fixed<16,6>', (25, 15)), (64, 'fixed<16,6>', (27, 17)), (16, 'fixed<8,3>', (14, 9))]
+)
+def test_layernorm_accum_from_input(test_case_id, backend, granularity, n_in, precision, accum):
+    """The accumulator holds the largest sum of squared differences that inputs of the given type can reach."""
+    model = keras.Sequential([keras.layers.Input((4, n_in)), LayerNormalization(name='ln')])
+    config = hls4ml.utils.config_from_keras_model(
+        model, granularity=granularity, default_precision=precision, backend=backend
+    )
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend=backend
+    )
+    hls_model.compile()
+
+    accum_t = hls_model.graph['ln'].get_attr('accum_t').precision
+    assert (accum_t.width, accum_t.integer) == accum
+
+    # Half of the inputs at each end of the input range give the largest variance
+    X_input = np.where(np.arange(n_in) % 2 == 0, -31.5, 31.5).astype('float32') * np.ones((2, 4, 1), dtype='float32')
+    if precision == 'fixed<8,3>':
+        X_input /= 8
+    keras_prediction = keras.ops.convert_to_numpy(model(X_input))
+    hls_prediction = np.reshape(hls_model.predict(X_input), keras_prediction.shape)
+    np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0.0, atol=5e-2)
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+def test_layernorm_config_types(test_case_id, backend):
+    """The table type given for the layer was ignored."""
+    model = keras.Sequential([keras.layers.Input((4, 16)), LayerNormalization(name='ln')])
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend=backend)
+    config['LayerName']['ln']['Precision'] = {'table': 'ufixed<18,8>', 'accum': 'fixed<24,12>'}
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend=backend
+    )
+
+    layer = next(layer for layer in hls_model.get_layers() if layer.class_name == 'LayerNormalization')
+    assert layer.get_attr('table_t').precision == hls_model.config.backend.convert_precision_string('ufixed<18,8>')
+    assert layer.get_attr('accum_t').precision == hls_model.config.backend.convert_precision_string('fixed<24,12>')

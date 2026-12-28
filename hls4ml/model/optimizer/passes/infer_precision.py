@@ -56,8 +56,11 @@ class InferPrecisionTypes(ConfigurableOptimizerPass):
         if node_class in ['Dense']:
             return self._infer_dense_precision(node, types_to_infer)
 
-        if node_class in ['BatchNormalization', 'ApplyAlpha', 'LayerNormalization']:
+        if node_class in ['BatchNormalization', 'ApplyAlpha']:
             return self._infer_bn_precision(node, types_to_infer)
+
+        if node_class in ['LayerNormalization']:
+            return self._infer_layernorm_precision(node, types_to_infer)
 
         if node_class in ['Conv1D', 'Conv2D', 'PointwiseConv1D', 'PointwiseConv2D', 'Conv2DBatchnorm']:
             return self._infer_conv_precision(node, types_to_infer)
@@ -431,6 +434,33 @@ class InferPrecisionTypes(ConfigurableOptimizerPass):
             inferred_types.append('result_t')
 
         return inferred_types
+
+    def _infer_layernorm_precision(self, node, types_to_infer):
+        inferred_types = []
+
+        if 'accum_t' in types_to_infer:
+            input_precision = self._value_precision(node.get_input_variable().type.precision)
+            if self._all_supported_types((input_precision,)):
+                log2_n = math.ceil(math.log2(node.get_attr('n_in') // node.get_attr('seq_len')))
+                # The accumulator holds the sum of the inputs and the sum of their squared differences from the mean.
+                # The inputs span less than 2**integer, so the latter is below n * 2**(2 * integer - 2), which is
+                # reached with half of the inputs at each end of the range.
+                integer = max(2 * input_precision.integer - 1, input_precision.integer + 1) + log2_n
+                # 1 / n has to be representable
+                width = integer + max(input_precision.fractional, log2_n)
+
+                max_precision = self._get_maximum_precision(node)
+                if max_precision is not None:
+                    width = min(width, max_precision.width)
+                    integer = min(integer, max_precision.integer)
+
+                node.types['accum_t'].name = node.name + '_accum_t'
+                node.types['accum_t'].precision = FixedPrecisionType(
+                    width, integer, signed=True, rounding_mode=RoundingMode.RND_CONV, saturation_mode=SaturationMode.SAT
+                )
+                inferred_types.append('accum_t')
+
+        return inferred_types + self._infer_bn_precision(node, types_to_infer)
 
     def _infer_pooling_precision(self, node, types_to_infer):
         inferred_types = []
