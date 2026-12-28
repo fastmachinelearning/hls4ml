@@ -266,3 +266,19 @@ def test_bit_exact_type_between_layers_own(test_case_id, backend):
     config = QuantizerConfig('kif', 'datalane', k0=1, round_mode='TRN', overflow_mode='SAT', homogeneous_axis=(0,), **bits)
     model = sequential(dense([[1, 1]], config, quantizer(*in_kif)))
     check_all_values(str(test_root_path / test_case_id), model, in_kif, backend)
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('merge', ['Maximum', 'Minimum'])
+@pytest.mark.parametrize('reshape', [False, True])
+def test_bit_exact_zero_merge_input(test_case_id, reshape, merge, backend):
+    """One of the inputs is always zero, the other one can be negative"""
+    in_kif = 1, 1, 2
+    inputs = keras.Input((1,))
+    x = Quantizer(quantizer(*in_kif))(inputs)
+    branches = [dense([[scale, scale]], quantizer(1, 1, 4))(x) for scale in (0.75, 0)]
+    if reshape:
+        branches = [keras.layers.Reshape((2, 1))(branch) for branch in branches]
+    x = getattr(keras.layers, merge)()(branches)
+    model = keras.Model(inputs, Quantizer(quantizer(1, 2, 6))(x))
+    check_all_values(str(test_root_path / test_case_id), model, in_kif, backend)

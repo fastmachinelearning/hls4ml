@@ -62,7 +62,8 @@ def to_hls4ml_fixed(k, i, f, name, *args):
     if B >= 1:
         ptype = FixedPrecisionType(B, I, signed, *args)
     else:
-        ptype = FixedPrecisionType(2, 32, False, 'TRN', 'WRAP')
+        # Always zero. Signed, because ap_fixed can't compare ufixed<2,32> with negative values
+        ptype = FixedPrecisionType(2, 32, True, 'TRN', 'WRAP')
     return NamedType(name, ptype)
 
 
