@@ -130,6 +130,16 @@ def test_bit_exact_shared_type(test_case_id, round_mode, overflow_mode, in_kif, 
     check_all_values(str(test_root_path / test_case_id), sequential(layer), in_kif, backend, io_type, width)
 
 
+# A negative input that is much smaller than one step gives minus one step, which is outside the range of the input
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+@pytest.mark.parametrize('overflow_mode', ['SAT', 'SAT_SYM', 'WRAP'])
+def test_bit_exact_coarse_truncation(test_case_id, overflow_mode, io_type, backend):
+    in_kif = 1, -1, 3  # From -0.5 to 0.375, truncated to multiples of 2
+    layer = dense([[1]], quantizer(1, 3, -1, overflow_mode, 'TRN'), quantizer(*in_kif))
+    check_all_values(str(test_root_path / test_case_id), sequential(layer), in_kif, backend, io_type, 2)
+
+
 # The type of one quantizer changes the input type of the next one. These models are exact without any of the fixes in this
 # file, because one error hides another. Each of them is wrong if only some of the errors are fixed
 @pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
@@ -147,6 +157,12 @@ def test_bit_exact_shared_type(test_case_id, round_mode, overflow_mode, in_kif, 
             (1, 1, 1),
             [([[4, 0.4375]], None, (0, -4, 5, 'SAT', 'TRN')), ([[2], [2]], [-0.75], (0, -2, 5, 'SAT'))],
             id='own_first',
+        ),
+        # Without the step below the range of the input
+        pytest.param(
+            (1, 0, 2),
+            [([[1, 0, -0.75]], None, (1, -3, 4, 'SAT')), ([[0.25], [0], [-0.25]], None, (1, 3, 1, 'SAT', 'TRN'))],
+            id='truncation',
         ),
     ],
 )

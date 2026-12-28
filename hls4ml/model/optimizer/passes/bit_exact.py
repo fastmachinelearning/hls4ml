@@ -352,6 +352,10 @@ def _(layer: FixedPointQuantizer):
         # Make sure input kbi masks are in good shape
         assert k.ndim == lk.ndim == i.ndim == li.ndim == f.ndim == lf.ndim
 
+    if layer.RND == 'TRN':
+        # Negative inputs give at least one step, -2**-f, which can be larger than the input range
+        li = np.where((lf > f) & (k > 0) & (lk > 0), np.maximum(li, -f), li)
+
     # Bitwidth reduction
     _k = np.minimum(k, lk)
     _i = np.minimum(i, li)
