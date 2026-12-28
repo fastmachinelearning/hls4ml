@@ -6,9 +6,9 @@ from warnings import warn
 import numpy as np
 
 from hls4ml.model.attributes import Attribute, TypeAttribute, WeightAttribute
-from hls4ml.model.layers import Activation, Layer, Reshape, Transpose, register_layer
+from hls4ml.model.layers import Activation, Concatenate, Layer, Reshape, Transpose, register_layer
 from hls4ml.model.optimizer import OptimizerPass, register_pass
-from hls4ml.model.types import FixedPrecisionType, UnspecifiedPrecisionType
+from hls4ml.model.types import FixedPrecisionType, RoundingMode, UnspecifiedPrecisionType
 
 if typing.TYPE_CHECKING:
     from hls4ml.model import ModelGraph
@@ -135,6 +135,22 @@ class FuseFixedPointQuantizer(OptimizerPass):
         precision.saturation_mode = 'WRAP'
         self.propagate(inp_layer, new_precision)
 
+    def can_round_inputs(self, layer: Layer, precision: FixedPrecisionType) -> bool:
+        """A concatenation, maximum or minimum rounds each input from its own type, if the result type rounds. ap_fixed can't
+        do that if half a step is above the highest bit of the input. It can always round their output, whose type fits all
+        inputs."""
+        from hls4ml.model.optimizer.passes.bit_exact import get_input_layers
+
+        def source(layer):  # Reshapes get the type of their input later
+            return source(get_input_layers(layer)[0]) if isinstance(layer, (Reshape, Transpose)) else layer
+
+        layer = source(layer)
+        copies_inputs = isinstance(layer, Concatenate) or str(layer.get_attr('op')).lower() in ('maximum', 'minimum')
+        if precision.rounding_mode == RoundingMode.TRN or not copies_inputs:
+            return True
+        inputs = [source(inp).get_output_variable().type.precision for inp in get_input_layers(layer)]
+        return -precision.fractional <= min(inp.integer for inp in inputs)
+
     def transform(self, model: 'ModelGraph', node: FixedPointQuantizer):
         from hls4ml.model.optimizer.passes.bit_exact import get_input_layers, get_output_layers
 
@@ -153,7 +169,7 @@ class FuseFixedPointQuantizer(OptimizerPass):
             precision = copy(node.get_output_variable().type.precision)
 
         inp_layer = get_input_layers(node)[0]
-        can_fuse = len(get_output_layers(inp_layer)) == 1
+        can_fuse = len(get_output_layers(inp_layer)) == 1 and self.can_round_inputs(inp_layer, precision)
         attributes = copy(node.attributes)
         attributes['activation'] = 'linear'
         attributes['table_size'] = -1

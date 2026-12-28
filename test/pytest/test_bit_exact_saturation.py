@@ -11,6 +11,7 @@ if keras.__version__ < '3.0.0':
 
 from hgq.config import QuantizerConfig
 from hgq.layers import QDense
+from hgq.quantizer import Quantizer
 
 from hls4ml.converters import convert_from_keras_model
 
@@ -180,3 +181,48 @@ def test_bit_exact_shared_type_next_layer(test_case_id, round_mode, backend):
     in_kif = 1, 3, 2
     first = dense([[1, 0.25]], quantizer(1, 5, 5, 'WRAP', round_mode), quantizer(*in_kif, 'WRAP', round_mode))
     check_all_values(str(test_root_path / test_case_id), sequential(first, dense([[1, 0], [0, 1]])), in_kif, backend)
+
+
+# The output is always zero, because half a step is above the highest bit of the input. ap_fixed stops the C simulation if it
+# has to round such an input
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('overflow_mode', ['SAT', 'WRAP'])
+@pytest.mark.parametrize('round_mode', ['RND', 'RND_CONV'])
+def test_bit_exact_small_input(test_case_id, round_mode, overflow_mode, backend):
+    in_kif = 1, -3, 5
+    layer = dense([[1]], quantizer(1, 0, 0, overflow_mode, round_mode), quantizer(*in_kif))
+    check_all_values(str(test_root_path / test_case_id), sequential(layer), in_kif, backend)
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+def test_bit_exact_half_step(test_case_id, backend):
+    """An input of minus half a step, the lowest one here, still gives minus one step if the mode rounds it away from zero"""
+    in_kif = 1, -1, 3
+    layer = dense([[1]], quantizer(1, 3, 0, 'SAT', 'RND_INF'), quantizer(*in_kif))
+    check_all_values(str(test_root_path / test_case_id), sequential(layer), in_kif, backend)
+
+
+# The same for one of two inputs of a layer that copies its inputs. The other one needs a type with this step
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+@pytest.mark.parametrize('merge', ['Concatenate', 'Maximum', 'Minimum'])
+def test_bit_exact_small_merge_input(test_case_id, merge, io_type, backend):
+    in_kif = 1, 3, 2
+    inputs = keras.Input((1,))
+    x = Quantizer(quantizer(*in_kif))(inputs)
+    branches = [dense([[1]], quantizer(1, 3, 2))(x), dense([[0.015625]], quantizer(1, -3, 8))(x)]
+    x = getattr(keras.layers, merge)()(branches)
+    model = keras.Model(inputs, Quantizer(quantizer(1, 3, 0))(x))
+    check_all_values(str(test_root_path / test_case_id), model, in_kif, backend, io_type)
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+def test_bit_exact_small_merge_input_reshape(test_case_id, backend):
+    """The quantizer comes after a layer that only changes the shape"""
+    in_kif = 1, 3, 2
+    inputs = keras.Input((2,))
+    x = Quantizer(quantizer(*in_kif))(inputs)
+    branches = [dense(np.eye(2) * scale, quantizer(1, i, f))(x) for scale, i, f in ((1, 3, 2), (0.015625, -3, 8))]
+    x = keras.layers.Concatenate()([keras.layers.Reshape((2, 1))(branch) for branch in branches])
+    model = keras.Model(inputs, Quantizer(quantizer(1, 3, 0))(keras.layers.Flatten()(x)))
+    check_all_values(str(test_root_path / test_case_id), model, in_kif, backend)

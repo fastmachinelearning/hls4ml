@@ -383,8 +383,8 @@ def _(layer: FixedPointQuantizer):
     i = np.where(mask, _i, i)
     f = np.where(mask, _f, f)
     k = np.where(mask, _k, k)
-    # Set zeros to zero
-    idx_zeros = np.where(k + i + f <= 0)
+    # Set zeros to zero. Rounding also gives zero if half a step is above the highest bit of the input
+    idx_zeros = np.where((k + i + f <= 0) | ((layer.RND != 'TRN') & (lk + li < -f)))
     k[idx_zeros] = 0
     i[idx_zeros] = 0
     f[idx_zeros] = 0
