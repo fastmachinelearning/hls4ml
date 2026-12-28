@@ -15,7 +15,7 @@ import numpy.ctypeslib as npc
 
 from hls4ml.backends import get_backend
 from hls4ml.model.flow import get_flow
-from hls4ml.model.layers import Layer, layer_map
+from hls4ml.model.layers import Input, Layer, layer_map
 from hls4ml.model.optimizer import optimize_model
 from hls4ml.model.types import Serializable
 from hls4ml.utils.string_utils import convert_to_snake_case
@@ -1091,13 +1091,25 @@ class MultiModelGraph:
             raise ValueError('No split layer names provided.')
 
         nodes = list(model.graph.values())
-        model_layers = [node.name for node in nodes]
+        producer_index = {tensor: i for i, node in enumerate(nodes) for tensor in node.outputs}
         for name in split_names:
-            node = model.graph[name]
-            if name not in model_layers:
+            if name not in model.graph:
                 raise ValueError(f"Split layer '{name}' not found in the model.")
+            node = model.graph[name]
+            index = nodes.index(node)
+            if isinstance(node, Input) or all(isinstance(n, Input) for n in nodes[:index]):
+                raise ValueError(f"Cannot split at layer '{name}': there is no layer in front of it.")
             if len(node.inputs) > 1:
                 raise ValueError(f"Cannot split at layer '{name}' (multiple inputs detected).")
+            if any(isinstance(n, Input) for n in nodes[index:]):
+                raise ValueError(f"Cannot split at layer '{name}': all model inputs have to be in the first subgraph.")
+            # The next subgraph only gets the input of the split layer, and only for that layer
+            used_later = {tensor for n in nodes[index + 1 :] for tensor in n.inputs} | set(model.outputs)
+            skipping = [tensor for tensor, i in producer_index.items() if i < index and tensor in used_later]
+            if skipping:
+                raise ValueError(
+                    f"Cannot split at layer '{name}': {', '.join(skipping)} is also used elsewhere after the split."
+                )
             if model.graph[node.inputs[0]].class_name == 'Reshape' or node.class_name == 'Reshape':
                 raise ValueError(f"Cannot split at '{name}': Reshape layer found in this or previous layer.")
 
