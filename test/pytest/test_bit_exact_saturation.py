@@ -102,3 +102,61 @@ def test_bit_exact_saturation(test_case_id, overflow_mode, in_kif, out_kif, out_
 def test_bit_exact_saturation_range(test_case_id, overflow_mode, in_kif, kernel, out_kif, out_width, backend):
     layer = dense(kernel, quantizer(*out_kif, overflow_mode), quantizer(*in_kif))
     check_all_values(str(test_root_path / test_case_id), sequential(layer), in_kif, backend, out_width=out_width)
+
+
+# Two outputs share the type, which needs the bits of both
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+@pytest.mark.parametrize(
+    'round_mode, overflow_mode, in_kif, kernel, out_kif, width',
+    [
+        # One output needs 3 integer and 2 fractional bits, the other 1 and 4
+        pytest.param('RND', 'WRAP', (1, 3, 2), [[1, 0.25]], (1, 5, 5), 8, id='rnd_wrap'),
+        pytest.param('RND', 'SAT', (1, 3, 2), [[1, 0.25]], (1, 5, 5), 8, id='rnd_sat'),
+        pytest.param('TRN', 'SAT', (1, 3, 2), [[1, 0.25]], (1, 5, 5), 8, id='trn_sat'),
+        # The first output needs an integer bit, and only the second one needs the sign
+        pytest.param('RND', 'SAT', (0, 3, 2), [[1, -0.0625]], (1, 1, 4), 6, id='sign'),
+        # The second output is always zero. The type for the first one has -1 integer bits
+        pytest.param('RND', 'WRAP', (1, 3, 2), [[1, 0]], (1, -1, 2), 2, id='rnd_zero_output'),
+        pytest.param('TRN', 'WRAP', (1, 3, 2), [[1, 0]], (1, -1, 2), 2, id='trn_zero_output'),
+    ],
+)
+def test_bit_exact_shared_type(test_case_id, round_mode, overflow_mode, in_kif, kernel, out_kif, width, io_type, backend):
+    layer = dense(kernel, quantizer(*out_kif, overflow_mode, round_mode), quantizer(*in_kif, overflow_mode, round_mode))
+    check_all_values(str(test_root_path / test_case_id), sequential(layer), in_kif, backend, io_type, width)
+
+
+# The type of one quantizer changes the input type of the next one. These models are exact without any of the fixes in this
+# file, because one error hides another. Each of them is wrong if only some of the errors are fixed
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize(
+    'in_kif, layers',
+    [
+        # With the correct limits of the first quantizer, but without the bits that each of its outputs needs
+        pytest.param(
+            (0, 1, 0),
+            [([[0, 1]], None, (1, -3, 8, 'SAT')), ([[-1.75], [1.75]], None, (1, 3, 0, 'SAT'))],
+            id='shared_first',
+        ),
+        # With the correct limits only for quantizers with a single output
+        pytest.param(
+            (1, 1, 1),
+            [([[4, 0.4375]], None, (0, -4, 5, 'SAT', 'TRN')), ([[2], [2]], [-0.75], (0, -2, 5, 'SAT'))],
+            id='own_first',
+        ),
+    ],
+)
+def test_bit_exact_two_quantizers(test_case_id, in_kif, layers, backend):
+    (kernel1, bias1, out1), (kernel2, bias2, out2) = layers
+    first = dense(kernel1, quantizer(*out1), quantizer(*in_kif), bias1)
+    second = dense(kernel2, quantizer(*out2), bias=bias2)
+    check_all_values(str(test_root_path / test_case_id), sequential(first, second), in_kif, backend)
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('round_mode', ['RND', 'TRN'])
+def test_bit_exact_shared_type_next_layer(test_case_id, round_mode, backend):
+    """A layer without a quantizer after a shared type"""
+    in_kif = 1, 3, 2
+    first = dense([[1, 0.25]], quantizer(1, 5, 5, 'WRAP', round_mode), quantizer(*in_kif, 'WRAP', round_mode))
+    check_all_values(str(test_root_path / test_case_id), sequential(first, dense([[1, 0], [0, 1]])), in_kif, backend)

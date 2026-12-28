@@ -388,14 +388,19 @@ def _(layer: FixedPointQuantizer):
     else:  # Shrink to [1]*N instead of scaler; no real difference
         contract_axis = np.arange(k.ndim)
 
-    _k = k
-    _B = k + i + f
-    _I = k + i
+    # One type for several outputs needs the largest i and the largest f, which can come from different outputs.
+    # Outputs without any bits are always zero, so their i and f don't count.
+    used = k + i + f > 0
+    _k, _i, _f = k, np.where(used, i, -127), np.where(used, f, -127)
 
     for ax in contract_axis:
         _k = np.max(_k, axis=ax, keepdims=True)
-        _B = np.max(_B, axis=ax, keepdims=True)
-        _I = np.max(_I, axis=ax, keepdims=True)
+        _i = np.max(_i, axis=ax, keepdims=True)
+        _f = np.max(_f, axis=ax, keepdims=True)
+        used = np.any(used, axis=ax, keepdims=True)
+
+    _I = np.where(used, _k + _i, 0)
+    _B = np.where(used, _k + _i + _f, 0)
 
     _k, _B, _I = _k[None], _B[None], _I[None]
     layer.mask_kbi = (_k, _B, _I)

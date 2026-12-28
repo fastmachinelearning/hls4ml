@@ -140,12 +140,15 @@ class FuseFixedPointQuantizer(OptimizerPass):
 
         if isinstance(node, FixedPointQuantizer):
             # Rounding and saturation for FixedPointQuantizer are applied in generated code, thus not reflected in result_t.
+            k, b, i = node.mask_kbi
+            k, b, i = bool(k.ravel()[0]), max(int(b.ravel()[0]), 1), int(i.ravel()[0])
+            precision = FixedPrecisionType(b, i, k, node.RND, node.SAT)
             if node.RND == 'TRN' and node.SAT == 'WRAP':
-                precision: FixedPrecisionType = copy(node.get_output_variable().type.precision)
-            else:
-                k, b, i = node.mask_kbi
-                k, b, i = bool(k.ravel()[0]), max(int(b.ravel()[0]), 1), int(i.ravel()[0])
-                precision = FixedPrecisionType(b, i, k, node.RND, node.SAT)
+                # The next layers may need fewer bits than the quantizer has. But if one of several outputs is always zero,
+                # the variable can also have more bits, and then the other outputs would not wrap or truncate correctly.
+                output_t = node.get_output_variable().type.precision
+                if output_t.integer <= i and output_t.fractional <= b - i:
+                    precision = copy(output_t)
         else:
             precision = copy(node.get_output_variable().type.precision)
 
