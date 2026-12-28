@@ -58,7 +58,14 @@ layers:
       when:
         activation: {in: [clippedrelu]}
   Pooling1D:
+    dilation: *dilation
+    ceil_mode: &ceil_mode
+      description: ceil_mode, which rounds the output size up
+      when:
+        ceil_mode: {in: [true]}
   Pooling2D:
+    dilation: *dilation
+    ceil_mode: *ceil_mode
   Reshape:
   Softmax:
     legacy:
