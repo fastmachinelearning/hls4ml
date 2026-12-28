@@ -12,20 +12,26 @@ if keras.__version__ < '3.0':
 from keras.layers import (
     ELU,
     Activation,
+    Add,
     AveragePooling1D,
     AveragePooling2D,
+    BatchNormalization,
+    Concatenate,
     Conv1D,
     Conv2D,
     Dense,
     DepthwiseConv1D,
     DepthwiseConv2D,
+    Flatten,
     LayerNormalization,
     LeakyReLU,
     MaxPooling1D,
     MaxPooling2D,
     PReLU,
+    Reshape,
     SeparableConv1D,
     SeparableConv2D,
+    Softmax,
 )
 
 import hls4ml
@@ -127,6 +133,79 @@ def test_activations(test_case_id, activation_function, backend, io_type):
     assert len(model.layers) + 1 == len(hls_model.get_layers())
 
     assert list(hls_model.get_layers())[2].attributes['class_name'] == activation_function.__class__.__name__
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+@pytest.mark.parametrize('operation', ['relu', 'softmax', 'batch_norm', 'add', 'dense', 'concatenate', 'branch'])
+def test_flatten_stream_packet_layout(test_case_id, operation, io_type, backend):
+    input_1 = keras.Input((2, 3), name='input_1')
+    flat_1 = Flatten()(input_1)
+    inputs = [input_1]
+
+    if operation == 'relu':
+        outputs = keras.layers.ReLU()(flat_1)
+    elif operation == 'softmax':
+        outputs = Softmax()(flat_1)
+    elif operation == 'batch_norm':
+        outputs = BatchNormalization()(flat_1)
+    elif operation == 'add':
+        input_2 = keras.Input((2, 3), name='input_2')
+        inputs.append(input_2)
+        outputs = Add()([flat_1, Flatten()(input_2)])
+    elif operation == 'dense':
+        outputs = Dense(4, kernel_initializer='ones', bias_initializer='zeros')(flat_1)
+    elif operation == 'concatenate':
+        input_2 = keras.Input((2, 3), name='input_2')
+        inputs.append(input_2)
+        outputs = Concatenate()([flat_1, Flatten()(input_2)])
+    elif operation == 'branch':
+        outputs = Add()([keras.layers.ReLU()(flat_1), Dense(6, kernel_initializer='ones', bias_initializer='zeros')(flat_1)])
+    else:
+        raise ValueError(f'Unknown operation: {operation}')
+
+    model = keras.Model(inputs, outputs)
+    X_input = np.arange(1, 13, dtype='float32').reshape(2, 2, 3)
+    model_input = [X_input, X_input * 2] if len(inputs) == 2 else X_input
+    keras_prediction = keras.ops.convert_to_numpy(model(model_input, training=False))
+
+    config = hls4ml.utils.config_from_keras_model(
+        model, granularity='name', default_precision='fixed<16,6>', backend=backend
+    )
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model,
+        hls_config=config,
+        output_dir=str(test_root_path / test_case_id),
+        backend=backend,
+        io_type=io_type,
+    )
+    hls_model.compile()
+    hls_prediction = hls_model.predict(model_input)
+
+    np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0, atol=0.03)
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+def test_flatten_reshape_stream_packet_layout(test_case_id, backend):
+    input_layer = keras.Input((2, 3))
+    outputs = Reshape((3, 2))(Flatten()(input_layer))
+    model = keras.Model(input_layer, outputs)
+    X_input = np.arange(12, dtype='float32').reshape(2, 2, 3)
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend=backend)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model,
+        hls_config=config,
+        output_dir=str(test_root_path / test_case_id),
+        backend=backend,
+        io_type='io_stream',
+    )
+    hls_model.compile()
+
+    keras_prediction = keras.ops.convert_to_numpy(model(X_input, training=False))
+    output_variable = hls_model.graph[hls_model.outputs[0]].get_output_variable()
+    assert tuple(output_variable.shape) == keras_prediction.shape[1:]
+    np.testing.assert_allclose(hls_model.predict(X_input).reshape(keras_prediction.shape), keras_prediction, rtol=0)
 
 
 @pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'Catapult', 'XLS'])

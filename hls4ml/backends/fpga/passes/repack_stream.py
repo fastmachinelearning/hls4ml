@@ -3,6 +3,7 @@ import numpy as np
 from hls4ml.backends.template import FunctionCallTemplate
 from hls4ml.model.layers import Layer, Reshape, register_layer
 from hls4ml.model.optimizer import OptimizerPass
+from hls4ml.model.types import InplaceTensorVariable
 
 
 class Repack(Layer):
@@ -47,10 +48,18 @@ class ReshapeStream(OptimizerPass):
     """Repacks stream for Reshape layer"""
 
     def match(self, node):
-        # do not run optimizer pass for a flatten layer (1 output dimension)
         if not isinstance(node, Reshape):
             return False
-        return len(node.get_output_variable().shape) > 1 or node.outputs[0] in node.model.outputs
+        if node.outputs[0] in node.model.outputs:
+            return True
+
+        if len(node.get_output_variable().shape) > 1:
+            return True
+
+        # InplaceStreamFlatten keeps the original packet layout when every
+        # consumer can handle it. A non-inplace flatten needs repacking before
+        # consumers that expect packets matching the flattened shape.
+        return not isinstance(node.get_output_variable(), InplaceTensorVariable)
 
     def transform(self, model, node):
         if model.config.get_config_value('IOType') != 'io_stream':
