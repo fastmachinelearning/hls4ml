@@ -310,3 +310,11 @@ def test_bit_exact_lookup_table(test_case_id, in_kif, kernel, round_mode, bits):
         QUnaryFunctionLUT(lambda x: x - x * x / 4, iq_conf=config, oq_conf=table, allow_heterogeneous_table=False),
     )
     check_all_values(str(test_root_path / test_case_id), model, in_kif, 'Vitis')
+
+
+@pytest.mark.parametrize('overflow_mode', ['SAT', 'WRAP'])
+def test_bit_exact_zero_outputs_stream(test_case_id, overflow_mode):
+    """All outputs of a quantizer round to zero. With io_stream, it can't be a layer of its own that writes zeros"""
+    in_kif = 0, 1, 0
+    layer = dense([[-0.03125, 0.03125]], quantizer(0, 2, 3, overflow_mode), quantizer(*in_kif))
+    check_all_values(str(test_root_path / test_case_id), sequential(layer), in_kif, 'Vitis', 'io_stream')
