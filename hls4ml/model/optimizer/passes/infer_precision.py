@@ -77,6 +77,9 @@ class InferPrecisionTypes(ConfigurableOptimizerPass):
         if node_class in ['Pooling1D', 'Pooling2D']:
             return self._infer_pooling_precision(node, types_to_infer)
 
+        if node_class in ['GlobalPooling1D', 'GlobalPooling2D']:
+            return self._infer_global_pooling_precision(node, types_to_infer)
+
         if node_class in ['Clone', 'Reshape', 'Resize', 'Transpose', 'ZeroPadding1D', 'ZeroPadding2D']:
             return self._infer_output_matching_precision(node, types_to_infer)
 
@@ -462,6 +465,35 @@ class InferPrecisionTypes(ConfigurableOptimizerPass):
 
         return inferred_types + self._infer_bn_precision(node, types_to_infer)
 
+    def _get_average_pooling_accum_type(self, node, pool_size):
+        input_precision = node.get_input_variable().type.precision
+        if not self._all_supported_types((input_precision,)):
+            return self._get_default_precision(node)
+
+        extra_bits = int(np.ceil(np.log2(pool_size)))
+
+        # for now ignore max precision in this case
+        return FixedPrecisionType(
+            width=input_precision.width + extra_bits * 2,
+            integer=input_precision.integer + extra_bits,
+            signed=input_precision.signed,
+        )
+
+    def _infer_global_pooling_precision(self, node, types_to_infer):
+        # Only the sum of average pooling needs more bits, the other types keep the default precision
+        if 'accum_t' not in types_to_infer or node.get_attr('pool_op') != 'Average':
+            return []
+
+        if node.class_name == 'GlobalPooling1D':
+            pool_size = node.get_attr('n_in')
+        else:
+            pool_size = node.get_attr('in_height') * node.get_attr('in_width')
+
+        node.types['accum_t'].name = node.name + '_accum_t'
+        node.types['accum_t'].precision = self._get_average_pooling_accum_type(node, pool_size)
+
+        return ['accum_t']
+
     def _infer_pooling_precision(self, node, types_to_infer):
         inferred_types = []
 
@@ -474,20 +506,8 @@ class InferPrecisionTypes(ConfigurableOptimizerPass):
                 accum_type = input_precision
 
             elif pool_op == 'average':
-                if self._all_supported_types((input_precision,)):
-                    width = input_precision.width
-                    integer = input_precision.integer
-                    signed = input_precision.signed
-
-                    pool_size = node.get_attr('pool_height', 1) * node.get_attr('pool_width')
-                    extra_bits = int(np.ceil(np.log2(pool_size)))
-
-                    # for now ignore max precision in this case
-                    accum_type = FixedPrecisionType(
-                        width=width + extra_bits * 2, integer=integer + extra_bits, signed=signed
-                    )
-                else:
-                    accum_type = self._get_default_precision(node)
+                pool_size = node.get_attr('pool_height', 1) * node.get_attr('pool_width')
+                accum_type = self._get_average_pooling_accum_type(node, pool_size)
 
             else:
                 raise ValueError(f'Unknown pooling operation: {pool_op}')

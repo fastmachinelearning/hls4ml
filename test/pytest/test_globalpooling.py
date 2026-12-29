@@ -134,6 +134,32 @@ def test_global_pool2d(test_case_id, backend, keras_model_2d, data_2d, io_type):
     np.testing.assert_allclose(y_keras, y_hls, rtol=0, atol=atol, verbose=True)
 
 
+@pytest.mark.parametrize('backend', ['Vitis', 'Vivado', 'Catapult', 'Altera'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+@pytest.mark.parametrize(
+    'layer, shape',
+    [(GlobalAveragePooling1D, (in_shape, in_filt)), (GlobalAveragePooling2D, (in_shape, in_shape, in_filt))],
+)
+def test_global_average_pool_default_precision(test_case_id, layer, shape, backend, io_type):
+    model = Sequential([layer(input_shape=shape)])
+    # The average fits in the default precision, but the sum does not
+    data = np.random.default_rng(0).uniform(2, 4, (100, *shape))
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend=backend)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model,
+        hls_config=config,
+        io_type=io_type,
+        output_dir=str(test_root_path / test_case_id),
+        backend=backend,
+    )
+    hls_model.compile()
+
+    y_keras = model.predict(data)
+    y_hls = hls_model.predict(data).reshape(y_keras.shape)
+    np.testing.assert_allclose(y_keras, y_hls, rtol=0, atol=atol)
+
+
 # Catapult does not support Transpose with io_stream
 @pytest.mark.parametrize(
     'backend, io_type',
