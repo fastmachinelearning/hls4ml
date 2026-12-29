@@ -415,6 +415,8 @@ class CatapultBackend(FPGABackend):
 
     def _set_pooling_accum_t(self, layer, pool_size):
         extra_bits = ceil_log2(pool_size)
+        if layer.get_attr('pool_op') == 'Average' and 2**extra_bits < pool_size:
+            extra_bits += 1  # ceil_log2 rounds down, but the sum needs the bits rounded up
         accum_t = layer.get_attr('accum_t')
         accum_t.precision.width += extra_bits * 2
         if isinstance(accum_t.precision, FixedPrecisionType):

@@ -15,27 +15,28 @@ template <typename T, int N> T max(T x[N]) {
     return y;
 }
 
-template <int W, int N> ac_int<W, true> avg(ac_int<W, true> (&x)[N]) {
+template <int W, bool S, int N> ac_int<W, S> avg(ac_int<W, S> (&x)[N]) {
     // Use a wider accumulator than the input to avoid overflow
-    ac_int<W + ceillog2(N), true> tmp = 0;
+    ac_int<W + ceillog2(N), S> tmp = 0;
     for (int i = 0; i < N; i++) {
         tmp += x[i];
     }
     tmp /= N;
     // Now cast back to original type
-    ac_int<W, true> y = tmp;
-    return tmp;
+    ac_int<W, S> y = tmp;
+    return y;
 }
 
-template <int W, int I, int N> ac_fixed<W, I, true> avg(ac_fixed<W, I, true> (&x)[N]) {
+template <int W, int I, bool S, ac_q_mode Q, ac_o_mode O, int N>
+ac_fixed<W, I, S, Q, O> avg(ac_fixed<W, I, S, Q, O> (&x)[N]) {
     // Use a wider accumulator than the input to avoid overflow
-    ac_fixed<W + ceillog2(N), I + ceillog2(N), true> tmp = 0;
+    ac_fixed<W + ceillog2(N), I + ceillog2(N), S, Q, O> tmp = 0;
     for (int i = 0; i < N; i++) {
         tmp += x[i];
     }
     tmp /= N;
     // Now cast back to original type
-    ac_fixed<W, I, true> y = tmp;
+    ac_fixed<W, I, S, Q, O> y = tmp;
     return y;
 }
 

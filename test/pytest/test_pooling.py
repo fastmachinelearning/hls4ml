@@ -92,7 +92,7 @@ def test_pool1d(test_case_id, backend, keras_model_1d, data_1d, io_type):
     np.testing.assert_allclose(y_keras, y_hls, rtol=0, atol=atol, verbose=True)
 
 
-@pytest.mark.parametrize('backend', ['Vitis', 'Vivado', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Vivado', 'Catapult', 'Altera'])
 @pytest.mark.parametrize(
     'keras_model_1d',
     [
@@ -192,7 +192,7 @@ def test_pool2d(test_case_id, backend, keras_model_2d, data_2d, io_type):
     np.testing.assert_allclose(y_keras, y_hls, rtol=0, atol=atol, verbose=True)
 
 
-@pytest.mark.parametrize('backend', ['Vitis', 'Vivado', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Vivado', 'Catapult', 'Altera'])
 @pytest.mark.parametrize(
     'keras_model_2d',
     [
@@ -223,6 +223,47 @@ def test_pool2d_stream(test_case_id, backend, keras_model_2d, data_2d, io_type):
     y_keras = model.predict(data_2d)
     y_hls = hls_model.predict(data_2d).reshape(y_keras.shape)
     np.testing.assert_allclose(y_keras, y_hls, rtol=0, atol=atol, verbose=True)
+
+
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+@pytest.mark.parametrize(
+    'precision, granularity, low, high',
+    [
+        ('fixed<16,6>', 'name', 20, 31),
+        ('fixed<16,6>', 'name', -31, -20),
+        ('fixed<16,6>', 'model', 25, 31),
+        ('ufixed<8,4>', 'name', 8, 15),
+        ('fixed<8,4,RND,SAT>', 'name', 5, 7),
+    ],
+    ids=['signed', 'signed-negative', 'signed-model', 'unsigned', 'signed-rnd-sat'],
+)
+@pytest.mark.parametrize(
+    'layer, input_shape',
+    [(AveragePooling1D, (12, 2)), (AveragePooling2D, (6, 6, 2))],
+    ids=['1d', '2d'],
+)
+def test_catapult_average_pool_sum_width(test_case_id, layer, input_shape, precision, granularity, low, high, io_type):
+    """The sum over the pooling window does not fit in the input type, only the average does."""
+    model = Sequential([layer(pool_size=3, input_shape=input_shape)])
+    # Multiples of 1/4 are exact in all the tested types
+    data = np.random.default_rng(0).integers(4 * low, 4 * high + 1, size=(10, *input_shape)).astype(np.float32) / 4
+
+    config = hls4ml.utils.config_from_keras_model(
+        model, default_precision=precision, granularity=granularity, backend='Catapult'
+    )
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model,
+        hls_config=config,
+        io_type=io_type,
+        output_dir=str(test_root_path / test_case_id),
+        backend='Catapult',
+    )
+    hls_model.compile()
+
+    y_keras = model.predict(data)
+    y_hls = hls_model.predict(data).reshape(y_keras.shape)
+    lsb = 2.0**-4 if '<8,4' in precision else 2.0**-10
+    np.testing.assert_allclose(y_hls, y_keras, rtol=0, atol=1.01 * lsb)
 
 
 def test_vitis_pooling2d_stream_line_buffer_depth(tmp_path):

@@ -7,6 +7,7 @@
 #include "nnet_common.h"
 #include "nnet_conv_stream.h"
 #include "nnet_pooling.h"
+#include <type_traits>
 
 namespace nnet {
 
@@ -25,6 +26,11 @@ template <class T, int N, class CONFIG_T> T reduce_pool(T x[N]) {
         return sum / N;
     }
 }
+
+// Type of the pooling window: averaging needs the wider accumulator for the sum, the maximum fits in the input type
+template <class data_T, class CONFIG_T>
+using pool_window_t =
+    typename std::conditional<CONFIG_T::pool_op == Average, typename CONFIG_T::accum_t, typename data_T::value_type>::type;
 
 template <unsigned TABLE_SIZE, unsigned POOL_SIZE> void init_pool_table(unsigned table[TABLE_SIZE]) {
     for (unsigned ii = 0; ii < TABLE_SIZE; ii++) {
@@ -174,7 +180,7 @@ void compute_pool_buffer_2d(const data_T &in_elem,
     static int sX = 0; // stride X
     static int sY = 0; // stride Y
 
-    typename data_T::value_type pool_window[CONFIG_T::pool_height * CONFIG_T::pool_width];
+    pool_window_t<data_T, CONFIG_T> pool_window[CONFIG_T::pool_height * CONFIG_T::pool_width];
     //#pragma HLS ARRAY_PARTITION variable=pool_window complete
 
     static typename data_T::value_type kernel_data[CONFIG_T::pool_height * CONFIG_T::pool_width * CONFIG_T::n_filt];
@@ -200,7 +206,7 @@ void compute_pool_buffer_2d(const data_T &in_elem,
 
             // Compute Pooling
             res_pack[i_ic] =
-                reduce_pool<typename data_T::value_type, CONFIG_T::pool_height * CONFIG_T::pool_width, CONFIG_T>(
+                reduce_pool<pool_window_t<data_T, CONFIG_T>, CONFIG_T::pool_height * CONFIG_T::pool_width, CONFIG_T>(
                     pool_window);
         }
 
@@ -382,7 +388,7 @@ void compute_pool_buffer_1d(const data_T &in_elem, ac_channel<res_T> &res) {
     static int pX = 0;
     static int sX = 0;
 
-    typename data_T::value_type pool_window[CONFIG_T::pool_width];
+    pool_window_t<data_T, CONFIG_T> pool_window[CONFIG_T::pool_width];
     //#pragma HLS ARRAY_PARTITION variable=pool_window complete
 
     static typename data_T::value_type kernel_data[CONFIG_T::pool_width * CONFIG_T::n_filt];
@@ -408,7 +414,7 @@ void compute_pool_buffer_1d(const data_T &in_elem, ac_channel<res_T> &res) {
             }
 
             // Compute Pooling
-            res_pack[i_ic] = reduce_pool<typename data_T::value_type, CONFIG_T::pool_width, CONFIG_T>(pool_window);
+            res_pack[i_ic] = reduce_pool<pool_window_t<data_T, CONFIG_T>, CONFIG_T::pool_width, CONFIG_T>(pool_window);
         }
 
         // Write to output
