@@ -345,6 +345,8 @@ def feeds_table(layer: Layer) -> bool:
 @_produce_kif.register
 def _(layer: FixedPointQuantizer):
     assert layer.mask_kbi is not None
+    if not hasattr(layer, 'full_kbi'):
+        layer.full_kbi = layer.mask_kbi  # This rule can run again, on the type that it has narrowed
 
     _k, _B, _I = layer.mask_kbi
     shape0 = _k.shape[1:]
@@ -353,7 +355,6 @@ def _(layer: FixedPointQuantizer):
     lk, li, lf = produce_kif(last_layer)
 
     k, i, f = k[0], i[0], f[0]
-    i_full, f_full, has_bits = i, f, k + i + f > 0
     shape0 = k.shape
     ndim = k.ndim
 
@@ -406,9 +407,11 @@ def _(layer: FixedPointQuantizer):
     # One type for several outputs needs the largest i and the largest f, which can come from different outputs.
     # Outputs without any bits are always zero, so their i and f don't count.
     used = k + i + f > 0
-    table = feeds_table(layer) and np.any(used)
+    table = feeds_table(layer)
     if table:
         # The bits of a value are its index in the table, so the step has to stay, and with a sign also the integer bits
+        k_full, b_full, I_full = (a[0] for a in layer.full_kbi)
+        i_full, f_full = I_full - k_full, b_full - I_full
         i, f = np.where(used & (k > 0), i_full, i), np.where(used, f_full, f)
     _k, _i, _f = k, np.where(used, i, -127), np.where(used, f, -127)
 
@@ -430,9 +433,13 @@ def _(layer: FixedPointQuantizer):
     _k, _B, _I = _k[None], _B[None], _I[None]
     layer.mask_kbi = (_k, _B, _I)
     if table:
-        # The table was made for a type that fits all outputs, so the output variable needs that one
-        i = np.where(np.any(k), np.max(i_full[has_bits]), i)
-        f = np.full_like(f, np.max(f_full[has_bits]))
+        # The table was made for a type that fits all outputs, so the output variable needs that one. If there are layers
+        # before the table, it can also have inputs from other quantizers, with a sign
+        shared = not all(isinstance(n, UnaryLUT) for n in get_output_layers(layer))
+        has_bits = b_full > 0
+        if np.any(has_bits if shared else used):
+            i = np.where(shared or np.any(k), np.max(i_full[has_bits]), i)
+            f = np.full_like(f, np.max(f_full[has_bits]))
     return k, i, f
 
 
