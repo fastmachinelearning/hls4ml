@@ -646,8 +646,8 @@ void lstm_cell(const in_T &inputs, h_T &hidden_state, h_T &hidden_state_o, h_T &
     add_vectors<accum_array_T, accum_array_T, accum_array_T, CONFIG_T::n_out>(c_afterBias, c_hiddenCand, c_afterAdd);
 
     // Activation
-    CONFIG_T::template activation<accum_array_T, accum_array_T, typename CONFIG_T::ACT_CONFIG_RECURRENT_T>::activation(
-        c_afterAdd, gate_c);
+    CONFIG_T::template activation<accum_array_T, accum_array_T, typename CONFIG_T::ACT_CONFIG_T>::activation(c_afterAdd,
+                                                                                                             gate_c);
 
     //-----------gate I and C multiply
     // Vector multiplication
@@ -680,8 +680,8 @@ void lstm_cell(const in_T &inputs, h_T &hidden_state, h_T &hidden_state_o, h_T &
 
     //-----------Forget gate Calculation
     // Activation
-    CONFIG_T::template activation<accum_array_T, accum_array_T, typename CONFIG_T::ACT_CONFIG_RECURRENT_T>::activation(
-        cell_act_add, gate_forget);
+    CONFIG_T::template activation<accum_array_T, accum_array_T, typename CONFIG_T::ACT_CONFIG_T>::activation(cell_act_add,
+                                                                                                             gate_forget);
 
     // Vector multiplication
     multiply_vectors<accum_array_T, accum_array_T, accum_array_T, CONFIG_T::n_out>(gate_o, gate_forget, h);
