@@ -114,9 +114,9 @@ def create_two_input_model():
     [
         (create_skip_model, 'missing', 'not found'),
         (create_skip_model, 'dense1', 'no layer in front'),
-        (create_skip_model, 'dense2', 'also used elsewhere'),
+        (create_skip_model, 'dense2', "output of 'dense1' is also used after"),
         (create_skip_model, 'add', 'multiple inputs'),
-        (create_intermediate_output_model, 'dense2', 'also used elsewhere'),
+        (create_intermediate_output_model, 'dense2', "'dense1' is a model output"),
         (create_two_input_model, 'dense2', 'all model inputs'),
     ],
 )
