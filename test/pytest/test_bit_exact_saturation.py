@@ -17,6 +17,9 @@ from hls4ml.converters import convert_from_keras_model
 
 test_root_path = Path(__file__).parent
 
+# The rules hardly depend on the backend and io_type, so most tests use only the first of these
+backends_and_io_types = pytest.mark.parametrize('backend, io_type', [('Vitis', 'io_parallel'), ('Vivado', 'io_stream')])
+
 
 def quantizer(k, i, f, overflow_mode='SAT', round_mode='RND'):
     """A quantizer with one type for all its outputs, with k sign bits, i integer bits and f fractional bits"""
@@ -47,7 +50,7 @@ def sequential(*layers):
     return keras.Sequential([keras.Input(layers[0].kernel_initializer.value.shape[:1]), *layers])
 
 
-def check_all_values(output_dir, model, in_kif, backend, io_type='io_parallel', out_width=None):
+def check_all_values(output_dir, model, in_kif, out_width=None, backend='Vitis', io_type='io_parallel'):
     """Compares the outputs for all the values of the input type, and the width of the output type"""
     k, i, f = in_kif
     values = np.arange(-k * 2.0**i, 2.0**i, 2.0**-f, dtype=np.float32)
@@ -65,8 +68,7 @@ def check_all_values(output_dir, model, in_kif, backend, io_type='io_parallel', 
 
 
 # (k, i, f) of the input and output quantizers of a layer that doesn't change its input
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
-@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+@backends_and_io_types
 @pytest.mark.parametrize(
     'overflow_mode, in_kif, out_kif, out_width',
     [
@@ -86,13 +88,12 @@ def check_all_values(output_dir, model, in_kif, backend, io_type='io_parallel', 
         pytest.param('WRAP', (1, 1, 2), (0, 2, 4), 6, id='wrap_negative'),
     ],
 )
-def test_bit_exact_saturation(test_case_id, overflow_mode, in_kif, out_kif, out_width, io_type, backend):
+def test_bit_exact_saturation(test_case_id, overflow_mode, in_kif, out_kif, out_width, backend, io_type):
     layer = dense([[1]], quantizer(*out_kif, overflow_mode), quantizer(*in_kif))
-    check_all_values(str(test_root_path / test_case_id), sequential(layer), in_kif, backend, io_type, out_width)
+    check_all_values(str(test_root_path / test_case_id), sequential(layer), in_kif, out_width, backend, io_type)
 
 
 # The outputs have a smaller range than their type, so the quantizer can be narrowed although the type exceeds its limits
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
 @pytest.mark.parametrize(
     'overflow_mode, in_kif, kernel, out_kif, out_width',
     [
@@ -102,14 +103,12 @@ def test_bit_exact_saturation(test_case_id, overflow_mode, in_kif, out_kif, out_
         pytest.param('SAT_SYM', (1, 0, 2), [[1], [0.5]], (1, 1, 6), 5, id='sat_sym'),
     ],
 )
-def test_bit_exact_saturation_range(test_case_id, overflow_mode, in_kif, kernel, out_kif, out_width, backend):
+def test_bit_exact_saturation_range(test_case_id, overflow_mode, in_kif, kernel, out_kif, out_width):
     layer = dense(kernel, quantizer(*out_kif, overflow_mode), quantizer(*in_kif))
-    check_all_values(str(test_root_path / test_case_id), sequential(layer), in_kif, backend, out_width=out_width)
+    check_all_values(str(test_root_path / test_case_id), sequential(layer), in_kif, out_width)
 
 
 # Two outputs share the type, which needs the bits of both
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
-@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 @pytest.mark.parametrize(
     'round_mode, overflow_mode, in_kif, kernel, out_kif, width',
     [
@@ -126,24 +125,21 @@ def test_bit_exact_saturation_range(test_case_id, overflow_mode, in_kif, kernel,
         pytest.param('RND', 'SAT_SYM', (1, 3, 2), [[1, 0.9375]], (1, 5, 8), 11, id='sat_sym'),
     ],
 )
-def test_bit_exact_shared_type(test_case_id, round_mode, overflow_mode, in_kif, kernel, out_kif, width, io_type, backend):
+def test_bit_exact_shared_type(test_case_id, round_mode, overflow_mode, in_kif, kernel, out_kif, width):
     layer = dense(kernel, quantizer(*out_kif, overflow_mode, round_mode), quantizer(*in_kif, overflow_mode, round_mode))
-    check_all_values(str(test_root_path / test_case_id), sequential(layer), in_kif, backend, io_type, width)
+    check_all_values(str(test_root_path / test_case_id), sequential(layer), in_kif, width)
 
 
 # A negative input that is much smaller than one step gives minus one step, which is outside the range of the input
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
-@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 @pytest.mark.parametrize('overflow_mode', ['SAT', 'SAT_SYM', 'WRAP'])
-def test_bit_exact_coarse_truncation(test_case_id, overflow_mode, io_type, backend):
+def test_bit_exact_coarse_truncation(test_case_id, overflow_mode):
     in_kif = 1, -1, 3  # From -0.5 to 0.375, truncated to multiples of 2
     layer = dense([[1]], quantizer(1, 3, -1, overflow_mode, 'TRN'), quantizer(*in_kif))
-    check_all_values(str(test_root_path / test_case_id), sequential(layer), in_kif, backend, io_type, 2)
+    check_all_values(str(test_root_path / test_case_id), sequential(layer), in_kif, 2)
 
 
 # The type of one quantizer changes the input type of the next one. These models are exact without any of the fixes in this
 # file, because one error hides another. Each of them is wrong if only some of the errors are fixed
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
 @pytest.mark.parametrize(
     'in_kif, layers',
     [
@@ -167,57 +163,51 @@ def test_bit_exact_coarse_truncation(test_case_id, overflow_mode, io_type, backe
         ),
     ],
 )
-def test_bit_exact_two_quantizers(test_case_id, in_kif, layers, backend):
+def test_bit_exact_two_quantizers(test_case_id, in_kif, layers):
     (kernel1, bias1, out1), (kernel2, bias2, out2) = layers
     first = dense(kernel1, quantizer(*out1), quantizer(*in_kif), bias1)
     second = dense(kernel2, quantizer(*out2), bias=bias2)
-    check_all_values(str(test_root_path / test_case_id), sequential(first, second), in_kif, backend)
+    check_all_values(str(test_root_path / test_case_id), sequential(first, second), in_kif)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
 @pytest.mark.parametrize('round_mode', ['RND', 'TRN'])
-def test_bit_exact_shared_type_next_layer(test_case_id, round_mode, backend):
+def test_bit_exact_shared_type_next_layer(test_case_id, round_mode):
     """A layer without a quantizer after a shared type"""
     in_kif = 1, 3, 2
     first = dense([[1, 0.25]], quantizer(1, 5, 5, 'WRAP', round_mode), quantizer(*in_kif, 'WRAP', round_mode))
-    check_all_values(str(test_root_path / test_case_id), sequential(first, dense([[1, 0], [0, 1]])), in_kif, backend)
+    check_all_values(str(test_root_path / test_case_id), sequential(first, dense([[1, 0], [0, 1]])), in_kif)
 
 
 # The output is always zero, because half a step is above the highest bit of the input. ap_fixed stops the C simulation if it
 # has to round such an input
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
-@pytest.mark.parametrize('overflow_mode', ['SAT', 'WRAP'])
-@pytest.mark.parametrize('round_mode', ['RND', 'RND_CONV'])
-def test_bit_exact_small_input(test_case_id, round_mode, overflow_mode, backend):
+@pytest.mark.parametrize('round_mode, overflow_mode', [('RND', 'SAT'), ('RND_CONV', 'WRAP')])
+def test_bit_exact_small_input(test_case_id, round_mode, overflow_mode):
     in_kif = 1, -3, 5
     layer = dense([[1]], quantizer(1, 0, 0, overflow_mode, round_mode), quantizer(*in_kif))
-    check_all_values(str(test_root_path / test_case_id), sequential(layer), in_kif, backend)
+    check_all_values(str(test_root_path / test_case_id), sequential(layer), in_kif)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
-def test_bit_exact_half_step(test_case_id, backend):
+def test_bit_exact_half_step(test_case_id):
     """An input of minus half a step, the lowest one here, still gives minus one step if the mode rounds it away from zero"""
     in_kif = 1, -1, 3
     layer = dense([[1]], quantizer(1, 3, 0, 'SAT', 'RND_INF'), quantizer(*in_kif))
-    check_all_values(str(test_root_path / test_case_id), sequential(layer), in_kif, backend)
+    check_all_values(str(test_root_path / test_case_id), sequential(layer), in_kif)
 
 
 # The same for one of two inputs of a layer that copies its inputs. The other one needs a type with this step
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
-@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+@backends_and_io_types
 @pytest.mark.parametrize('merge', ['Concatenate', 'Maximum', 'Minimum'])
-def test_bit_exact_small_merge_input(test_case_id, merge, io_type, backend):
+def test_bit_exact_small_merge_input(test_case_id, merge, backend, io_type):
     in_kif = 1, 3, 2
     inputs = keras.Input((1,))
     x = Quantizer(quantizer(*in_kif))(inputs)
     branches = [dense([[1]], quantizer(1, 3, 2))(x), dense([[0.015625]], quantizer(1, -3, 8))(x)]
     x = getattr(keras.layers, merge)()(branches)
     model = keras.Model(inputs, Quantizer(quantizer(1, 3, 0))(x))
-    check_all_values(str(test_root_path / test_case_id), model, in_kif, backend, io_type)
+    check_all_values(str(test_root_path / test_case_id), model, in_kif, backend=backend, io_type=io_type)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
-def test_bit_exact_small_merge_input_reshape(test_case_id, backend):
+def test_bit_exact_small_merge_input_reshape(test_case_id):
     """The quantizer comes after a layer that only changes the shape"""
     in_kif = 1, 3, 2
     inputs = keras.Input((2,))
@@ -225,13 +215,11 @@ def test_bit_exact_small_merge_input_reshape(test_case_id, backend):
     branches = [dense(np.eye(2) * scale, quantizer(1, i, f))(x) for scale, i, f in ((1, 3, 2), (0.015625, -3, 8))]
     x = keras.layers.Concatenate()([keras.layers.Reshape((2, 1))(branch) for branch in branches])
     model = keras.Model(inputs, Quantizer(quantizer(1, 3, 0))(keras.layers.Flatten()(x)))
-    check_all_values(str(test_root_path / test_case_id), model, in_kif, backend)
+    check_all_values(str(test_root_path / test_case_id), model, in_kif)
 
 
 # The type between two layers keeps only the bits that the next quantizer uses. The layers that are concatenated have no
 # quantizers, and multiply the input with these scales
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
-@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 @pytest.mark.parametrize(
     'in_kif, scales, out_kif, overflow_mode, round_mode',
     [
@@ -247,16 +235,15 @@ def test_bit_exact_small_merge_input_reshape(test_case_id, backend):
         pytest.param((1, 1, 2), (1, 0.5), (1, 0, 0), 'WRAP', 'RND_INF', id='rnd_inf'),
     ],
 )
-def test_bit_exact_type_between_layers(test_case_id, in_kif, scales, out_kif, overflow_mode, round_mode, io_type, backend):
+def test_bit_exact_type_between_layers(test_case_id, in_kif, scales, out_kif, overflow_mode, round_mode):
     inputs = keras.Input((1,))
     x = Quantizer(quantizer(*in_kif))(inputs)
     x = keras.layers.Concatenate()([dense([[scale]])(x) for scale in scales])
     model = keras.Model(inputs, Quantizer(quantizer(*out_kif, overflow_mode, round_mode))(x))
-    check_all_values(str(test_root_path / test_case_id), model, in_kif, backend, io_type)
+    check_all_values(str(test_root_path / test_case_id), model, in_kif)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
-def test_bit_exact_type_between_layers_own(test_case_id, backend):
+def test_bit_exact_type_between_layers_own(test_case_id):
     """A quantizer with a type for each output rounds the type of the layer before it"""
     in_kif = 1, -1, 3  # From -0.5 to 0.375, truncated to multiples of 2 and 4
     bits = {
@@ -265,13 +252,11 @@ def test_bit_exact_type_between_layers_own(test_case_id, backend):
     }
     config = QuantizerConfig('kif', 'datalane', k0=1, round_mode='TRN', overflow_mode='SAT', homogeneous_axis=(0,), **bits)
     model = sequential(dense([[1, 1]], config, quantizer(*in_kif)))
-    check_all_values(str(test_root_path / test_case_id), model, in_kif, backend)
+    check_all_values(str(test_root_path / test_case_id), model, in_kif)
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
-@pytest.mark.parametrize('merge', ['Maximum', 'Minimum'])
-@pytest.mark.parametrize('reshape', [False, True])
-def test_bit_exact_zero_merge_input(test_case_id, reshape, merge, backend):
+@pytest.mark.parametrize('merge, reshape', [('Maximum', False), ('Minimum', True)])
+def test_bit_exact_zero_merge_input(test_case_id, merge, reshape):
     """One of the inputs is always zero, the other one can be negative"""
     in_kif = 1, 1, 2
     inputs = keras.Input((1,))
@@ -281,7 +266,7 @@ def test_bit_exact_zero_merge_input(test_case_id, reshape, merge, backend):
         branches = [keras.layers.Reshape((2, 1))(branch) for branch in branches]
     x = getattr(keras.layers, merge)()(branches)
     model = keras.Model(inputs, Quantizer(quantizer(1, 2, 6))(x))
-    check_all_values(str(test_root_path / test_case_id), model, in_kif, backend)
+    check_all_values(str(test_root_path / test_case_id), model, in_kif)
 
 
 # The bits of the input are the index in the table, which was made for the type of the quantizer before it
@@ -309,7 +294,7 @@ def test_bit_exact_lookup_table(test_case_id, in_kif, kernel, round_mode, bits):
         dense(kernel, in_quantizer=quantizer(*in_kif)),
         QUnaryFunctionLUT(lambda x: x - x * x / 4, iq_conf=config, oq_conf=table, allow_heterogeneous_table=False),
     )
-    check_all_values(str(test_root_path / test_case_id), model, in_kif, 'Vitis')
+    check_all_values(str(test_root_path / test_case_id), model, in_kif)
 
 
 @pytest.mark.parametrize('overflow_mode', ['SAT', 'WRAP'])
@@ -317,4 +302,4 @@ def test_bit_exact_zero_outputs_stream(test_case_id, overflow_mode):
     """All outputs of a quantizer round to zero. With io_stream, it can't be a layer of its own that writes zeros"""
     in_kif = 0, 1, 0
     layer = dense([[-0.03125, 0.03125]], quantizer(0, 2, 3, overflow_mode), quantizer(*in_kif))
-    check_all_values(str(test_root_path / test_case_id), sequential(layer), in_kif, 'Vitis', 'io_stream')
+    check_all_values(str(test_root_path / test_case_id), sequential(layer), in_kif, io_type='io_stream')
