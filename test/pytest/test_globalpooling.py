@@ -2,7 +2,17 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from tensorflow.keras.layers import GlobalAveragePooling1D, GlobalAveragePooling2D, GlobalMaxPooling1D, GlobalMaxPooling2D
+from tensorflow.keras.layers import (
+    AveragePooling1D,
+    AveragePooling2D,
+    GlobalAveragePooling1D,
+    GlobalAveragePooling2D,
+    GlobalMaxPooling1D,
+    GlobalMaxPooling2D,
+    InputLayer,
+    MaxPooling1D,
+    MaxPooling2D,
+)
 from tensorflow.keras.models import Sequential
 
 import hls4ml
@@ -158,6 +168,44 @@ def test_global_average_pool_default_precision(test_case_id, layer, shape, backe
     y_keras = model.predict(data)
     y_hls = hls_model.predict(data).reshape(y_keras.shape)
     np.testing.assert_allclose(y_keras, y_hls, rtol=0, atol=atol)
+
+
+@pytest.mark.parametrize('backend', ['Vitis', 'Vivado', 'Catapult', 'Altera'])
+@pytest.mark.parametrize('pool', ['Max', 'Average'])
+@pytest.mark.parametrize('dim', ['1D', '2D'])
+def test_global_pool_types_match_regular_pool(test_case_id, dim, pool, backend):
+    """Pooling over the whole input infers the same types as the global layer."""
+    size = 8 if dim == '1D' else (8, 8)
+    shape = (8, 2) if dim == '1D' else (8, 8, 2)
+    regular = {
+        'Max1D': MaxPooling1D,
+        'Max2D': MaxPooling2D,
+        'Average1D': AveragePooling1D,
+        'Average2D': AveragePooling2D,
+    }[pool + dim]
+    global_ = {
+        'Max1D': GlobalMaxPooling1D,
+        'Max2D': GlobalMaxPooling2D,
+        'Average1D': GlobalAveragePooling1D,
+        'Average2D': GlobalAveragePooling2D,
+    }[pool + dim]
+
+    types = []
+    for name, layer in (('regular', regular(size, name='pool')), ('global', global_(name='pool'))):
+        model = Sequential([InputLayer(input_shape=shape, name='inp'), layer])
+        config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend=backend)
+        config['LayerName']['inp']['Precision']['result'] = 'fixed<12,5>'
+        hls_model = hls4ml.converters.convert_from_keras_model(
+            model, hls_config=config, output_dir=str(test_root_path / f'{test_case_id}_{name}'), backend=backend
+        )
+        node = hls_model.graph['pool']
+        input_type = node.get_input_variable().type.precision
+        result_type = node.get_output_variable().type.precision
+        assert (input_type.width, input_type.integer) == (12, 5)
+        assert result_type == input_type
+        types.append((node.types['accum_t'].precision, result_type))
+
+    assert types[0] == types[1]
 
 
 # Catapult does not support Transpose with io_stream
