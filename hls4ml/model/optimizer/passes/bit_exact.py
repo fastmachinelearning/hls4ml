@@ -945,8 +945,10 @@ def _(layer: ZeroPadding1D):
     # channels_last: kif shape is (in_width, n_chan); pad axis 0.
     pad_shape = ((pad_left, pad_right),) + ((0, 0),) * (k_in.ndim - 1)
     k = np.pad(k_in, pad_shape, mode='constant', constant_values=0)
-    i = np.pad(i_in, pad_shape, mode='constant', constant_values=0)
-    f = np.pad(f_in, pad_shape, mode='constant', constant_values=0)
+    # A lookup table needs the type that it was made for. The zeros don't make it larger if they get the i and f next to them
+    mode = 'edge' if feeds_table(layer) else 'constant'
+    i = np.pad(i_in, pad_shape, mode=mode)
+    f = np.pad(f_in, pad_shape, mode=mode)
     return k.astype(np.int16), i, f
 
 
@@ -961,8 +963,9 @@ def _(layer: ZeroPadding2D):
     # channels_last: kif shape is (in_height, in_width, n_chan); pad axes 0 and 1.
     pad_shape = ((pad_top, pad_bottom), (pad_left, pad_right)) + ((0, 0),) * (k_in.ndim - 2)
     k = np.pad(k_in, pad_shape, mode='constant', constant_values=0)
-    i = np.pad(i_in, pad_shape, mode='constant', constant_values=0)
-    f = np.pad(f_in, pad_shape, mode='constant', constant_values=0)
+    mode = 'edge' if feeds_table(layer) else 'constant'  # As for ZeroPadding1D
+    i = np.pad(i_in, pad_shape, mode=mode)
+    f = np.pad(f_in, pad_shape, mode=mode)
     return k.astype(np.int16), i, f
 
 

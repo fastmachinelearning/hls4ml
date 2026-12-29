@@ -297,3 +297,16 @@ def test_bit_exact_runs_again(test_case_id, monkeypatch, layer: str, variant: st
         variables = [(node.name, v) for node in hls_model.get_layers() for v in node.variables.values()]
         types.append([(name, str(v.type.precision)) for name, v in variables])
     assert types[0] == types[1] == types[2]
+
+
+@pytest.mark.parametrize('k, i, f', [(1, -2, 4), (1, 4, -2)], ids=['small', 'coarse'])
+@pytest.mark.parametrize('dim', [1, 2])
+def test_table_after_padding(test_case_id, dim: int, k: int, i: int, f: int):
+    """The zeros of a padding don't change the index in a table, also if all values are small or have a step above 1."""
+    inp = keras.Input((2,) * dim + (1,))
+    x = FixedPointQuantizer(k, k + i + f, k + i, 'TRN', 'SAT')(inp)
+    x = getattr(keras.layers, f'ZeroPadding{dim}D')(1)(x)
+    x = UnaryLUT.from_activation(lambda x: x / 2**i / 2 + 0.125, (k, i, f), (1, 0, 6, 'RND', 'WRAP'))(x)
+
+    data = np.array([-1, 0, 0.5, -0.5], dtype=np.float32).reshape((-1,) + (2,) * dim + (1,)) * 2.0**i
+    _run_synth_match_test(keras.Model(inp, x), data, 'io_parallel', 'vitis', str(test_path / test_case_id))
