@@ -10,7 +10,7 @@ if keras.__version__ < '3.0.0':
     pytest.skip('This test requires keras 3.0.0 or higher', allow_module_level=True)
 
 from hgq.config import QuantizerConfig
-from hgq.layers import QDense
+from hgq.layers import QDense, QUnaryFunctionLUT
 from hgq.quantizer import Quantizer
 
 from hls4ml.converters import convert_from_keras_model
@@ -282,3 +282,31 @@ def test_bit_exact_zero_merge_input(test_case_id, reshape, merge, backend):
     x = getattr(keras.layers, merge)()(branches)
     model = keras.Model(inputs, Quantizer(quantizer(1, 2, 6))(x))
     check_all_values(str(test_root_path / test_case_id), model, in_kif, backend)
+
+
+# The bits of the input are the index in the table, which was made for the type of the quantizer before it
+@pytest.mark.parametrize(
+    'in_kif, kernel, round_mode, bits',
+    [
+        # The second output is always zero, and the first one alone needs no fractional bits
+        pytest.param((0, 1, 0), [[1, -0.015625]], 'RND', {'i0': 2, 'f0': 2}, id='step'),
+        # From -0.5 to 0.25 without the integer bits, -0.5 has the bits 10, but 1110 in the table
+        pytest.param((1, -1, 2), [[1]], 'TRN', {'i0': 1, 'f0': 2}, id='sign'),
+        # Each output has its own type. The table was made for the one of the second output, which is always zero
+        pytest.param((1, 1, 1), [[1, 0]], 'TRN', {'i0': (1, 2), 'f0': (1, 3)}, id='own'),
+    ],
+)
+def test_bit_exact_lookup_table(test_case_id, in_kif, kernel, round_mode, bits):
+    k0 = in_kif[0]
+    if isinstance(bits['i0'], tuple):
+        bits = {name: keras.initializers.Constant(np.array([values], np.float32)) for name, values in bits.items()}
+        axes = {'homogeneous_axis': (0,)}
+    else:
+        axes = {'heterogeneous_axis': ()}
+    config = QuantizerConfig('kif', 'datalane', k0=k0, round_mode=round_mode, overflow_mode='WRAP', **bits, **axes)
+    table = QuantizerConfig('kif', 'table', k0=1, i0=4, f0=6, overflow_mode='SAT', heterogeneous_axis=())
+    model = sequential(
+        dense(kernel, in_quantizer=quantizer(*in_kif)),
+        QUnaryFunctionLUT(lambda x: x - x * x / 4, iq_conf=config, oq_conf=table, allow_heterogeneous_table=False),
+    )
+    check_all_values(str(test_root_path / test_case_id), model, in_kif, 'Vitis')

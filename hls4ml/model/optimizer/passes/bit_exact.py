@@ -336,6 +336,12 @@ def produced_range(layer: Layer):
     return layer.attributes.get('_produced_range', (-k * 2.0**i, 2.0**i - 2.0**-f))
 
 
+def feeds_table(layer: Layer) -> bool:
+    """Does a lookup table read the output of a layer, directly or through layers without a quantizer, like pooling?"""
+    readers = get_output_layers(layer)
+    return any(isinstance(n, UnaryLUT) or (not isinstance(n, FixedPointQuantizer) and feeds_table(n)) for n in readers)
+
+
 @_produce_kif.register
 def _(layer: FixedPointQuantizer):
     assert layer.mask_kbi is not None
@@ -347,6 +353,7 @@ def _(layer: FixedPointQuantizer):
     lk, li, lf = produce_kif(last_layer)
 
     k, i, f = k[0], i[0], f[0]
+    i_full, f_full, has_bits = i, f, k + i + f > 0
     shape0 = k.shape
     ndim = k.ndim
 
@@ -399,6 +406,10 @@ def _(layer: FixedPointQuantizer):
     # One type for several outputs needs the largest i and the largest f, which can come from different outputs.
     # Outputs without any bits are always zero, so their i and f don't count.
     used = k + i + f > 0
+    table = feeds_table(layer) and np.any(used)
+    if table:
+        # The bits of a value are its index in the table, so the step has to stay, and with a sign also the integer bits
+        i, f = np.where(used & (k > 0), i_full, i), np.where(used, f_full, f)
     _k, _i, _f = k, np.where(used, i, -127), np.where(used, f, -127)
 
     for ax in contract_axis:
@@ -412,6 +423,10 @@ def _(layer: FixedPointQuantizer):
 
     _k, _B, _I = _k[None], _B[None], _I[None]
     layer.mask_kbi = (_k, _B, _I)
+    if table:
+        # The table was made for a type that fits all outputs, so the output variable needs that one
+        i = np.where(np.any(k), np.max(i_full[has_bits]), i)
+        f = np.full_like(f, np.max(f_full[has_bits]))
     return k, i, f
 
 

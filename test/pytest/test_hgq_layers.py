@@ -18,7 +18,7 @@ from HGQ.layers import (  # noqa: F401
     PReshape,
     Signature,
 )
-from HGQ.proxy import to_proxy_model
+from HGQ.proxy import FixedPointQuantizer, UnaryLUT, to_proxy_model
 from tensorflow import keras
 
 from hls4ml.converters import convert_from_keras_model
@@ -222,3 +222,18 @@ def test_syn_hlayers_da(
         aggressive=aggressive,
         strategy='distributed_arithmetic',
     )
+
+
+@pytest.mark.parametrize('layer', ['MaxPooling1D(2)', 'ZeroPadding1D(1)'])
+def test_table_after_shared_quantizer(test_case_id, layer: str):
+    """The bits of the input are the index in a lookup table, also if there is a layer between the quantizer and the table.
+    The second output of the quantizer is always zero, and the first one alone needs fewer fractional bits than the table."""
+    inp = keras.Input((4, 1))
+    x = FixedPointQuantizer(0, 1, 1, 'RND', 'SAT')(inp)
+    x = keras.layers.Conv1D(2, 1, use_bias=False, kernel_initializer=keras.initializers.Constant([[[0.5, -0.03125]]]))(x)
+    x = FixedPointQuantizer(0, 5, 3, 'RND', 'WRAP')(x)
+    x = eval('keras.layers.' + layer)(x)
+    x = UnaryLUT.from_activation(keras.activations.tanh, kif_in=(0, 3, 2), kifRS_out=(1, 0, 6, 'RND', 'WRAP'))(x)
+
+    data = np.array([[0, 0, 0, 1], [1, 1, 0, 0]], dtype=np.float32)[..., None]
+    _run_synth_match_test(keras.Model(inp, x), data, 'io_parallel', 'vitis', str(test_path / test_case_id))
