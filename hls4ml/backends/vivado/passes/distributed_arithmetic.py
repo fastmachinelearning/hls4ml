@@ -70,7 +70,7 @@ def _(layer: Conv1D | Conv2D):
     kernel = layer.attributes['weight'].data
     k_in, i_in, f_in = _get_input_kif(layer)
     k_in, i_in, f_in = pad_arrs(layer, 0, k_in, i_in, f_in)
-    k_in, i_in, f_in = im2col(kernel.shape, k_in, i_in, f_in)
+    k_in, i_in, f_in = im2col(kernel.shape, k_in, i_in, f_in, dilation=layer.get_attr('dilation', 1))
     k_in, i_in, f_in = stride_arrs(layer, k_in, i_in, f_in)
     n_ker_in: int = k_in.shape[-1]
     return (

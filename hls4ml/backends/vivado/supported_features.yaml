@@ -62,9 +62,16 @@ layers:
       description: data in the channels_first format
       when:
         data_format: {in: [channels_first]}
-    dilation: &dilation
-      description: dilation other than 1
+    dilation_parallel: &dilation_parallel
+      description: io_parallel with dilation other than 1
       when:
+        io_type: {in: [io_parallel]}
+        dilation: {not_in: [1]}
+    encoded_dilation: &encoded_dilation
+      description: the Encoded implementation with io_stream and dilation other than 1
+      when:
+        conv_implementation: {in: [encoded]}
+        io_type: {in: [io_stream]}
         dilation: {not_in: [1]}
   Conv1DTranspose:
     channels_first: &transpose_channels_first
@@ -79,7 +86,10 @@ layers:
     fused: *fused
     da_reuse_factor: *da_reuse_factor
     channels_first: *channels_first
-    dilation: *dilation
+    dilation: &dilation
+      description: dilation other than 1
+      when:
+        dilation: {not_in: [1]}
     encoded_kernel: &encoded_kernel
       description: the Encoded implementation with io_stream and a kernel that is not square
       when:
@@ -118,7 +128,8 @@ layers:
     fused: *fused
     da_reuse_factor: *da_reuse_factor
     channels_first: *channels_first
-    dilation: *dilation
+    dilation_parallel: *dilation_parallel
+    encoded_dilation: *encoded_dilation
     resource: &depthwise_resource
       description: the Resource strategy with io_parallel
       when:

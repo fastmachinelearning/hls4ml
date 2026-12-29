@@ -81,8 +81,8 @@ def make_bidirectional_config(sub_layer, merge_mode='concat'):
 
 
 def test_conv1d_parses_dilation():
-    # No kernel computes dilation yet; the parser stores the attribute (a field the conv
-    # config structs already have) and the backends are responsible for rejecting it
+    # The parser stores the attribute (a field the conv config structs already have) and the
+    # backends are responsible for rejecting the cases they do not support
     keras_layer = {
         'class_name': 'Conv1D',
         'config': {

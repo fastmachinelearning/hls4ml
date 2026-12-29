@@ -18,12 +18,14 @@ void depthwise_conv_1d_buffer_cl(hls::stream<data_T> &data, hls::stream<res_T> &
     ReadInputWidth:
         for (unsigned i_iw = 0; i_iw < CONFIG_T::in_width; i_iw++) {
             #pragma HLS PIPELINE II=CONFIG_T::reuse_factor
-            compute_depthwise_output_buffer_1d<data_T, res_T, CONFIG_T>(data.read(), res, weights, biases);
+            compute_depthwise_output_buffer_1d<data_T, res_T, CONFIG_T, CONFIG_T::dilation>(data.read(), res, weights,
+                                                                                            biases);
         }
     } else {
     ReadInputWidthSerial:
         for (unsigned i_iw = 0; i_iw < CONFIG_T::in_width; i_iw++) {
-            compute_depthwise_output_buffer_1d<data_T, res_T, CONFIG_T>(data.read(), res, weights, biases);
+            compute_depthwise_output_buffer_1d<data_T, res_T, CONFIG_T, CONFIG_T::dilation>(data.read(), res, weights,
+                                                                                            biases);
         }
     }
 }

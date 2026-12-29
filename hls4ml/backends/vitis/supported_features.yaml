@@ -57,9 +57,10 @@ layers:
       description: data in the channels_first format
       when:
         data_format: {in: [channels_first]}
-    dilation: &dilation
-      description: dilation other than 1
+    dilation_parallel: &dilation_parallel
+      description: io_parallel with dilation other than 1
       when:
+        io_type: {in: [io_parallel]}
         dilation: {not_in: [1]}
   Conv1DTranspose:
     channels_first: &transpose_channels_first
@@ -73,7 +74,10 @@ layers:
   Conv2D:
     da_reuse_factor: *da_reuse_factor
     channels_first: *channels_first
-    dilation: *dilation
+    dilation: &dilation
+      description: dilation other than 1
+      when:
+        dilation: {not_in: [1]}
   Conv2DBatchnorm:
     da_reuse_factor: *da_reuse_factor
     channels_first: *channels_first
@@ -105,7 +109,7 @@ layers:
   DepthwiseConv1D:
     da_reuse_factor: *da_reuse_factor
     channels_first: *channels_first
-    dilation: *dilation
+    dilation_parallel: *dilation_parallel
     resource: &depthwise_resource
       description: the Resource strategy with io_parallel
       when:

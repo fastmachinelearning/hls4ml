@@ -71,7 +71,7 @@ ReadInputWidth:
         if (CONFIG_T::strategy == nnet::latency || CONFIG_T::strategy == nnet::distributed_arithmetic) {
             #pragma HLS PIPELINE II=CONFIG_T::reuse_factor
         }
-        compute_output_buffer_1d<data_T, res_T, CONFIG_T>(data.read(), res, weights, biases);
+        compute_output_buffer_1d<data_T, res_T, CONFIG_T, CONFIG_T::dilation>(data.read(), res, weights, biases);
     }
 }
 

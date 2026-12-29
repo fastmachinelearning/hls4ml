@@ -625,8 +625,8 @@ def _convert_parse_only(model, test_case_id, io_type='io_parallel'):
 @pytest.mark.parametrize('dim', ['1d', '2d'])
 def test_conv_dilation_parsed(dim):
     # Dilation is ingested into the IR ('dilation' attribute, already a field of the conv
-    # config structs) and the output shape follows the dilated kernel extent. No kernel
-    # computes dilation yet and the backends refuse it, so only the parser is run here
+    # config structs) and the output shape follows the dilated kernel extent. The
+    # backends support dilation only in some cases, so only the parser is run here
     if dim == '1d':
         model = keras.Sequential([keras.layers.Input((16, 3)), Conv1D(4, 3, dilation_rate=2)])
     else:
