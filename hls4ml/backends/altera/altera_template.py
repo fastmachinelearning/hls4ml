@@ -17,14 +17,20 @@ def activation_table_type(layer, attr):
     return None
 
 
+def table_cpp(*tables):
+    """Declare the array types before the table members that use them."""
+    aliases = []
+    members = []
+    for name, member, table_t, table_size in tables:
+        aliases.append(f'    using {name}_arr_t = nnet::array<{table_t}, {table_size}>;')
+        members.append(f'    static constexpr const {name}_arr_t {member} = {name};')
+    return '\n'.join(aliases + members)
+
+
 def activation_table_cpp(layer, attr='activation'):
     if activation_table_type(layer, attr) is None:
         return ''
-    table_name = f'{layer.name}_{attr}_table'
-    return (
-        f'    using {table_name}_arr_t = nnet::array<table_t, table_size>;\n'
-        f'    static constexpr const {table_name}_arr_t activation_table = {table_name};'
-    )
+    return table_cpp((f'{layer.name}_{attr}_table', 'activation_table', 'table_t', 'table_size'))
 
 
 class ParameterConfigTemplate(LayerConfigTemplate):

@@ -86,6 +86,29 @@ def test_altera_activation_tables_per_layer(tmp_path, test_case_id, io_type):
         assert f'{config_name}_config{layer.index}' in layer.get_attr('function_cpp')
 
 
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+@pytest.mark.parametrize('implementation', ['stable', 'latency', 'argmax', 'legacy'])
+def test_altera_softmax_table_config(tmp_path, io_type, implementation):
+    inputs = keras.Input(shape=(8,))
+    x = keras.layers.Activation('relu', name='relu')(inputs)
+    model = keras.Model(inputs, keras.layers.Softmax(name='sm')(x))
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Altera')
+    config['LayerName']['sm']['Implementation'] = implementation
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=str(tmp_path), backend='Altera', io_type=io_type
+    )
+
+    assert 'activation_table' not in hls_model.graph['relu'].get_attr('config_cpp')
+    config_cpp = hls_model.graph['sm'].get_attr('config_cpp')
+    assert f'softmax_implementation::{implementation};' in config_cpp
+    assert ('inp_norm_t' in config_cpp) == (implementation == 'stable')
+    assert 'activation_table' not in config_cpp
+    for kind, member in [('exp', 'exp_table'), ('inv', 'invert_table')]:
+        name = f'sm_{kind}_table'
+        assert f'using {name}_arr_t = nnet::array<{kind}_table_t, {kind}_table_size>;' in config_cpp
+        assert f'static constexpr const {name}_arr_t {member} = {name};' in config_cpp
+
+
 @pytest.mark.parametrize(
     'layer_type,io_type',
     [
