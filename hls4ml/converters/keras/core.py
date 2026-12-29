@@ -184,19 +184,24 @@ def parse_layernorm_layer(keras_layer, input_names, input_shapes, data_reader):
         in_size *= dim
     layer['n_in'] = layer['n_out'] = in_size
 
-    if not ((len(input_shapes[0])) == 3):
+    if len(input_shapes[0]) == 3:
+        layer['seq_len'] = input_shapes[0][-2]
+    elif len(input_shapes[0]) == 2:
+        # a rank-2 input is one timestep of features
+        layer['seq_len'] = 1
+    else:
         raise Exception(
             'input size is not currently supported by hls4ml; '
-            'only three-dimensional input (including batch dimension) is supported'
+            'only two- or three-dimensional input (including batch dimension) is supported'
         )
-    layer['seq_len'] = input_shapes[0][-2]
 
     axis = keras_layer['config']['axis'][0]
     if axis < 0:
         # Keras 3 serializes the default axis as -1; Keras 2 normalizes it to the positive form
         axis += len(input_shapes[0])
-    if axis != 2:
-        raise Exception('assigning the axis is not currently supported by hls4ml; only axis 2 is supported')
+    expected_axis = len(input_shapes[0]) - 1
+    if axis != expected_axis:
+        raise Exception(f'assigning the axis is not currently supported by hls4ml; only axis {expected_axis} is supported')
     layer['axis'] = axis
 
     n_norm = input_shapes[0][-1]
