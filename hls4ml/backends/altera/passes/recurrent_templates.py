@@ -2,6 +2,7 @@ from hls4ml.backends.altera.altera_template import (
     ParameterConfigTemplate,
     StreamFunctionCallTemplate,
     TaskSequenceTemplate,
+    activation_table_cpp,
     constant_parameters_cpp,
 )
 from hls4ml.backends.altera.passes.external_parameters import get_parameter_types, has_external_parameters
@@ -69,17 +70,6 @@ activ_config_template = """struct {type}_config{index} : nnet::activ_config {{
     typedef {table_t.name} table_t;
 {activation_table}
 }};\n"""
-
-
-def _activation_table_code(node, activation_attr, table_name):
-    activation = node.get_attr(activation_attr).lower()
-    if activation not in ('elu', 'sigmoid', 'dense_tanh', 'softplus', 'softsign', 'selu'):
-        return ''
-    return (
-        f'    static constexpr table_t activation_table[table_size] = {{\n'
-        f'#include "nnet_utils/activation_tables/{node.name}_{table_name}.tb"\n'
-        f'    }};'
-    )
 
 
 ################################################
@@ -167,7 +157,7 @@ class GRUConfigTemplate(ParameterConfigTemplate):
         act_params['type'] = node.get_attr('activation')
         act_params['n_in'] = node.get_attr('n_out')
         act_params['index'] = str(node.index) + '_act'
-        act_params['activation_table'] = _activation_table_code(node, 'activation', 'activation_table')
+        act_params['activation_table'] = activation_table_cpp(node)
         act_config = self.act_template.format(**act_params)
 
         # Recurrent activation is on reset and update gates (therefore x2), dimensionality (1, n_units)
@@ -175,9 +165,7 @@ class GRUConfigTemplate(ParameterConfigTemplate):
         recr_act_params['type'] = node.get_attr('recurrent_activation')
         recr_act_params['n_in'] = str(node.get_attr('n_out')) + ' * 2'
         recr_act_params['index'] = str(node.index) + '_rec_act'
-        recr_act_params['activation_table'] = _activation_table_code(
-            node, 'recurrent_activation', 'recurrent_activation_table'
-        )
+        recr_act_params['activation_table'] = activation_table_cpp(node, 'recurrent_activation')
         recr_act_config = self.recr_act_template.format(**recr_act_params)
 
         # Multiplication config for matrix multiplications of type Wx (reset, update and candidate states)
@@ -322,16 +310,14 @@ class LSTMConfigTemplate(LayerConfigTemplate):
         act_params['type'] = node.get_attr('activation')
         act_params['n_in'] = node.get_attr('n_out')
         act_params['index'] = str(node.index) + '_act'
-        act_params['activation_table'] = _activation_table_code(node, 'activation', 'activation_table')
+        act_params['activation_table'] = activation_table_cpp(node)
         act_config = self.act_template.format(**act_params)
 
         recr_act_params = self._default_config_params(node)
         recr_act_params['type'] = node.get_attr('recurrent_activation')
         recr_act_params['n_in'] = node.get_attr('n_out')
         recr_act_params['index'] = str(node.index) + '_rec_act'
-        recr_act_params['activation_table'] = _activation_table_code(
-            node, 'recurrent_activation', 'recurrent_activation_table'
-        )
+        recr_act_params['activation_table'] = activation_table_cpp(node, 'recurrent_activation')
         recr_act_config = self.recr_act_template.format(**recr_act_params)
 
         return act_config + '\n' + recr_act_config + '\n' + lstm_config
@@ -430,16 +416,14 @@ class SimpleRNNConfigTemplate(LayerConfigTemplate):
         act_params['type'] = node.get_attr('activation')
         act_params['n_in'] = node.get_attr('n_out')
         act_params['index'] = str(node.index) + '_act'
-        act_params['activation_table'] = _activation_table_code(node, 'activation', 'activation_table')
+        act_params['activation_table'] = activation_table_cpp(node)
         act_config = self.act_template.format(**act_params)
 
         recr_act_params = self._default_config_params(node)
         recr_act_params['type'] = node.get_attr('recurrent_activation')
         recr_act_params['n_in'] = node.get_attr('n_out')
         recr_act_params['index'] = str(node.index) + '_rec_act'
-        recr_act_params['activation_table'] = _activation_table_code(
-            node, 'recurrent_activation', 'recurrent_activation_table'
-        )
+        recr_act_params['activation_table'] = activation_table_cpp(node, 'recurrent_activation')
         recr_act_config = self.recr_act_template.format(**recr_act_params)
 
         return act_config + '\n' + recr_act_config + '\n' + simple_rnn_config

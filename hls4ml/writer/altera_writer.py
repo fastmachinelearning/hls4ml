@@ -10,6 +10,7 @@ import numpy as np
 import yaml
 
 from hls4ml.backends import get_backend
+from hls4ml.backends.altera.altera_template import activation_table_type
 from hls4ml.backends.altera.passes.external_parameters import get_external_parameters, get_external_type
 from hls4ml.model.layers import GRU, LSTM, Activation, ParametrizedActivation, SimpleRNN, Softmax
 from hls4ml.model.types import ExponentPrecisionType, ExponentWeightVariable
@@ -848,18 +849,16 @@ class AlteraWriter(Writer):
             copyfile(srcpath, dstpath)
 
     def __get_activation_tables(self, model, activation):
-        table_activations = {'dense_tanh': 'tanh'}
         for layer in model.get_layers():
             if not isinstance(layer, (Activation, ParametrizedActivation, GRU, LSTM, SimpleRNN)):
                 continue
-            for attr, suffix in (('activation', 'activation'), ('recurrent_activation', 'recurrent_activation')):
-                layer_activation = layer.get_attr(attr)
-                if table_activations.get(layer_activation, layer_activation) != activation:
+            for attr in ('activation', 'recurrent_activation'):
+                if activation_table_type(layer, attr) != activation:
                     continue
                 table_size = layer.get_attr('table_size')
                 if table_size is None:
                     table_size = 1024
-                yield f'{layer.name}_{suffix}_table', int(table_size)
+                yield f'{layer.name}_{attr}_table', int(table_size)
 
     def __write_activation_table(self, model, path, activation):
         for table_name, table_size in self.__get_activation_tables(model, activation):

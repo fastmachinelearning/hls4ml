@@ -7,6 +7,26 @@ from hls4ml.backends.template import LayerConfigTemplate, Template
 from hls4ml.model.types import NamedType
 
 
+def activation_table_type(layer, attr):
+    """Return the lookup function shared by the config template and table writer."""
+    activation = (layer.get_attr(attr) or '').lower()
+    if activation == 'dense_tanh':
+        return 'tanh'
+    if activation in ('elu', 'sigmoid', 'tanh', 'softplus', 'softsign', 'selu'):
+        return activation
+    return None
+
+
+def activation_table_cpp(layer, attr='activation'):
+    if activation_table_type(layer, attr) is None:
+        return ''
+    return (
+        '    static constexpr table_t activation_table[table_size] = {\n'
+        f'#include "nnet_utils/activation_tables/{layer.name}_{attr}_table.tb"\n'
+        '    };'
+    )
+
+
 class ParameterConfigTemplate(LayerConfigTemplate):
     """Base class for the config templates of layers that support external parameters in Altera:  the parameter types of
     the config are those of the external parameters where there are any.

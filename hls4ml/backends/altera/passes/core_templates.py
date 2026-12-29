@@ -2,6 +2,7 @@ from hls4ml.backends.altera.altera_template import (
     ParameterConfigTemplate,
     StreamFunctionCallTemplate,
     TaskSequenceTemplate,
+    activation_table_cpp,
     constant_parameters_cpp,
 )
 from hls4ml.backends.altera.passes.external_parameters import get_parameter_types, has_external_parameters
@@ -298,15 +299,7 @@ class ActivationConfigTemplate(LayerConfigTemplate):
     def format(self, node):
         params = self._default_config_params(node)
         params['type'] = node.get_attr('activation')
-        activation = params['type'].lower()
-        if activation in ('elu', 'sigmoid', 'dense_tanh', 'softplus', 'softsign', 'selu'):
-            params['activation_table'] = (
-                f'    static constexpr table_t activation_table[table_size] = {{\n'
-                f'#include "nnet_utils/activation_tables/{node.name}_activation_table.tb"\n'
-                f'    }};'
-            )
-        else:
-            params['activation_table'] = ''
+        params['activation_table'] = activation_table_cpp(node)
 
         if params['type'].lower() == 'softmax':
             # The per-table sizes are set by fix_softmax_table_size
@@ -348,14 +341,7 @@ class ParamActivationConfigTemplate(LayerConfigTemplate):
     def format(self, node):
         params = self._default_config_params(node)
         params['type'] = node.get_attr('activation')
-        if params['type'].lower() == 'elu':
-            params['activation_table'] = (
-                f'    static constexpr table_t activation_table[table_size] = {{\n'
-                f'#include "nnet_utils/activation_tables/{node.name}_activation_table.tb"\n'
-                f'    }};'
-            )
-        else:
-            params['activation_table'] = ''
+        params['activation_table'] = activation_table_cpp(node)
 
         return self.template.format(**params)
 
