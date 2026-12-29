@@ -4,6 +4,7 @@ import os
 import re
 import tarfile
 from collections import OrderedDict
+from contextlib import contextmanager
 from shutil import copyfile
 
 import numpy as np
@@ -12,7 +13,7 @@ import yaml
 from hls4ml.backends import get_backend
 from hls4ml.backends.altera.altera_template import activation_table_type
 from hls4ml.backends.altera.passes.external_parameters import get_external_parameters, get_external_type
-from hls4ml.model.layers import GRU, LSTM, Activation, ParametrizedActivation, SimpleRNN, Softmax
+from hls4ml.model.layers import GRU, LSTM, Activation, SimpleRNN, Softmax
 from hls4ml.model.types import ExponentPrecisionType, ExponentWeightVariable
 from hls4ml.utils.fixed_point_utils import FixedPointEmulator, ceil_log2, uint_to_binary
 from hls4ml.utils.string_utils import convert_to_pascal_case
@@ -528,8 +529,10 @@ class AlteraWriter(Writer):
                         if config:
                             newline += config + '\n'
 
-                elif '// hls-fpga-machine-learning insert softmax tables' in line:
+                elif '// hls-fpga-machine-learning insert activation tables' in line:
                     newline = line
+                    for _, table_name, _ in self.__get_activation_tables(model):
+                        newline += f'#include "nnet_utils/activation_tables/{table_name}.h"\n'
                     for layer in model.get_layers():
                         if isinstance(layer, Softmax):
                             newline += f'#include "nnet_utils/activation_tables/{layer.name}_exp_table.h"\n'
@@ -848,20 +851,28 @@ class AlteraWriter(Writer):
             dstpath = f'{model.config.get_output_dir()}/src/firmware/{dst}'
             copyfile(srcpath, dstpath)
 
-    def __get_activation_tables(self, model, activation):
+    @contextmanager
+    def __activation_table_header(self, path, table_name, table_t, table_size):
+        with open(f'{path}/{table_name}.h', 'w') as h_file:
+            h_file.write(f'#ifndef {table_name.upper()}_H_\n')
+            h_file.write(f'#define {table_name.upper()}_H_\n\n')
+            h_file.write(f'static constexpr nnet::array<{table_t.name},{table_size}> {table_name} = {{')
+            yield h_file
+            h_file.write('};\n\n')
+            h_file.write('#endif')
+
+    def __get_activation_tables(self, model):
         for layer in model.get_layers():
-            if not isinstance(layer, (Activation, ParametrizedActivation, GRU, LSTM, SimpleRNN)):
+            if not isinstance(layer, (Activation, GRU, LSTM, SimpleRNN)):
                 continue
             for attr in ('activation', 'recurrent_activation'):
-                if activation_table_type(layer, attr) != activation:
-                    continue
-                table_size = layer.get_attr('table_size')
-                if table_size is None:
-                    table_size = 1024
-                yield f'{layer.name}_{attr}_table', int(table_size)
+                activation = activation_table_type(layer, attr)
+                if activation is not None:
+                    yield layer, f'{layer.name}_{attr}_table', activation
 
-    def __write_activation_table(self, model, path, activation):
-        for table_name, table_size in self.__get_activation_tables(model, activation):
+    def __write_activation_tables(self, model, path):
+        for layer, table_name, activation in self.__get_activation_tables(model):
+            table_size = int(layer.get_attr('table_size'))
             values = []
             for i in range(table_size):
                 if activation == 'elu':
@@ -886,7 +897,7 @@ class AlteraWriter(Writer):
                     raise ValueError(f'Unsupported activation table: {activation}')
                 values.append(str(value))
 
-            with open(f'{path}/{table_name}.tb', 'w') as h_file:
+            with self.__activation_table_header(path, table_name, layer.get_attr('table_t'), table_size) as h_file:
                 h_file.write(', '.join(values))
 
     def __write_softmax_tables(self, model, path):
@@ -900,14 +911,8 @@ class AlteraWriter(Writer):
                 table_name = f'{layer.name}_{table_kind}_table'
                 table_size = int(layer.get_attr(f'{table_kind}_table_size'))
 
-                with open(f'{path}/{table_name}.h', 'w') as h_file:
-                    h_file.write(f'#ifndef {table_name.upper()}_H_\n')
-                    h_file.write(f'#define {table_name.upper()}_H_\n\n')
-                    h_file.write(
-                        f'static constexpr nnet::array<{layer.get_attr(f"{table_kind}_table_t").name},{table_size}> '
-                        f'{table_name} = {{'
-                    )
-
+                table_t = layer.get_attr(f'{table_kind}_table_t')
+                with self.__activation_table_header(path, table_name, table_t, table_size) as h_file:
                     sep = ''
                     N = ceil_log2(table_size)
 
@@ -989,9 +994,6 @@ class AlteraWriter(Writer):
                             h_file.write(sep + str(real_val))
                             sep = ', '
 
-                    h_file.write('};\n\n')
-                    h_file.write('#endif')
-
     def write_activation_tables(self, model):
         """Write the lookup tables for activation functions
 
@@ -1003,8 +1005,7 @@ class AlteraWriter(Writer):
         if not os.path.exists(dstpath):
             os.mkdir(dstpath)
 
-        for activation in ('elu', 'sigmoid', 'tanh', 'softplus', 'softsign', 'selu'):
-            self.__write_activation_table(model, dstpath, activation)
+        self.__write_activation_tables(model, dstpath)
         self.__write_softmax_tables(model, dstpath)
 
     def write_generated_code(self, model):

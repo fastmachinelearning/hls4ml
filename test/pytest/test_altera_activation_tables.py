@@ -9,6 +9,21 @@ import hls4ml
 test_root_path = Path(__file__).parent
 
 
+def _read_activation_table(firmware, layer, attr='activation'):
+    name = f'{layer.name}_{attr}_table'
+    path = f'nnet_utils/activation_tables/{name}.h'
+    parameters = (firmware / 'parameters.h').read_text()
+    assert parameters.index(f'#include "{path}"') < parameters.index(layer.get_attr('config_cpp'))
+    assert f'activation_table = {name};' in layer.get_attr('config_cpp')
+    header = (firmware / path).read_text()
+    table_type = layer.get_attr('table_t').name
+    size = layer.get_attr('table_size')
+    assert f'static constexpr nnet::array<{table_type},{size}> {name} =' in header
+    values = np.fromstring(header.split('{', 1)[1].split('}', 1)[0], sep=',')
+    assert values.size == size
+    return values
+
+
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_altera_activation_tables_per_layer(tmp_path, test_case_id, io_type):
     activation_sizes = [
@@ -39,6 +54,7 @@ def test_altera_activation_tables_per_layer(tmp_path, test_case_id, io_type):
         if activation.lower() == 'elu':
             layer['activ_param'] = 1.0
         layers.append(layer)
+    layers.append({'class_name': 'Softmax', 'name': 'sm', 'activation': 'softmax', 'inputs': [layers[-1]['name']]})
 
     # A stale table from an earlier run could mask a missing file.
     output_dir = tmp_path / test_case_id
@@ -52,21 +68,22 @@ def test_altera_activation_tables_per_layer(tmp_path, test_case_id, io_type):
     hls_model = hls4ml.model.ModelGraph.from_layer_list(config, layers)
     hls_model.write()
 
-    table_dir = output_dir / 'src/firmware/nnet_utils/activation_tables'
-    for name, (activation, table_size) in zip((layer['name'] for layer in layers[1:]), activation_sizes):
+    firmware = output_dir / 'src/firmware'
+    parameters = (firmware / 'parameters.h').read_text()
+    for kind in ('exp', 'inv'):
+        path = f'nnet_utils/activation_tables/sm_{kind}_table.h'
+        assert f'#include "{path}"' in parameters
+        assert (firmware / path).is_file()
+    for name, (activation, table_size) in zip((layer['name'] for layer in layers[1:-1]), activation_sizes):
         layer = hls_model.graph[name]
         assert layer.get_attr('table_size') == table_size
         config_cpp = layer.get_attr('config_cpp')
         assert f'table_size = {table_size}' in config_cpp
-        assert 'activation_table[table_size]' in config_cpp
-        table_path = table_dir / f'{name}_activation_table.tb'
-        assert table_path.is_file()
-        assert len(table_path.read_text().split(',')) == table_size
+        _read_activation_table(firmware, layer)
 
         # Altera dispatches tanh through dense_tanh, but its per-layer table must still be included.
         config_name = 'dense_tanh' if activation == 'tanh' else activation
         assert f'{config_name}_config{layer.index}' in layer.get_attr('function_cpp')
-        assert f'{name}_activation_table.tb' in config_cpp
 
 
 @pytest.mark.parametrize(
@@ -90,18 +107,16 @@ def test_altera_recurrent_activation_tables(tmp_path, test_case_id, layer_type, 
     )
     hls_model.write()
 
-    config_cpp = hls_model.graph['rnn'].get_attr('config_cpp')
-    table_dir = output_dir / 'src/firmware/nnet_utils/activation_tables'
-    assert 'rnn_activation_table.tb' in config_cpp
-    tanh = np.loadtxt(table_dir / 'rnn_activation_table.tb', delimiter=',')
+    layer = hls_model.graph['rnn']
+    firmware = output_dir / 'src/firmware'
+    tanh = _read_activation_table(firmware, layer)
     assert tanh.size == 512
     np.testing.assert_allclose(tanh[0], np.tanh(2 / tanh.size))
     if layer_type is keras.layers.SimpleRNN:
-        assert 'rnn_recurrent_activation_table.tb' not in config_cpp
-        assert not (table_dir / 'rnn_recurrent_activation_table.tb').exists()
+        assert 'rnn_recurrent_activation_table' not in (firmware / 'parameters.h').read_text()
+        assert not (firmware / 'nnet_utils/activation_tables/rnn_recurrent_activation_table.h').exists()
     else:
-        assert 'rnn_recurrent_activation_table.tb' in config_cpp
-        sigmoid = np.loadtxt(table_dir / 'rnn_recurrent_activation_table.tb', delimiter=',')
+        sigmoid = _read_activation_table(firmware, layer, 'recurrent_activation')
         assert sigmoid.size == 512
         np.testing.assert_allclose(sigmoid[0], 1 / (1 + np.exp(-4 / sigmoid.size)))
 

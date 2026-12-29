@@ -20,10 +20,10 @@ def activation_table_type(layer, attr):
 def activation_table_cpp(layer, attr='activation'):
     if activation_table_type(layer, attr) is None:
         return ''
+    table_name = f'{layer.name}_{attr}_table'
     return (
-        '    static constexpr table_t activation_table[table_size] = {\n'
-        f'#include "nnet_utils/activation_tables/{layer.name}_{attr}_table.tb"\n'
-        '    };'
+        f'    using {table_name}_arr_t = nnet::array<table_t, table_size>;\n'
+        f'    static constexpr const {table_name}_arr_t activation_table = {table_name};'
     )
 
 
