@@ -77,10 +77,10 @@ def _check_model(nodes, initializers, in_shape, out_shape, output_dir, backend, 
     np.testing.assert_array_equal(hls_model.predict(data).reshape(expected.shape), expected)
 
 
-def _make_conv(inp, out):
+def _make_conv(inputs, out):
     return helper.make_node(
         'Conv',
-        [inp, 'W', 'B'],
+        inputs,
         [out],
         name='conv',
         kernel_shape=[3, 3],
@@ -108,7 +108,29 @@ def test_onnx_scalar_before_layer(test_case_id, backend, io_type, op_type, layer
     if layer == 'MatMul':
         nodes.append(helper.make_node('MatMul', ['scaled', 'W'], ['global_out'], name='matmul'))
     else:
-        nodes.append(_make_conv('scaled', 'global_out'))
+        nodes.append(_make_conv(['scaled', 'W', 'B'], 'global_out'))
         initializers['B'] = np.array([0.5, -2.25, 3.0], dtype=np.float32)
+
+    _check_model(nodes, initializers, in_shape, out_shape, str(test_root_path / test_case_id), backend, io_type)
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Catapult'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+@pytest.mark.parametrize('op_type', ['Add', 'Sub', 'Mul', 'Div'])
+@pytest.mark.parametrize('layer,constant_shape', [('MatMul', (1, 1)), ('MatMul', (1, 3)), ('Conv', (1, 3, 1, 1))])
+def test_onnx_constant_with_batch_dimension(test_case_id, backend, io_type, op_type, layer, constant_shape):
+    if backend == 'Catapult' and io_type == 'io_stream' and layer == 'Conv':
+        pytest.skip('Catapult does not support Transpose with io_stream')
+    rng = np.random.default_rng(0)
+    in_shape, out_shape, w_shape = ((4,), (3,), (4, 3)) if layer == 'MatMul' else ((2, 5, 6), (3, 3, 4), (3, 2, 3, 3))
+    initializers = {
+        'W': (rng.integers(-32, 32, w_shape) / 32).astype(np.float32),
+        'C': np.resize(np.array([0.5, 2, -4], dtype=np.float32), constant_shape),
+    }
+    if layer == 'MatMul':
+        nodes = [helper.make_node('MatMul', ['global_in', 'W'], ['product'], name='matmul')]
+    else:
+        nodes = [_make_conv(['global_in', 'W'], 'product')]
+    nodes.append(helper.make_node(op_type, ['product', 'C'], ['global_out'], name='constant_op'))
 
     _check_model(nodes, initializers, in_shape, out_shape, str(test_root_path / test_case_id), backend, io_type)

@@ -167,15 +167,24 @@ def test_onnx_legacy_softmax_channels_last(test_case_id, axis):
 
 @pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Catapult'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
-@pytest.mark.parametrize('shape,slope_shape', [((8,), (1,)), ((8,), (8,)), ((3, 4), (3, 1)), ((2, 3, 4), (2, 1, 1))])
-def test_onnx_prelu(test_case_id, backend, io_type, shape, slope_shape):
+@pytest.mark.parametrize(
+    'batch,shape,slope_shape',
+    [
+        (1, (8,), (1,)),
+        (1, (8,), (8,)),
+        (1, (3, 4), (3, 1)),
+        (1, (2, 3, 4), (2, 1, 1)),
+        ('N', (2, 3, 4), (2, 1, 1)),
+    ],
+)
+def test_onnx_prelu(test_case_id, backend, io_type, batch, shape, slope_shape):
     slope = (np.arange(1, np.prod(slope_shape) + 1) / 16).reshape(slope_shape).astype(np.float32)
     node = helper.make_node('PRelu', name='act', inputs=['global_in', 'slope'], outputs=['global_out'])
     graph = helper.make_graph(
         [node],
         'PReluGraph',
-        [helper.make_tensor_value_info('global_in', TensorProto.FLOAT, [1, *shape])],
-        [helper.make_tensor_value_info('global_out', TensorProto.FLOAT, [1, *shape])],
+        [helper.make_tensor_value_info('global_in', TensorProto.FLOAT, [batch, *shape])],
+        [helper.make_tensor_value_info('global_out', TensorProto.FLOAT, [batch, *shape])],
         [numpy_helper.from_array(slope, 'slope')],
     )
     model = helper.make_model(graph, opset_imports=[helper.make_opsetid('', 13)])

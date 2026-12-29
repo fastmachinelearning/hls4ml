@@ -113,7 +113,7 @@ def parse_activation_layer(node, input_names, input_shapes, graph, opset=None):
             if not any(x.name == node.input[1] for x in graph.initializer):
                 raise NotImplementedError(f'PRelu node {node.name}: only constant slopes are supported')
             slope = get_constant_value(graph, node.input[1])
-            layer['param_data'] = np.broadcast_to(slope, input_shapes[0])[0].copy()
+            layer['param_data'] = np.broadcast_to(slope, [1, *input_shapes[0][1:]])[0].copy()
 
         else:
             layer['activation'] = layer['class_name']
