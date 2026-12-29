@@ -3,7 +3,7 @@ import math
 import os
 import re
 import tarfile
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from contextlib import contextmanager
 from shutil import copyfile
 
@@ -11,7 +11,7 @@ import numpy as np
 import yaml
 
 from hls4ml.backends import get_backend
-from hls4ml.backends.altera.altera_template import activation_table_type
+from hls4ml.backends.altera.altera_template import activation_table_name, activation_table_type
 from hls4ml.backends.altera.passes.external_parameters import get_external_parameters, get_external_type
 from hls4ml.model.layers import GRU, LSTM, Activation, SimpleRNN, Softmax
 from hls4ml.model.types import ExponentPrecisionType, ExponentWeightVariable
@@ -531,12 +531,8 @@ class AlteraWriter(Writer):
 
                 elif '// hls-fpga-machine-learning insert activation tables' in line:
                     newline = line
-                    for _, table_name, _ in self.__get_activation_tables(model):
-                        newline += f'#include "nnet_utils/activation_tables/{table_name}.h"\n'
-                    for layer in model.get_layers():
-                        if isinstance(layer, Softmax):
-                            newline += f'#include "nnet_utils/activation_tables/{layer.name}_exp_table.h"\n'
-                            newline += f'#include "nnet_utils/activation_tables/{layer.name}_inv_table.h"\n'
+                    for filename in self.__activation_table_files(model).values():
+                        newline += f'#include "nnet_utils/activation_tables/{filename}"\n'
 
                 else:
                     newline = line
@@ -851,11 +847,21 @@ class AlteraWriter(Writer):
             dstpath = f'{model.config.get_output_dir()}/src/firmware/{dst}'
             copyfile(srcpath, dstpath)
 
+    def __activation_table_files(self, model):
+        names = [name for _, name, _ in self.__get_activation_tables(model)]
+        for layer in model.get_layers():
+            if isinstance(layer, Softmax):
+                names.extend([f'{layer.name}_exp_table', f'{layer.name}_inv_table'])
+
+        # Keep distinct C++ tables in separate files even on case-insensitive filesystems.
+        counts = Counter(name.casefold() for name in names)
+        return {name: f'{name}_{i}.h' if counts[name.casefold()] > 1 else f'{name}.h' for i, name in enumerate(names)}
+
     @contextmanager
-    def __activation_table_header(self, path, table_name, table_t, table_size):
-        with open(f'{path}/{table_name}.h', 'w') as h_file:
-            h_file.write(f'#ifndef {table_name.upper()}_H_\n')
-            h_file.write(f'#define {table_name.upper()}_H_\n\n')
+    def __activation_table_header(self, files, table_name, table_t, table_size):
+        with open(files[table_name], 'w') as h_file:
+            h_file.write(f'#ifndef {table_name}_H_\n')
+            h_file.write(f'#define {table_name}_H_\n\n')
             h_file.write(f'static constexpr nnet::array<{table_t.name},{table_size}> {table_name} = {{')
             yield h_file
             h_file.write('};\n\n')
@@ -868,9 +874,9 @@ class AlteraWriter(Writer):
             for attr in ('activation', 'recurrent_activation'):
                 activation = activation_table_type(layer, attr)
                 if activation is not None:
-                    yield layer, f'{layer.name}_{attr}_table', activation
+                    yield layer, activation_table_name(layer, attr), activation
 
-    def __write_activation_tables(self, model, path):
+    def __write_activation_tables(self, model, files):
         for layer, table_name, activation in self.__get_activation_tables(model):
             table_size = int(layer.get_attr('table_size'))
             values = []
@@ -897,10 +903,10 @@ class AlteraWriter(Writer):
                     raise ValueError(f'Unsupported activation table: {activation}')
                 values.append(str(value))
 
-            with self.__activation_table_header(path, table_name, layer.get_attr('table_t'), table_size) as h_file:
+            with self.__activation_table_header(files, table_name, layer.get_attr('table_t'), table_size) as h_file:
                 h_file.write(', '.join(values))
 
-    def __write_softmax_tables(self, model, path):
+    def __write_softmax_tables(self, model, files):
         for layer in model.get_layers():
             if not isinstance(layer, Softmax):
                 continue
@@ -912,7 +918,7 @@ class AlteraWriter(Writer):
                 table_size = int(layer.get_attr(f'{table_kind}_table_size'))
 
                 table_t = layer.get_attr(f'{table_kind}_table_t')
-                with self.__activation_table_header(path, table_name, table_t, table_size) as h_file:
+                with self.__activation_table_header(files, table_name, table_t, table_size) as h_file:
                     sep = ''
                     N = ceil_log2(table_size)
 
@@ -1005,8 +1011,9 @@ class AlteraWriter(Writer):
         if not os.path.exists(dstpath):
             os.mkdir(dstpath)
 
-        self.__write_activation_tables(model, dstpath)
-        self.__write_softmax_tables(model, dstpath)
+        files = {name: f'{dstpath}/{filename}' for name, filename in self.__activation_table_files(model).items()}
+        self.__write_activation_tables(model, files)
+        self.__write_softmax_tables(model, files)
 
     def write_generated_code(self, model):
         """Write the generated code (nnet_code_gen.h)

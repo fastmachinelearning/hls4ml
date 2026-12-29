@@ -296,7 +296,7 @@ template <class data_T, class res_T, typename CONFIG_T> void dense_tanh(const da
         } else {
             temp = data[ii];
         }
-        ac_int<16> index = (temp * (CONFIG_T::table_size / MAX_VALUE)).to_int();
+        int index = (temp * (CONFIG_T::table_size / MAX_VALUE)).to_int();
         if (temp >= MAX_VALUE)
             index = CONFIG_T::table_size - 1;
         temp2 = static_cast<typename res_T::value_type>(CONFIG_T::activation_table[index]);
@@ -398,7 +398,7 @@ template <class data_T, class res_T, typename CONFIG_T> void softsign(const data
         } else {
             temp = data[ii];
         }
-        ac_int<16> index = (temp * CONFIG_T::table_size / MAX_VALUE).to_int();
+        int index = (temp * CONFIG_T::table_size / MAX_VALUE).to_int();
         if (temp >= MAX_VALUE)
             index = CONFIG_T::table_size - 1;
         temp2 = static_cast<typename res_T::value_type>(CONFIG_T::activation_table[index]);
@@ -422,7 +422,7 @@ void elu(const data_T &data, const typename CONFIG_T::param_t alpha, res_T &res)
         if (datareg >= 0) {
             res[ii] = datareg;
         } else {
-            ac_int<16> index = (datareg * CONFIG_T::table_size / -8).to_int();
+            int index = (datareg * CONFIG_T::table_size / -8).to_int();
             if (index > CONFIG_T::table_size - 1)
                 index = CONFIG_T::table_size - 1;
             res[ii] = alpha * CONFIG_T::activation_table[index];

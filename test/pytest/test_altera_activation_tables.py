@@ -9,8 +9,9 @@ import hls4ml
 test_root_path = Path(__file__).parent
 
 
-def _read_activation_table(firmware, layer, attr='activation'):
-    name = f'{layer.name}_{attr}_table'
+def _read_activation_table(firmware, layer, name=None):
+    if name is None:
+        name = f'{layer.name}_activation_table'
     path = f'nnet_utils/activation_tables/{name}.h'
     parameters = (firmware / 'parameters.h').read_text()
     assert parameters.index(f'#include "{path}"') < parameters.index(layer.get_attr('config_cpp'))
@@ -136,12 +137,68 @@ def test_altera_recurrent_activation_tables(tmp_path, test_case_id, layer_type, 
     assert tanh.size == 512
     np.testing.assert_allclose(tanh[0], np.tanh(2 / tanh.size))
     if layer_type is keras.layers.SimpleRNN:
-        assert 'rnn_recurrent_activation_table' not in (firmware / 'parameters.h').read_text()
-        assert not (firmware / 'nnet_utils/activation_tables/rnn_recurrent_activation_table.h').exists()
+        assert 'rnn_activation_table_recr' not in (firmware / 'parameters.h').read_text()
+        assert not (firmware / 'nnet_utils/activation_tables/rnn_activation_table_recr.h').exists()
     else:
-        sigmoid = _read_activation_table(firmware, layer, 'recurrent_activation')
+        sigmoid = _read_activation_table(firmware, layer, 'rnn_activation_table_recr')
         assert sigmoid.size == 512
         np.testing.assert_allclose(sigmoid[0], 1 / (1 + np.exp(-4 / sigmoid.size)))
+
+
+def test_altera_recurrent_table_name_collision(tmp_path):
+    inputs = keras.Input(shape=(3, 2))
+    x = keras.layers.LSTM(4, name='rnn')(inputs)
+    outputs = keras.layers.Activation('tanh', name='rnn_recurrent')(x)
+    model = keras.Model(inputs, outputs)
+    hls_model = hls4ml.converters.convert_from_keras_model(model, output_dir=str(tmp_path), backend='Altera')
+    hls_model.write()
+
+    firmware = tmp_path / 'src/firmware'
+    gates = _read_activation_table(firmware, hls_model.graph['rnn'], 'rnn_activation_table_recr')
+    tanh = _read_activation_table(firmware, hls_model.graph['rnn_recurrent'])
+    np.testing.assert_allclose(gates[0], 1 / (1 + np.exp(-4 / gates.size)))
+    np.testing.assert_allclose(tanh[0], np.tanh(2 / tanh.size))
+
+
+@pytest.mark.parametrize('activation, num_tables', [('sigmoid', 2), ('softmax', 4)])
+def test_altera_case_sensitive_table_names(tmp_path, activation, num_tables):
+    inputs = keras.Input(shape=(4,))
+    x = keras.layers.Activation(activation, name='Act')(inputs)
+    outputs = keras.layers.Activation(activation, name='act')(x)
+    model = keras.Model(inputs, outputs)
+    hls_model = hls4ml.converters.convert_from_keras_model(model, output_dir=str(tmp_path), backend='Altera')
+    hls_model.write()
+
+    firmware = tmp_path / 'src/firmware'
+    parameters = (firmware / 'parameters.h').read_text()
+    headers = list((firmware / 'nnet_utils/activation_tables').glob('*.h'))
+    assert len({header.name.casefold() for header in headers}) == num_tables
+    guards = set()
+    for header in headers:
+        assert f'#include "nnet_utils/activation_tables/{header.name}"' in parameters
+        guards.add(header.read_text().splitlines()[0])
+    assert len(guards) == num_tables
+
+
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+@pytest.mark.parametrize('activation', ['tanh', 'softsign'])
+def test_altera_large_activation_table(tmp_path, activation, io_type):
+    inputs = keras.Input(shape=(8,))
+    outputs = keras.layers.Activation(activation, name='act')(inputs)
+    model = keras.Model(inputs, outputs)
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Altera')
+    config['LayerName']['act']['TableSize'] = 65536
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=str(tmp_path), backend='Altera', io_type=io_type
+    )
+    assert hls_model.graph['act'].get_attr('table_size') == 65536
+    hls_model.compile()
+
+    # Exercise indices in the upper half of the table, including the last entry.
+    data = np.array([[-8, -6, -4, -3, 3, 4, 6, 8]], dtype=np.float32)
+    np.testing.assert_allclose(
+        hls_model.predict(data).reshape(data.shape), model.predict(data, verbose=0), rtol=0, atol=0.01
+    )
 
 
 def test_altera_lstm_zero_input(test_case_id):

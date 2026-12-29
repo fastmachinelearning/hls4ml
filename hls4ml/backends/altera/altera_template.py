@@ -17,6 +17,12 @@ def activation_table_type(layer, attr):
     return None
 
 
+def activation_table_name(layer, attr):
+    # A layer named "rnn_recurrent" must not shadow the gate table of "rnn".
+    suffix = '_recr' if attr == 'recurrent_activation' else ''
+    return f'{layer.name}_activation_table{suffix}'
+
+
 def table_cpp(*tables):
     """Declare the array types before the table members that use them."""
     aliases = []
@@ -30,7 +36,7 @@ def table_cpp(*tables):
 def activation_table_cpp(layer, attr='activation'):
     if activation_table_type(layer, attr) is None:
         return ''
-    return table_cpp((f'{layer.name}_{attr}_table', 'activation_table', 'table_t', 'table_size'))
+    return table_cpp((activation_table_name(layer, attr), 'activation_table', 'table_t', 'table_size'))
 
 
 class ParameterConfigTemplate(LayerConfigTemplate):

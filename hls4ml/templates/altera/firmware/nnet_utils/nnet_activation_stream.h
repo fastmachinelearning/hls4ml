@@ -246,7 +246,7 @@ SoftsignActLoop:
             } else {
                 absValue = in_data[j];
             }
-            ac_int<16> index = (absValue * CONFIG_T::table_size / MAX_VALUE).to_int();
+            int index = (absValue * CONFIG_T::table_size / MAX_VALUE).to_int();
             if (absValue >= MAX_VALUE)
                 index = CONFIG_T::table_size - 1;
             if (in_data[j] < 0) {
