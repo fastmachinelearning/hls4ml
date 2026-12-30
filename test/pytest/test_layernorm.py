@@ -103,8 +103,14 @@ def test_layernorm_no_center_scale(test_case_id, data, backend):
 def test_layernorm_rank2_accuracy(test_case_id, backend):
     np.random.seed(0)
     data = np.random.rand(100, 8)
-    model = Sequential([LayerNormalization(input_shape=(8,))])
+    layer = LayerNormalization(input_shape=(8,))
+    model = Sequential([layer])
     model.compile()
+
+    np.random.seed(0)
+    weights = np.random.normal(1.0, 0.1, size=(8,))
+    biases = np.random.normal(0.0, 0.1, size=(8,))
+    layer.set_weights([weights, biases])
 
     config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend=backend)
     output_dir = str(test_root_path / test_case_id)
