@@ -105,8 +105,12 @@ Notes and Known Issues
 Graph Splitting
 ---------------
 
--  Splitting in the middle of a branched architecture (e.g., ResNet skip connections) is currently unsupported.
--  Each split subgraph must have exactly one input.
+``to_multi_model_graph`` raises a ``ValueError`` if the model cannot be split at a layer. The rules are:
+
+-  The split layer cannot be the first layer, and its input has to come from the layer directly in front of it.
+-  The split layer has a single input, and neither it nor the layer in front of it is a ``Reshape``.
+-  All model inputs are in the first subgraph, and all model outputs are in the last one.
+-  Only the input of the split layer can be used after the split. No other connection can cross it, so splitting in the middle of a branched architecture (e.g., ResNet skip connections) is not supported.
 
 Multiple Inputs & Outputs
 -------------------------

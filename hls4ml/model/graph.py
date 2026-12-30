@@ -15,7 +15,7 @@ import numpy.ctypeslib as npc
 
 from hls4ml.backends import get_backend
 from hls4ml.model.flow import get_flow
-from hls4ml.model.layers import Layer, layer_map
+from hls4ml.model.layers import Input, Layer, layer_map
 from hls4ml.model.optimizer import optimize_model
 from hls4ml.model.types import Serializable
 from hls4ml.utils.string_utils import convert_to_snake_case
@@ -1089,16 +1089,41 @@ class MultiModelGraph:
     def _validate_split_points(model: ModelGraph, split_names: list[str]):
         if not split_names:
             raise ValueError('No split layer names provided.')
+        if len(set(split_names)) != len(split_names):
+            raise ValueError('A layer is listed more than once in the split layer names.')
 
         nodes = list(model.graph.values())
-        model_layers = [node.name for node in nodes]
+        producer_index = {tensor: i for i, node in enumerate(nodes) for tensor in node.outputs}
         for name in split_names:
-            node = model.graph[name]
-            if name not in model_layers:
+            if name not in model.graph:
                 raise ValueError(f"Split layer '{name}' not found in the model.")
+            node = model.graph[name]
+            index = nodes.index(node)
+            if isinstance(node, Input) or all(isinstance(n, Input) for n in nodes[:index]):
+                raise ValueError(f"Cannot split at layer '{name}': there is no layer in front of it.")
             if len(node.inputs) > 1:
                 raise ValueError(f"Cannot split at layer '{name}' (multiple inputs detected).")
-            if model.graph[node.inputs[0]].class_name == 'Reshape' or node.class_name == 'Reshape':
+            if any(isinstance(n, Input) for n in nodes[index:]):
+                raise ValueError(f"Cannot split at layer '{name}': all model inputs have to be in the first subgraph.")
+            # The next subgraph only gets the input of the split layer, and only for that layer
+            used_later = {tensor for n in nodes[index + 1 :] for tensor in n.inputs} | set(model.outputs)
+            skipping = [tensor for tensor, i in producer_index.items() if i < index and tensor in used_later]
+            for tensor in skipping:
+                producer = nodes[producer_index[tensor]]
+                while producer.class_name == 'Clone':  # io_stream copies of an output
+                    producer = nodes[producer_index[producer.inputs[0]]]
+                if tensor in model.outputs:
+                    raise ValueError(
+                        f"Cannot split at layer '{name}': '{producer.name}' is a model output, and all model outputs "
+                        'have to be in the last subgraph.'
+                    )
+                raise ValueError(
+                    f"Cannot split at layer '{name}': the output of '{producer.name}' is also used after the split."
+                )
+            # A subgraph returns the output of its last layer
+            if producer_index[node.inputs[0]] != index - 1:
+                raise ValueError(f"Cannot split at layer '{name}': its input does not come from the layer in front of it.")
+            if nodes[index - 1].class_name == 'Reshape' or node.class_name == 'Reshape':
                 raise ValueError(f"Cannot split at '{name}': Reshape layer found in this or previous layer.")
 
     @staticmethod
@@ -1478,8 +1503,13 @@ def to_multi_model_graph(model: ModelGraph, split_before_layers: list[str]):
 
     Args:
         model (ModelGraph): the original monolithic model graph
-        split_before_layers (list[str]): list of layer names to partition the original model graph.
-        Splitting on a not a cut edge (removing that single edge does not split the whole graph) is not allowed.
+        split_before_layers (list[str]): names of the layers that start a new subgraph, without duplicates. Each needs a
+            single input, which comes from the layer directly in front of it, and neither of the two layers can be a
+            Reshape. All model inputs have to be in the first subgraph and all model outputs in the last one. Only the
+            input of the split layer can be used after the split.
+
+    Raises:
+        ValueError: if the model cannot be split at one of the layers
 
     Returns:
         multi_model_graph (MultiModelGraph): the partitioned multi model graph
