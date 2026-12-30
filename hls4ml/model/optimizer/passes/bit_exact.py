@@ -336,6 +336,12 @@ def produced_range(layer: Layer):
     return layer.attributes.get('_produced_range', (-k * 2.0**i, 2.0**i - 2.0**-f))
 
 
+def has_quantizer_layer(model: 'ModelGraph') -> bool:
+    """Does the backend have a layer for the quantizers that can't be fused? Catapult and XLS have none."""
+    features = model.config.backend.supported_features
+    return features is None or FixedPointQuantizer in features
+
+
 def feeds_table(layer: Layer) -> bool:
     """Does a lookup table read the output of a layer, directly or through layers without a quantizer, like pooling?"""
     readers = get_output_layers(layer)
@@ -393,8 +399,13 @@ def _(layer: FixedPointQuantizer):
     i = np.where(mask, _i, i)
     f = np.where(mask, _f, f)
     k = np.where(mask, _k, k)
-    # Set zeros to zero. Rounding also gives zero if half a step is above the highest bit of the input
-    idx_zeros = np.where((k + i + f <= 0) | ((layer.RND != 'TRN') & (lk + li < -f)))
+    # Set zeros to zero
+    zeros = k + i + f <= 0
+    if has_quantizer_layer(layer.model):
+        # Rounding also gives zero if half a step is above the highest bit of the input. ap_fixed can't round such an input.
+        # Other backends can, and without a quantizer layer they can only convert the model if the output keeps its bits
+        zeros |= (layer.RND != 'TRN') & (lk + li < -f)
+    idx_zeros = np.where(zeros)
     k[idx_zeros] = 0
     i[idx_zeros] = 0
     f[idx_zeros] = 0
