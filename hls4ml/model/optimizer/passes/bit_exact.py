@@ -436,7 +436,8 @@ def _(layer: FixedPointQuantizer):
     _I = np.where(used, _k + _i, 0)
     _B = np.where(used, _k + _i + _f, 0)
 
-    if layer.model.config.get_config_value('IOType') == 'io_stream' and not np.any(used):
+    had_bits = np.any(layer.full_kbi[1] > 0)  # Without any bits in the model itself, the backends refuse it on purpose
+    if layer.model.config.get_config_value('IOType') == 'io_stream' and had_bits and not np.any(used):
         # A quantizer needs at least one bit there. This type turns every input into zero: with a step of 2**li, truncating
         # gives zero, or minus one step, which saturates to zero
         _B, _I = np.ones_like(_B), np.full_like(_I, np.max(li) + 1)
