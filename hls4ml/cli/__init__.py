@@ -83,6 +83,17 @@ def main():
         parser.print_usage()
 
 
+def _get_custom_objects():
+    custom_objects = {}
+    try:
+        from qkeras.utils import _add_supported_quantized_objects
+
+        _add_supported_quantized_objects(custom_objects)
+    except ImportError:
+        pass
+    return custom_objects
+
+
 def _config(args, extra_args):
     if args.model is None:
         print('Model file (-m or --model) must be provided.')
@@ -102,7 +113,7 @@ def _config(args, extra_args):
         import keras
 
         config['KerasH5'] = args.model
-        keras_model = keras.models.load_model(args.model)
+        keras_model = keras.models.load_model(args.model, custom_objects=_get_custom_objects())
         config['HLSConfig'] = hls4ml.utils.config_from_keras_model(
             keras_model,
             granularity=args.granularity,
@@ -118,7 +129,7 @@ def _config(args, extra_args):
         config['KerasJson'] = args.model
         config['KerasH5'] = args.weights
         with open(args.model) as json_file:
-            keras_model = keras.models.model_from_json(json_file.read())
+            keras_model = keras.models.model_from_json(json_file.read(), custom_objects=_get_custom_objects())
         keras_model.load_weights(args.weights)
         config['HLSConfig'] = hls4ml.utils.config_from_keras_model(
             keras_model,
