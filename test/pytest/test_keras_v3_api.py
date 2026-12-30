@@ -1061,3 +1061,30 @@ def test_layernorm_config_types(test_case_id, backend):
     layer = next(layer for layer in hls_model.get_layers() if layer.class_name == 'LayerNormalization')
     assert layer.get_attr('table_t').precision == hls_model.config.backend.convert_precision_string('ufixed<18,8>')
     assert layer.get_attr('accum_t').precision == hls_model.config.backend.convert_precision_string('fixed<24,12>')
+
+
+@pytest.mark.parametrize('input_shape', [(2, 3), (2, 3, 4)])
+@pytest.mark.parametrize('data_format', ['channels_last', 'channels_first'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+def test_flatten_data_format(test_case_id, input_shape, data_format, io_type):
+    keras.utils.set_random_seed(0)
+    model = keras.Sequential(
+        [keras.layers.Input(input_shape), keras.layers.Flatten(data_format=data_format), Dense(4, use_bias=False)]
+    )
+    X_input = np.arange(1, 2 * math.prod(input_shape) + 1, dtype='float32').reshape(2, *input_shape) / 4
+    keras_prediction = keras.ops.convert_to_numpy(model(X_input))
+
+    config = hls4ml.utils.config_from_keras_model(
+        model, granularity='name', default_precision='fixed<32,16>', backend='Vitis'
+    )
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model,
+        hls_config=config,
+        output_dir=str(test_root_path / test_case_id),
+        backend='Vitis',
+        io_type=io_type,
+    )
+    hls_model.compile()
+
+    hls_prediction = np.reshape(hls_model.predict(X_input), keras_prediction.shape)
+    np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0.0, atol=1e-2)

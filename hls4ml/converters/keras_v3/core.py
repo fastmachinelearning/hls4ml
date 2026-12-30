@@ -206,13 +206,33 @@ class ReshapeHandler(KerasV3LayerHandler):
 
     def handle(
         self,
-        layer: 'keras.layers.Reshape',
+        layer: 'keras.layers.Reshape | keras.layers.Flatten',
         in_tensors: Sequence['KerasTensor'],
         out_tensors: Sequence['KerasTensor'],
     ):
+        target_shape = list(out_tensors[0].shape[1:])
+        in_shape = list(in_tensors[0].shape[1:])
+        if getattr(layer, 'data_format', None) == 'channels_first' and len(in_shape) > 1:
+            perm = [*range(1, len(in_shape)), 0]
+            intermediate_name = f'{out_tensors[0].name}_transpose'
+            transpose_config = {
+                'name': f'{layer.name}_transpose',
+                'class_name': 'Transpose',
+                'perm': perm,
+                'input_keras_tensor_names': [in_tensors[0].name],
+                'output_keras_tensor_names': [intermediate_name],
+            }
+            reshape_config = {
+                'name': layer.name,
+                'class_name': 'Reshape',
+                'target_shape': target_shape,
+                'input_keras_tensor_names': [intermediate_name],
+                'output_keras_tensor_names': [out_tensors[0].name],
+            }
+            return (transpose_config, reshape_config)
         return {
             'class_name': 'Reshape',
-            'target_shape': list(out_tensors[0].shape[1:]),
+            'target_shape': target_shape,
         }
 
 
