@@ -7,6 +7,38 @@ from hls4ml.backends.template import LayerConfigTemplate, Template
 from hls4ml.model.types import NamedType
 
 
+def activation_table_type(layer, attr):
+    """Return the lookup function shared by the config template and table writer."""
+    activation = (layer.get_attr(attr) or '').lower()
+    if activation == 'dense_tanh':
+        return 'tanh'
+    if activation in ('elu', 'sigmoid', 'tanh', 'softplus', 'softsign', 'selu'):
+        return activation
+    return None
+
+
+def activation_table_name(layer, attr):
+    # A layer named "rnn_recurrent" must not shadow the gate table of "rnn".
+    suffix = '_recr' if attr == 'recurrent_activation' else ''
+    return f'{layer.name}_activation_table{suffix}'
+
+
+def table_cpp(*tables):
+    """Declare the array types before the table members that use them."""
+    aliases = []
+    members = []
+    for name, member, table_t, table_size in tables:
+        aliases.append(f'    using {name}_arr_t = nnet::array<{table_t}, {table_size}>;')
+        members.append(f'    static constexpr const {name}_arr_t {member} = {name};')
+    return '\n'.join(aliases + members)
+
+
+def activation_table_cpp(layer, attr='activation'):
+    if activation_table_type(layer, attr) is None:
+        return ''
+    return table_cpp((activation_table_name(layer, attr), 'activation_table', 'table_t', 'table_size'))
+
+
 class ParameterConfigTemplate(LayerConfigTemplate):
     """Base class for the config templates of layers that support external parameters in Altera:  the parameter types of
     the config are those of the external parameters where there are any.
