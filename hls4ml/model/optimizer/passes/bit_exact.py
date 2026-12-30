@@ -726,7 +726,7 @@ def _(layer: ParametrizedActivation):
     p = layer.attributes['activ_param']
     _k, _i, _f = minimal_kif(np.array(p))
     match fn_name:
-        case 'leakyrelu':
+        case 'leakyrelu' | 'leaky_relu':
             k = k & np.int16(p > 0)
             i += np.maximum(0, _i - 1)
             f += np.maximum(0, _f)
