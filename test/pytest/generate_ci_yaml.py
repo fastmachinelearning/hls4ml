@@ -47,6 +47,7 @@ KERAS3_LIST = {
     'test_einsum_dense',
     'test_qeinsum',
     'test_multiout_onnx',
+    'test_keras_v3_mha',
     'test_keras_v3_profiling',
     'test_sparsepixels',
     'test_conv_transpose',

@@ -4,6 +4,7 @@ from . import (
     einsum_dense,  # noqa: F401
     hgq2,  # noqa: F401
     merge,  # noqa: F401
+    multi_head_attention,  # noqa: F401
     pooling,  # noqa: F401
     pquant,  # noqa: F401
     qkeras,  # noqa: F401
