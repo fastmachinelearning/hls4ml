@@ -62,7 +62,8 @@ def to_hls4ml_fixed(k, i, f, name, *args):
     if B >= 1:
         ptype = FixedPrecisionType(B, I, signed, *args)
     else:
-        ptype = FixedPrecisionType(2, 32, False, 'TRN', 'WRAP')
+        # Always zero. Signed, because ap_fixed can't compare ufixed<2,32> with negative values
+        ptype = FixedPrecisionType(2, 32, True, 'TRN', 'WRAP')
     return NamedType(name, ptype)
 
 
@@ -120,7 +121,8 @@ def _(layer: FixedPointQuantizer):
     i = np.broadcast_to(i, out_shape).astype(np.int16)
     f = np.broadcast_to(f, out_shape).astype(np.int16)
 
-    if layer.SAT != 'WRAP':
+    # With these modes, the sign changes how a value is rounded, and wrapping it before that can change the sign
+    if layer.SAT != 'WRAP' or layer.RND in ('TRN_ZERO', 'RND_ZERO', 'RND_INF'):
         k[:] = 1
         i[:] = 126
     if layer.RND == 'TRN':
@@ -321,9 +323,36 @@ def get_input_kifs(layer: Layer):
     return [_produce_kif(l) for l in get_input_layers(layer)]
 
 
+def interval_to_kif(layer: Layer, interval: QIntervalArray) -> KIF_t:
+    """The k, i, f for the outputs of a layer. Keeps their range as well, as k, i, f often allow a larger one."""
+    layer.attributes['_produced_range'] = interval.min, interval.max
+    k, i, f = interval.to_kif()
+    return k.astype(np.int16), i, f
+
+
+def produced_range(layer: Layer):
+    """The lowest and the highest outputs of a layer."""
+    k, i, f = produce_kif(layer)
+    return layer.attributes.get('_produced_range', (-k * 2.0**i, 2.0**i - 2.0**-f))
+
+
+def has_quantizer_layer(model: 'ModelGraph') -> bool:
+    """Does the backend have a layer for the quantizers that can't be fused? Catapult and XLS have none."""
+    features = model.config.backend.supported_features
+    return features is None or FixedPointQuantizer in features
+
+
+def feeds_table(layer: Layer) -> bool:
+    """Does a lookup table read the output of a layer, directly or through layers without a quantizer, like pooling?"""
+    readers = get_output_layers(layer)
+    return any(isinstance(n, UnaryLUT) or (not isinstance(n, FixedPointQuantizer) and feeds_table(n)) for n in readers)
+
+
 @_produce_kif.register
 def _(layer: FixedPointQuantizer):
     assert layer.mask_kbi is not None
+    if not hasattr(layer, 'full_kbi'):
+        layer.full_kbi = layer.mask_kbi  # This rule can run again, on the type that it has narrowed
 
     _k, _B, _I = layer.mask_kbi
     shape0 = _k.shape[1:]
@@ -339,6 +368,10 @@ def _(layer: FixedPointQuantizer):
         # Make sure input kbi masks are in good shape
         assert k.ndim == lk.ndim == i.ndim == li.ndim == f.ndim == lf.ndim
 
+    if layer.RND == 'TRN':
+        # Negative inputs give at least one step, -2**-f, which can be larger than the input range
+        li = np.where((lf > f) & (k > 0) & (lk > 0), np.maximum(li, -f), li)
+
     # Bitwidth reduction
     _k = np.minimum(k, lk)
     _i = np.minimum(i, li)
@@ -350,16 +383,30 @@ def _(layer: FixedPointQuantizer):
     else:
         _i += ((lf > f) & (i > li) & k).astype(np.int16)
 
-    if layer.SAT in ('SAT', 'SAT_SM'):
-        k, i, f = _k, _i, _f
+    # Preserve repr boundaries unless overflow never happens
+    low, high = produced_range(last_layer)
+    layer.input_range = float(np.min(low)), float(np.max(high))  # For FuseFixedPointQuantizer, which can't compute it
+    upper = 2.0**i - 2.0**-f
+    if layer.SAT == 'SAT':
+        # The lower limit, -2**i, doesn't depend on f, so the narrowed type can have the same one
+        mask = (high <= upper) & ((low >= -(2.0**i)) | (_f >= -i))
+        k = _k  # The upper limit doesn't depend on the sign bit
     else:
-        # Preserve repr boundaries unless overflow never happens
-        mask = (2.0**i - 2.0**-f >= 2.0**li - 2.0**-lf) & (k >= lk)
-        i = np.where(mask, _i, i)
-        f = np.where(mask, _f, f)
-        k = np.where(mask, _k, k)
+        mask = (2.0**li - 2.0**-lf <= upper) & (k >= lk)
+        if layer.SAT == 'SAT_SYM':
+            mask &= low >= -k * upper  # The lower limit depends on f as well
+            # The limits are symmetric, so an input of -2**li needs one more integer bit
+            _i = np.minimum(i, np.maximum(_i, li + (low <= -(2.0**li))))
+    i = np.where(mask, _i, i)
+    f = np.where(mask, _f, f)
+    k = np.where(mask, _k, k)
     # Set zeros to zero
-    idx_zeros = np.where(k + i + f <= 0)
+    zeros = k + i + f <= 0
+    if has_quantizer_layer(layer.model):
+        # Rounding also gives zero if half a step is above the highest bit of the input. ap_fixed can't round such an input.
+        # Other backends can, and without a quantizer layer they can only convert the model if the output keeps its bits
+        zeros |= (layer.RND != 'TRN') & (lk + li < -f)
+    idx_zeros = np.where(zeros)
     k[idx_zeros] = 0
     i[idx_zeros] = 0
     f[idx_zeros] = 0
@@ -369,17 +416,46 @@ def _(layer: FixedPointQuantizer):
     else:  # Shrink to [1]*N instead of scaler; no real difference
         contract_axis = np.arange(k.ndim)
 
-    _k = k
-    _B = k + i + f
-    _I = k + i
+    # One type for several outputs needs the largest i and the largest f, which can come from different outputs.
+    # Outputs without any bits are always zero, so their i and f don't count.
+    used = k + i + f > 0
+    table = feeds_table(layer)
+    if table:
+        # The bits of a value are its index in the table, so the step has to stay, and with a sign also the integer bits
+        k_full, b_full, I_full = (a[0] for a in layer.full_kbi)
+        i_full, f_full = I_full - k_full, b_full - I_full
+        i, f = np.where(used & (k > 0), i_full, i), np.where(used, f_full, f)
+    _k, _i, _f = k, np.where(used, i, -127), np.where(used, f, -127)
 
     for ax in contract_axis:
         _k = np.max(_k, axis=ax, keepdims=True)
-        _B = np.max(_B, axis=ax, keepdims=True)
-        _I = np.max(_I, axis=ax, keepdims=True)
+        _i = np.max(_i, axis=ax, keepdims=True)
+        _f = np.max(_f, axis=ax, keepdims=True)
+        used = np.any(used, axis=ax, keepdims=True)
+
+    _I = np.where(used, _k + _i, 0)
+    _B = np.where(used, _k + _i + _f, 0)
+
+    had_bits = np.any(layer.full_kbi[1] > 0)  # Without any bits in the model itself, the backends refuse it on purpose
+    # A quantizer needs at least one bit with io_stream, and on Catapult, which has no layer for one that can't be fused.
+    # XLS has no such layer either, but it doesn't saturate negative values to zero in an unsigned type
+    needs_bit = layer.model.config.get_config_value('IOType') == 'io_stream' or layer.model.config.backend.name == 'Catapult'
+    if needs_bit and had_bits and not np.any(used):
+        # This type turns every input into zero: with a step of 2**li, truncating gives zero, or minus one step, which
+        # saturates to zero
+        _B, _I = np.ones_like(_B), np.full_like(_I, np.max(li) + 1)
+        layer.RND, layer.SAT = 'TRN', 'SAT'
 
     _k, _B, _I = _k[None], _B[None], _I[None]
     layer.mask_kbi = (_k, _B, _I)
+    if table:
+        # The table was made for a type that fits all outputs, so the output variable needs that one. If there are layers
+        # before the table, it can also have inputs from other quantizers, with a sign
+        shared = not all(isinstance(n, UnaryLUT) for n in get_output_layers(layer))
+        has_bits = b_full > 0
+        if np.any(has_bits if shared else used):
+            i = np.where(shared or np.any(k), np.max(i_full[has_bits]), i)
+            f = np.full_like(f, np.max(f_full[has_bits]))
     return k, i, f
 
 
@@ -445,8 +521,7 @@ def _(layer: EinsumDense):
     qint_out = einsum(eq, qint_in, kernel)
     if _bias is not None:
         qint_out = qint_out + _bias.data
-    k, i, f = qint_out.to_kif()
-    return k.astype(np.int16), i, f
+    return interval_to_kif(layer, qint_out)
 
 
 @_produce_kif.register
@@ -456,8 +531,7 @@ def _(layer: Einsum):
     qint_in2 = QIntervalArray.from_kif(*kif_in2)
     eq = layer.attributes['equation']
     qint_out = einsum(eq, qint_in1, qint_in2)
-    k, i, f = qint_out.to_kif()
-    return k.astype(np.int16), i, f
+    return interval_to_kif(layer, qint_out)
 
 
 @_produce_kif.register
@@ -469,8 +543,7 @@ def _(layer: Dense):
     qint_out = qint_in @ kernel
     if _bias is not None:
         qint_out = qint_out + _bias.data
-    k, i, f = qint_out.to_kif()
-    return k.astype(np.int16), i, f
+    return interval_to_kif(layer, qint_out)
 
 
 @_produce_kif.register
@@ -569,8 +642,7 @@ def _(layer: Conv1D | Conv2D):
         qint_in = QIntervalArray.from_kif(k_in, i_in, f_in)
         qint_out = qint_in @ kernel
         qint_out = qint_out + bias
-        k, i, f = qint_out.to_kif()
-        return k.astype(np.int16), i, f
+        return interval_to_kif(layer, qint_out)
 
     # Grouped/depthwise: process each group as an independent conv over its channel
     # slice and concatenate along the channel axis.
@@ -639,8 +711,7 @@ def _(layer: BatchNormalization):
     bias = _bias.data if _bias is not None else 0
 
     qint_out = qint_in * scale + bias
-    k, i, f = qint_out.to_kif()
-    return k.astype(np.int16), i, f
+    return interval_to_kif(layer, qint_out)
 
 
 @_produce_kif.register
@@ -890,8 +961,10 @@ def _(layer: ZeroPadding1D):
     # channels_last: kif shape is (in_width, n_chan); pad axis 0.
     pad_shape = ((pad_left, pad_right),) + ((0, 0),) * (k_in.ndim - 1)
     k = np.pad(k_in, pad_shape, mode='constant', constant_values=0)
-    i = np.pad(i_in, pad_shape, mode='constant', constant_values=0)
-    f = np.pad(f_in, pad_shape, mode='constant', constant_values=0)
+    # A lookup table needs the type that it was made for. The zeros don't make it larger if they get the i and f next to them
+    mode = 'edge' if feeds_table(layer) else 'constant'
+    i = np.pad(i_in, pad_shape, mode=mode)
+    f = np.pad(f_in, pad_shape, mode=mode)
     return k.astype(np.int16), i, f
 
 
@@ -906,8 +979,9 @@ def _(layer: ZeroPadding2D):
     # channels_last: kif shape is (in_height, in_width, n_chan); pad axes 0 and 1.
     pad_shape = ((pad_top, pad_bottom), (pad_left, pad_right)) + ((0, 0),) * (k_in.ndim - 2)
     k = np.pad(k_in, pad_shape, mode='constant', constant_values=0)
-    i = np.pad(i_in, pad_shape, mode='constant', constant_values=0)
-    f = np.pad(f_in, pad_shape, mode='constant', constant_values=0)
+    mode = 'edge' if feeds_table(layer) else 'constant'  # As for ZeroPadding1D
+    i = np.pad(i_in, pad_shape, mode=mode)
+    f = np.pad(f_in, pad_shape, mode=mode)
     return k.astype(np.int16), i, f
 
 
@@ -956,11 +1030,17 @@ def default_register_precision(layer: Layer):
     _pk, _pi, _pf = produce_kif(layer)  # Maximum possible k,i,f output from this layer
     _rk, _ri, _rf = requested_kif(layer)  # Maximum possible k,i,f may be utilized by the next layer
     _oi, _of = np.minimum(_pi, _ri), np.minimum(_pf, _rf)
+    # Without all fractional bits, negative values give at least one step, -2**-f, which can be larger than their range
+    _oi = np.where((_pf > _of) & (_pk > 0) & (_rk > 0), np.maximum(_oi, -_of), _oi)
 
     if requested_by_non_saturating_quantizer(layer):
         _ok = _rk
     else:
         _ok = np.minimum(_pk, _rk)
+
+    # Values that exceed the range that the next layer uses have to wrap in the same way as there
+    wraps = (_pi > _ri) | (_pk > _rk)
+    _ok, _oi = np.where(wraps, _rk, _ok), np.where(wraps, _ri, _oi)
 
     ok, oi, of = kif_arrs_to_ints((_ok, _oi, _of))
 
@@ -1186,10 +1266,9 @@ class BitExact(ModelOptimizerPass):
             node.attributes['bit_exact_transformed'] = True
 
         for node in model.graph.values():
-            if '_produce_kif' in node.attributes:
-                del node.attributes['_produce_kif']
-            if '_request_kif' in node.attributes:
-                del node.attributes['_request_kif']
+            for name in ('_produce_kif', '_request_kif', '_produced_range'):
+                if name in node.attributes:
+                    del node.attributes[name]
 
         return True
 
@@ -1264,8 +1343,7 @@ class FixInputPrecision(OptimizerPass):
         for layer in layers:
             register_precision(layer)
         for layer in layers:
-            if '_produce_kif' in layer.attributes:
-                del layer.attributes['_produce_kif']
-            if '_request_kif' in layer.attributes:
-                del layer.attributes['_request_kif']
+            for name in ('_produce_kif', '_request_kif', '_produced_range'):
+                if name in layer.attributes:
+                    del layer.attributes[name]
         return False

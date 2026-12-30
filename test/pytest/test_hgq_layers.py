@@ -18,10 +18,11 @@ from HGQ.layers import (  # noqa: F401
     PReshape,
     Signature,
 )
-from HGQ.proxy import to_proxy_model
+from HGQ.proxy import FixedPointQuantizer, UnaryLUT, to_proxy_model
 from tensorflow import keras
 
 from hls4ml.converters import convert_from_keras_model
+from hls4ml.model.optimizer.passes.bit_exact import BitExact
 
 # tf.config.experimental_run_functions_eagerly(True)  # noqa
 
@@ -222,3 +223,90 @@ def test_syn_hlayers_da(
         aggressive=aggressive,
         strategy='distributed_arithmetic',
     )
+
+
+def create_table_model(layer: str, variant: str):
+    """A lookup table with a layer between it and the quantizer. The table was made for a larger type than the values need"""
+
+    def conv(*kernel):
+        weights = keras.initializers.Constant([[kernel]])
+        return keras.layers.Conv1D(len(kernel), 1, use_bias=False, kernel_initializer=weights)
+
+    inp = keras.Input((4, 1))
+    x = FixedPointQuantizer(0, 1, 1, 'RND', 'SAT')(inp)
+    if layer == 'Concatenate()':
+        # Only the second quantizer has negative values, but the table needs the integer bits of the first one for them, also
+        # if all values of the first one round to zero
+        kernel = 0.125 if variant == 'zeros' else 0.5
+        x = [
+            FixedPointQuantizer(1, 4, 3, 'TRN', 'WRAP')(conv(kernel)(x)),
+            FixedPointQuantizer(1, 2, 1, 'TRN', 'WRAP')(conv(-0.5)(x)),
+        ]
+        kif_in = 1, 2, 1
+    else:
+        # The second output is always zero, and the first one alone needs fewer fractional bits than the table
+        types = (np.array([[z]], dtype=np.int8) for z in ([0, 0], [4, 5], [3, 3])) if variant == 'own types' else (0, 5, 3)
+        x = FixedPointQuantizer(*types, 'RND', 'WRAP')(conv(0.5, -0.03125)(x))
+        kif_in = 0, 3, 2
+    x = eval('keras.layers.' + layer)(x)
+    x = UnaryLUT.from_activation(keras.activations.tanh, kif_in=kif_in, kifRS_out=(1, 0, 6, 'RND', 'WRAP'))(x)
+    return keras.Model(inp, x)
+
+
+table_models = pytest.mark.parametrize(
+    'layer, variant',
+    [
+        ('MaxPooling1D(2)', 'one type'),
+        ('MaxPooling1D(2)', 'own types'),
+        ('ZeroPadding1D(1)', 'one type'),
+        ('Concatenate()', 'one type'),
+        ('Concatenate()', 'zeros'),
+    ],
+)
+
+
+@table_models
+def test_table_after_other_layer(test_case_id, layer: str, variant: str):
+    """The bits of the input are the index in a table, also if there is a layer between the quantizer and the table."""
+    data = np.array([[0, 0, 0, 1], [1, 1, 0, 0]], dtype=np.float32)[..., None]
+    model = create_table_model(layer, variant)
+    _run_synth_match_test(model, data, 'io_parallel', 'vitis', str(test_path / test_case_id))
+
+
+@table_models
+def test_bit_exact_runs_again(test_case_id, monkeypatch, layer: str, variant: str):
+    """The bit-exact pass gives the same types if it runs again on a model that it has already narrowed."""
+    io_type = 'io_parallel' if variant == 'own types' else 'io_stream'  # which needs one type for all outputs
+    transform = BitExact.transform
+    model = create_table_model(layer, variant)
+    types = []
+    for runs in (1, 2, 3):
+
+        def repeated(self, hls_model, runs=runs):
+            for _ in range(runs):
+                for node in hls_model.graph.values():
+                    node.attributes.pop('bit_exact_transformed', None)
+                transform(self, hls_model)
+            return True
+
+        monkeypatch.setattr(BitExact, 'transform', repeated)
+        config = {'Model': {'Precision': 'fixed<1,0>', 'ReuseFactor': 1}}
+        hls_model = convert_from_keras_model(
+            model, io_type=io_type, output_dir=str(test_path / test_case_id), backend='vitis', hls_config=config
+        )
+        variables = [(node.name, v) for node in hls_model.get_layers() for v in node.variables.values()]
+        types.append([(name, str(v.type.precision)) for name, v in variables])
+    assert types[0] == types[1] == types[2]
+
+
+@pytest.mark.parametrize('k, i, f', [(1, -2, 4), (1, 4, -2)], ids=['small', 'coarse'])
+@pytest.mark.parametrize('dim', [1, 2])
+def test_table_after_padding(test_case_id, dim: int, k: int, i: int, f: int):
+    """The zeros of a padding don't change the index in a table, also if all values are small or have a step above 1."""
+    inp = keras.Input((2,) * dim + (1,))
+    x = FixedPointQuantizer(k, k + i + f, k + i, 'TRN', 'SAT')(inp)
+    x = getattr(keras.layers, f'ZeroPadding{dim}D')(1)(x)
+    x = UnaryLUT.from_activation(lambda x: x / 2**i / 2 + 0.125, (k, i, f), (1, 0, 6, 'RND', 'WRAP'))(x)
+
+    data = np.array([-1, 0, 0.5, -0.5], dtype=np.float32).reshape((-1,) + (2,) * dim + (1,)) * 2.0**i
+    _run_synth_match_test(keras.Model(inp, x), data, 'io_parallel', 'vitis', str(test_path / test_case_id))

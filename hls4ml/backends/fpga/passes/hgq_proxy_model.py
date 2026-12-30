@@ -87,6 +87,11 @@ class ProcessFixedPointQuantizerLayer(OptimizerPass):
                     f'{node.name}: the quantizer has total bitwidth <= 0 everywhere and outputs a constant zero, which '
                     'one io_stream type cannot carry. Use IOType=io_parallel.'
                 )
+            if np.all(b == 1) and all(np.unique(x).size == 1 for x in (k, i)):
+                raise NotImplementedError(
+                    f'{node.name}: the quantizer has 1 bit, and its input can exceed that. ac_fixed has no 1-bit type, so '
+                    'the values would not saturate or wrap correctly. Use IOType=io_parallel.'
+                )
             signed = bool(np.any(k))
             # unsigned elements need one more bit when turned to signed since i includes sign bit
             i_val = int(np.max(i + signed - k))
