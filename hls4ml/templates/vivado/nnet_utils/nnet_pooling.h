@@ -3,6 +3,8 @@
 
 #include "nnet_helpers.h"
 #include <iostream>
+#include <limits>
+#include <type_traits>
 
 namespace nnet {
 
@@ -41,22 +43,25 @@ template <typename T, int N, Pool_Op op, typename accum_t> accum_t pool_op(T (&x
     return pool_op<T, N, op, accum_t>(x, N);
 }
 
+template <typename T> T pad_val_min(std::true_type) { return std::numeric_limits<T>::lowest(); }
+
+template <typename T> T pad_val_min(std::false_type) {
+    // The smallest value: the sign bit alone, or 0 for an unsigned type (in binary data, 0 stands for -1)
+    T x = 0;
+    x[x.width - 1] = 1;
+    return x > 0 ? T(0) : x;
+}
+
 template <typename T, Pool_Op op> T pad_val() {
     /*---
      *- In Tensorflow, pooling ignores the value in the padded cells
      *- For Avg pooling, return 0 (the divisor is modified to the
      *- area overlapping the unpadded image.
      *- For max pooling, return the most negative value for the type.
-     *- TODO this is not really generic, it assumes fixed point or integer T
     ---*/
     switch (op) {
-    case Max: {
-        // The smallest value: the sign bit alone, or 0 for an unsigned type (in binary data, 0 stands for -1)
-        T x = 0;
-        x[x.width - 1] = 1;
-        return x > 0 ? T(0) : x;
-        break;
-    }
+    case Max:
+        return pad_val_min<T>(std::is_arithmetic<T>());
     case Average:
         return 0;
     }

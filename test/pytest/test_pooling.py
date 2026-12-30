@@ -243,3 +243,22 @@ def test_vitis_pooling2d_stream_line_buffer_depth(tmp_path):
     # The function argument and the actual static buffer must use the same bound.
     # A single-row declaration is the synthesis trigger reported in issue #1592.
     assert header.count('line_buffer[MAX(CONFIG_T::pool_height - 1, 2)]') == 2
+
+
+@pytest.mark.parametrize('pooling_cls', [MaxPooling1D, AveragePooling1D])
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+def test_pool1d_same_float_precision(test_case_id, pooling_cls, backend):
+    """Padded pooling with float precision must compile and match Keras (including all-negative inputs)."""
+    model = Sequential([pooling_cls(pool_size=3, strides=2, padding='same', input_shape=(8, 2))])
+    model.compile()
+    X = -np.arange(1, 33, dtype=np.float32).reshape(2, 8, 2) / 4
+
+    config = hls4ml.utils.config_from_keras_model(model, default_precision='float', granularity='name', backend=backend)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, io_type='io_parallel', output_dir=str(test_root_path / test_case_id), backend=backend
+    )
+    hls_model.compile()
+
+    y_keras = model.predict(X)
+    y_hls = hls_model.predict(X).reshape(y_keras.shape)
+    np.testing.assert_allclose(y_hls, y_keras, rtol=0, atol=1e-5)
