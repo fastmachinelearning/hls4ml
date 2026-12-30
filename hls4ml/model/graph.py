@@ -1089,6 +1089,8 @@ class MultiModelGraph:
     def _validate_split_points(model: ModelGraph, split_names: list[str]):
         if not split_names:
             raise ValueError('No split layer names provided.')
+        if len(set(split_names)) != len(split_names):
+            raise ValueError('A layer is listed more than once in the split layer names.')
 
         nodes = list(model.graph.values())
         producer_index = {tensor: i for i, node in enumerate(nodes) for tensor in node.outputs}
@@ -1118,7 +1120,10 @@ class MultiModelGraph:
                 raise ValueError(
                     f"Cannot split at layer '{name}': the output of '{producer.name}' is also used after the split."
                 )
-            if model.graph[node.inputs[0]].class_name == 'Reshape' or node.class_name == 'Reshape':
+            # A subgraph returns the output of its last layer
+            if producer_index[node.inputs[0]] != index - 1:
+                raise ValueError(f"Cannot split at layer '{name}': its input does not come from the layer in front of it.")
+            if nodes[index - 1].class_name == 'Reshape' or node.class_name == 'Reshape':
                 raise ValueError(f"Cannot split at '{name}': Reshape layer found in this or previous layer.")
 
     @staticmethod
@@ -1498,9 +1503,10 @@ def to_multi_model_graph(model: ModelGraph, split_before_layers: list[str]):
 
     Args:
         model (ModelGraph): the original monolithic model graph
-        split_before_layers (list[str]): names of the layers that start a new subgraph. Each needs a layer in front of it
-            and a single input, and neither of the two layers can be a Reshape. All model inputs have to be in the first
-            subgraph and all model outputs in the last one. Only the input of the split layer can be used after the split.
+        split_before_layers (list[str]): names of the layers that start a new subgraph, without duplicates. Each needs a
+            single input, which comes from the layer directly in front of it, and neither of the two layers can be a
+            Reshape. All model inputs have to be in the first subgraph and all model outputs in the last one. Only the
+            input of the split layer can be used after the split.
 
     Raises:
         ValueError: if the model cannot be split at one of the layers

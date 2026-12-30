@@ -2,6 +2,10 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import torch
+from onnx import TensorProto, helper, numpy_helper
+from qonnx.core.modelwrapper import ModelWrapper
+from qonnx.util.cleanup import cleanup_model
 from tensorflow.keras.layers import Activation, Add, Dense, GlobalAveragePooling1D, Input
 from tensorflow.keras.models import Model
 
@@ -128,3 +132,72 @@ def test_invalid_split(test_case_id, create_model, split_layer, match, io_type):
     )
     with pytest.raises(ValueError, match=match):
         hls4ml.model.to_multi_model_graph(hls_model, [split_layer])
+
+
+def test_duplicate_split(test_case_id):
+    model = create_skip_model()
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vitis')
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend='Vitis'
+    )
+    with pytest.raises(ValueError, match='more than once'):
+        hls4ml.model.to_multi_model_graph(hls_model, ['dense3', 'dense3'])
+
+
+class UnusedBranch(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.l1 = torch.nn.Linear(8, 6)
+        self.aux = torch.nn.Linear(6, 6)
+        self.l2 = torch.nn.Linear(6, 4)
+        self.l3 = torch.nn.Linear(4, 3)
+
+    def forward(self, x):
+        x = self.l1(x)
+        self.aux(x)
+        return self.l3(self.l2(x))
+
+
+def test_split_behind_unused_branch(test_case_id):
+    model = UnusedBranch()
+    config = hls4ml.utils.config_from_pytorch_model(model, (8,), granularity='name', backend='Vitis')
+    hls_model = hls4ml.converters.convert_from_pytorch_model(
+        model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend='Vitis'
+    )
+    with pytest.raises(ValueError, match='does not come from the layer in front of it'):
+        hls4ml.model.to_multi_model_graph(hls_model, ['l2'])
+
+
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+def test_split_onnx_model(test_case_id, io_type):
+    rng = np.random.default_rng(0)
+    w1, w2 = ((rng.integers(-32, 32, shape) / 32).astype(np.float32) for shape in ((8, 6), (6, 3)))
+    graph = helper.make_graph(
+        [
+            helper.make_node('MatMul', ['global_in', 'W1'], ['product1'], name='matmul1'),
+            helper.make_node('Relu', ['product1'], ['hidden'], name='relu1'),
+            helper.make_node('MatMul', ['hidden', 'W2'], ['product2'], name='matmul2'),
+            helper.make_node('Relu', ['product2'], ['global_out'], name='relu2'),
+        ],
+        'SplitGraph',
+        [helper.make_tensor_value_info('global_in', TensorProto.FLOAT, [1, 8])],
+        [helper.make_tensor_value_info('global_out', TensorProto.FLOAT, [1, 3])],
+        [numpy_helper.from_array(w1, 'W1'), numpy_helper.from_array(w2, 'W2')],
+    )
+    model = helper.make_model(graph, opset_imports=[helper.make_opsetid('', 13)])
+    model.ir_version = 7
+    model = cleanup_model(ModelWrapper(model))
+    config = hls4ml.utils.config_from_onnx_model(
+        model, granularity='name', default_precision='fixed<32,12>', backend='Vitis'
+    )
+    hls_model = hls4ml.converters.convert_from_onnx_model(
+        model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend='Vitis', io_type=io_type
+    )
+    split_layer = [layer.name for layer in hls_model.get_layers() if layer.class_name == 'Dense'][1]
+    hls_multigraph_model = hls4ml.model.to_multi_model_graph(hls_model, [split_layer])
+    hls_multigraph_model.compile()
+
+    data = (rng.integers(-32, 32, (10, 8)) / 32).astype(np.float32)
+    expected = np.maximum(np.maximum(data @ w1, 0) @ w2, 0)
+    pred = hls_multigraph_model.predict(data)
+    np.testing.assert_array_equal(np.asarray(pred).reshape(expected.shape), expected)
