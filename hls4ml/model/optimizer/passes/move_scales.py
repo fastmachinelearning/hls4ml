@@ -140,7 +140,11 @@ class ScaleDownAdd(OptimizerPass):
         model.remove_node(in0)
         model.remove_node(in1)
 
-        new_attrs = in0.attributes
+        new_attrs = {k: v for k, v in in0.attributes.items() if k not in _attrs_not_to_copy + in0.outputs}
+        if np.any(bias1):
+            # the bias settings of in0 do not have to fit the sum
+            new_attrs.pop('bias_precision', None)
+            new_attrs.pop('bias_quantizer', None)
         new_attrs['scale_data'] = scale
         new_attrs['bias_data'] = bias
 
@@ -487,6 +491,8 @@ class ScaleDownConv(OptimizerPass):
             model.remove_node(in2)
 
         # after the big if-else above
+        if np.any(newbias):
+            new_attrs.pop('bias_precision', None)  # remove special bias precision settings
         new_attrs['scale_data'] = newscale
         new_attrs['bias_data'] = newbias
 

@@ -2,7 +2,9 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from onnx import TensorProto, helper
+from onnx import TensorProto, helper, numpy_helper
+from qonnx.core.modelwrapper import ModelWrapper
+from qonnx.util.cleanup import cleanup_model
 
 from hls4ml.converters import convert_from_onnx_model
 from hls4ml.utils.config import config_from_onnx_model
@@ -161,3 +163,74 @@ def test_onnx_legacy_softmax_channels_last(test_case_id, axis):
     expected = np.moveaxis(_softmax_reference(data, 11, axis), 1, -1)
     pred = hls_model.predict(data).reshape(expected.shape)
     np.testing.assert_allclose(pred, expected, rtol=0, atol=0.01)
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Catapult'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+@pytest.mark.parametrize(
+    'batch,shape,slope_shape',
+    [
+        (1, (8,), (1,)),
+        (1, (8,), (8,)),
+        (1, (3, 4), (3, 1)),
+        (1, (2, 3, 4), (2, 1, 1)),
+        ('N', (2, 3, 4), (2, 1, 1)),
+    ],
+)
+def test_onnx_prelu(test_case_id, backend, io_type, batch, shape, slope_shape):
+    slope = (np.arange(1, np.prod(slope_shape) + 1) / 16).reshape(slope_shape).astype(np.float32)
+    node = helper.make_node('PRelu', name='act', inputs=['global_in', 'slope'], outputs=['global_out'])
+    graph = helper.make_graph(
+        [node],
+        'PReluGraph',
+        [helper.make_tensor_value_info('global_in', TensorProto.FLOAT, [batch, *shape])],
+        [helper.make_tensor_value_info('global_out', TensorProto.FLOAT, [batch, *shape])],
+        [numpy_helper.from_array(slope, 'slope')],
+    )
+    model = helper.make_model(graph, opset_imports=[helper.make_opsetid('', 13)])
+    model.ir_version = 7
+    model = cleanup_model(ModelWrapper(model))
+    config = config_from_onnx_model(model, granularity='name', default_precision='fixed<32,12>', backend=backend)
+    hls_model = convert_from_onnx_model(
+        model, output_dir=str(test_root_path / test_case_id), hls_config=config, backend=backend, io_type=io_type
+    )
+    hls_model.compile()
+
+    data = (np.random.default_rng(0).integers(-32, 32, (4, *shape)) / 32).astype(np.float32)
+    expected = np.where(data < 0, slope * data, data)
+
+    np.testing.assert_array_equal(hls_model.predict(data).reshape(expected.shape), expected)
+
+
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+def test_onnx_prelu_shared_slope(test_case_id, io_type):
+    slope = np.array([0.5, 0.25, 0.125, 0.75], dtype=np.float32)
+    graph = helper.make_graph(
+        [
+            helper.make_node('PRelu', name='act1', inputs=['global_in', 'slope'], outputs=['hidden']),
+            helper.make_node('PRelu', name='act2', inputs=['hidden', 'slope'], outputs=['global_out']),
+        ],
+        'PReluGraph',
+        [helper.make_tensor_value_info('global_in', TensorProto.FLOAT, [1, 4])],
+        [helper.make_tensor_value_info('global_out', TensorProto.FLOAT, [1, 4])],
+        [numpy_helper.from_array(slope, 'slope')],
+        # QONNX infers the shapes too, but gives each node its own copy of the slope
+        value_info=[
+            helper.make_tensor_value_info('hidden', TensorProto.FLOAT, [1, 4]),
+            helper.make_tensor_value_info('slope', TensorProto.FLOAT, [4]),
+        ],
+    )
+    model = helper.make_model(graph, opset_imports=[helper.make_opsetid('', 13)])
+    model.ir_version = 7
+    config = config_from_onnx_model(model, granularity='name', default_precision='fixed<32,12>', backend='Vitis')
+    hls_model = convert_from_onnx_model(
+        model, output_dir=str(test_root_path / test_case_id), hls_config=config, backend='Vitis', io_type=io_type
+    )
+    assert all(len(layer.inputs) == 1 for layer in hls_model.get_layers() if layer.class_name == 'PReLU')
+    assert not any(layer.class_name == 'Constant' for layer in hls_model.get_layers())
+    hls_model.compile()
+
+    data = (np.random.default_rng(0).integers(-32, 32, (4, 4)) / 32).astype(np.float32)
+    expected = np.where(data < 0, slope * slope * data, data)
+
+    np.testing.assert_array_equal(hls_model.predict(data).reshape(expected.shape), expected)

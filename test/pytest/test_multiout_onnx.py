@@ -61,7 +61,7 @@ def test_multiout_onnx(test_case_id, onnx_model, io_type):
 
     idict = {onnx_model.graph.input[0].name: X}
     exe_out = oxe.execute_onnx(onnx_model, idict)
-    y_qonnx = [exe_out[onnx_model.graph.output[1].name], exe_out[onnx_model.graph.output[0].name]]
+    y_qonnx = [exe_out[output.name] for output in onnx_model.graph.output]
 
     config = hls4ml.utils.config_from_onnx_model(
         onnx_model, granularity='name', default_precision='fixed<32, 16>', backend='Vitis'

@@ -325,6 +325,10 @@ class Layer(Serializable):
         if var_name is None:
             var_name = name + '{index}'
 
+        if isinstance(precision, NamedType):
+            # Precisions stored as attributes are wrapped in a type, so copied attributes have one
+            precision = precision.precision
+
         if precision is None:
             precision, _ = self.model.config.get_precision(self, var=name)
         elif type_name is None:
@@ -1380,9 +1384,18 @@ class LayerNormalization(Layer):
 class Merge(Layer):
     def initialize(self):
         assert len(self.inputs) == 2
-        inp1 = self.get_input_variable(self.inputs[0])
-        inp2 = self.get_input_variable(self.inputs[1])
-        self.add_output_variable(np.broadcast_shapes(inp1.shape, inp2.shape))
+        shapes = [self.get_input_variable(inp).shape for inp in self.inputs]
+        for i, inp in enumerate(self.inputs):
+            # Unlike the other tensors, ONNX constants can include the batch dimension
+            if len(shapes[i]) == len(shapes[1 - i]) + 1 and shapes[i][0] == 1 and self._is_constant(inp):
+                shapes[i] = shapes[i][1:]
+        self.add_output_variable(np.broadcast_shapes(*shapes))
+
+    def _is_constant(self, input_name):
+        node = self.get_input_node(input_name)
+        while isinstance(node, (Quant, BipolarQuant)):
+            node = node.get_input_node()
+        return isinstance(node, Constant)
 
 
 class MatMul(Layer):

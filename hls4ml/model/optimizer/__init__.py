@@ -35,6 +35,7 @@ register_flow(
     [
         'reshape_constant',
         'padding_constant',
+        'slope_constant',
         'resize_remove_constants',
         'quant_constant_parameters',
         'bipolar_quant_constant_parameters',
