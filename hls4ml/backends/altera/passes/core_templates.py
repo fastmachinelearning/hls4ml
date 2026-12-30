@@ -2,7 +2,9 @@ from hls4ml.backends.altera.altera_template import (
     ParameterConfigTemplate,
     StreamFunctionCallTemplate,
     TaskSequenceTemplate,
+    activation_table_cpp,
     constant_parameters_cpp,
+    table_cpp,
 )
 from hls4ml.backends.altera.passes.external_parameters import get_parameter_types, has_external_parameters
 from hls4ml.backends.backend import get_backend
@@ -218,6 +220,7 @@ activ_config_template = """struct {type}_config{index} : nnet::activ_config {{
     static constexpr unsigned io_type = nnet::{iotype};
     static constexpr unsigned reuse_factor = {reuse};
     typedef {table_t.name} table_t;
+{activation_table}
 }};\n"""
 
 param_activ_config_template = """struct {type}_config{index} : nnet::activ_config {{
@@ -227,6 +230,7 @@ param_activ_config_template = """struct {type}_config{index} : nnet::activ_confi
     static constexpr unsigned reuse_factor = {reuse};
     typedef {table_t.name} table_t;
     typedef {param_t.name} param_t;
+{activation_table}
 }};\n"""
 
 hard_activ_config_template = """struct {type}_config{index} : nnet::activ_config {{
@@ -257,25 +261,10 @@ softmax_config_template = """struct {type}_config{index} : nnet::activ_config {{
     static constexpr nnet::softmax_implementation implementation = nnet::softmax_implementation::{implementation};
     typedef {smax_accum_t} accum_t;
     typedef {exp_table_t.name} exp_table_t;
-    typedef {inv_table_t.name} inv_table_t;"""
-
-softmax_config_table_template = """
+    typedef {inv_table_t.name} inv_table_t;
     typedef {inv_inp_t.name} inv_inp_t;
-
-    using {exp_table_name}_arr_t = nnet::array<exp_table_t, exp_table_size>;
-    using {inv_table_name}_arr_t = nnet::array<inv_table_t, inv_table_size>;
-    static constexpr const {exp_table_name}_arr_t exp_table = {exp_table_name};
-    static constexpr const {inv_table_name}_arr_t invert_table = {inv_table_name};
-}};\n"""
-
-softmax_config_table_template_stable = """
-    typedef {inv_inp_t.name} inv_inp_t;
-    typedef {inp_norm_t.name} inp_norm_t;
-
-    using {exp_table_name}_arr_t = nnet::array<exp_table_t, exp_table_size>;
-    using {inv_table_name}_arr_t = nnet::array<inv_table_t, inv_table_size>;
-    static constexpr const {exp_table_name}_arr_t exp_table = {exp_table_name};
-    static constexpr const {inv_table_name}_arr_t invert_table = {inv_table_name};
+{inp_norm_typedef}
+{softmax_tables}
 }};\n"""
 
 activ_function_template = 'nnet::{activation}<{input_t}, {output_t}, {config}>({input}, {output});'
@@ -305,8 +294,10 @@ class ActivationConfigTemplate(LayerConfigTemplate):
             params.setdefault('n_inner', 1)
             params['n_slice'] = params['n_in'] // params['n_outer'] // params['n_inner']
 
-            params['exp_table_name'] = node.name + '_exp_table'
-            params['inv_table_name'] = node.name + '_inv_table'
+            params['softmax_tables'] = table_cpp(
+                (f'{node.name}_exp_table', 'exp_table', 'exp_table_t', 'exp_table_size'),
+                (f'{node.name}_inv_table', 'invert_table', 'inv_table_t', 'inv_table_size'),
+            )
             params['smax_accum_t'] = params['accum_t'].name
 
             # This is for special MHA case wher we use causal masking for softmax to avoid precision
@@ -323,8 +314,11 @@ class ActivationConfigTemplate(LayerConfigTemplate):
                     f'softmax implementation, not {params["implementation"]}.'
                 )
 
+            params['inp_norm_typedef'] = ''
             if params['implementation'] == 'stable':
-                return (softmax_config_template + softmax_config_table_template_stable).format(**params)
+                params['inp_norm_typedef'] = f'    typedef {params["inp_norm_t"].name} inp_norm_t;\n'
+        else:
+            params['activation_table'] = activation_table_cpp(node)
 
         return self.template.format(**params)
 
@@ -337,6 +331,7 @@ class ParamActivationConfigTemplate(LayerConfigTemplate):
     def format(self, node):
         params = self._default_config_params(node)
         params['type'] = node.get_attr('activation')
+        params['activation_table'] = activation_table_cpp(node)
 
         return self.template.format(**params)
 
@@ -356,7 +351,7 @@ class HardActivationConfigTemplate(LayerConfigTemplate):
 class SoftmaxConfigTemplate(ActivationConfigTemplate):
     def __init__(self):
         super(ActivationConfigTemplate, self).__init__(Softmax)  # Skip ActivationConfigTemplate's __init__
-        self.template = softmax_config_template + softmax_config_table_template
+        self.template = softmax_config_template
 
 
 class SoftmaxFunctionTemplate(FunctionCallTemplate):
