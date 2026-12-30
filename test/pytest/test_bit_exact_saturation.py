@@ -34,10 +34,11 @@ def known_failure(test, case, backend, io_type):
         return NotImplementedError, 'ac_fixed has no 1-bit type, so a quantizer that saturates or wraps to 1 bit is refused'
     if test == 'test_bit_exact_lookup_table' and backend != 'Vitis':
         return NotImplementedError, f'{backend} has no layer for lookup tables'
-    if backend in ('Catapult', 'XLS'):
-        own_types = test in ('test_bit_exact_type_between_layers_own', 'test_bit_exact_zero_merge_input')
-        if own_types or 'shared_first' in case:
-            return NotImplementedError, f"{backend} has no layer for quantizers that can't be fused"
+    if test == 'test_bit_exact_type_between_layers_own' and backend in ('Catapult', 'XLS'):
+        return NotImplementedError, f"{backend} has no layer for quantizers that can't be fused"
+    always_zero = test in ('test_bit_exact_zero_merge_input', 'test_bit_exact_zero_outputs_next_layer')
+    if backend == 'XLS' and (always_zero or 'shared_first' in case):
+        return NotImplementedError, "XLS can't keep a bit in a quantizer that is always zero, because of its unsigned types"
     if backend == 'XLS' and case & {'wrap_negative', 'negative', 'own_first', 'unsigned'}:
         # XLS stores an unsigned type as a signed one with one more bit
         return AssertionError, "XLS doesn't wrap or saturate to the range of an unsigned type"
@@ -353,3 +354,11 @@ def test_bit_exact_zero_outputs_stream(test_case_id, overflow_mode, backend, io_
     in_kif = 0, 1, 0
     layer = dense([[-0.03125, 0.03125]], quantizer(0, 2, 3, overflow_mode), quantizer(*in_kif))
     check_all_values(str(test_root_path / test_case_id), sequential(layer), in_kif, backend, io_type=io_type)
+
+
+def test_bit_exact_zero_outputs_next_layer(test_case_id, backend):
+    """The last quantizer always gives zero. Catapult has no layer for a quantizer without bits, so it has to keep one"""
+    in_kif = 1, 1, 2
+    first = dense([[0.5, 0]], quantizer(1, -3, 6), quantizer(*in_kif))
+    model = sequential(first, dense([[0.75], [0]], quantizer(1, 4, 0)))
+    check_all_values(str(test_root_path / test_case_id), model, in_kif, backend)

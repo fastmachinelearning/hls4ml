@@ -437,9 +437,12 @@ def _(layer: FixedPointQuantizer):
     _B = np.where(used, _k + _i + _f, 0)
 
     had_bits = np.any(layer.full_kbi[1] > 0)  # Without any bits in the model itself, the backends refuse it on purpose
-    if layer.model.config.get_config_value('IOType') == 'io_stream' and had_bits and not np.any(used):
-        # A quantizer needs at least one bit there. This type turns every input into zero: with a step of 2**li, truncating
-        # gives zero, or minus one step, which saturates to zero
+    # A quantizer needs at least one bit with io_stream, and on Catapult, which has no layer for one that can't be fused.
+    # XLS has no such layer either, but it doesn't saturate negative values to zero in an unsigned type
+    needs_bit = layer.model.config.get_config_value('IOType') == 'io_stream' or layer.model.config.backend.name == 'Catapult'
+    if needs_bit and had_bits and not np.any(used):
+        # This type turns every input into zero: with a step of 2**li, truncating gives zero, or minus one step, which
+        # saturates to zero
         _B, _I = np.ones_like(_B), np.full_like(_I, np.max(li) + 1)
         layer.RND, layer.SAT = 'TRN', 'SAT'
 
