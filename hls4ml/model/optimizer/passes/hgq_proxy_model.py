@@ -4,6 +4,7 @@ from copy import copy
 from warnings import warn
 
 import numpy as np
+from quantizers import get_fixed_quantizer_np
 
 from hls4ml.model.attributes import Attribute, TypeAttribute, WeightAttribute
 from hls4ml.model.layers import Activation, Concatenate, Layer, Reshape, Transpose, register_layer
@@ -94,19 +95,33 @@ class FuseFixedPointQuantizer(OptimizerPass):
                 # quantizer, which writes the zeros itself
                 return False
             config = node.model.config.config
-            if (
-                config['Backend'].lower() == 'altera'
-                and config['IOType'] == 'io_parallel'
-                and int(node.mask_kbi[1].ravel()[0]) == 1
-            ):
-                # ac_fixed has no 1-bit type, so keep the quantizer to reproduce 1-bit rounding and saturation exactly
-                return False
+            backend = config['Backend'].lower()
+            if int(node.mask_kbi[1].ravel()[0]) == 1 and backend in ('altera', 'catapult'):
+                # ac_fixed has no 1-bit type, so keep the quantizer to reproduce 1-bit rounding and saturation exactly.
+                # Only Altera with io_parallel can do that. The others refuse the quantizer later, so fuse it if the type
+                # with one more bit gives the same values
+                can_keep = backend == 'altera' and config['IOType'] == 'io_parallel'
+                return not can_keep and not self.exceeds_one_bit(node)
             return True
 
         if isinstance(node, Activation):
             return node.get_attr('activation') == 'linear' and node.get_attr('trusted', False)
 
         return False
+
+    def exceeds_one_bit(self, node: FixedPointQuantizer) -> bool:
+        """Does a second integer bit change any value of this 1-bit quantizer? It does if an input rounds to a value outside
+        the 1-bit type, which has to saturate or wrap. False if the range isn't known, because the inputs of the model have
+        no type of their own."""
+        low, high = node.input_range
+        if high >= 2.0**126:
+            return False
+        k, _, i = (int(x.ravel()[0]) for x in node.mask_kbi)
+        f = 1 - i
+        # With two more integer bits, saturation can't hide a value that is outside the type
+        low, high = get_fixed_quantizer_np(node.RND, 'SAT')(np.array([low, high]), 1, i - k + 2, f)
+        too_low = low < -k * 2.0**-f and (k == 1 or node.SAT == 'WRAP')  # Unsigned types all saturate to zero
+        return bool(too_low or high > (1 - k) * 2.0**-f)
 
     def propagate(self, node: Layer, precision: FixedPrecisionType):
         from hls4ml.model.optimizer.passes.bit_exact import get_input_layers, get_output_layers

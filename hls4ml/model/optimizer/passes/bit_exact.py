@@ -385,6 +385,7 @@ def _(layer: FixedPointQuantizer):
 
     # Preserve repr boundaries unless overflow never happens
     low, high = produced_range(last_layer)
+    layer.input_range = float(np.min(low)), float(np.max(high))  # For FuseFixedPointQuantizer, which can't compute it
     upper = 2.0**i - 2.0**-f
     if layer.SAT == 'SAT':
         # The lower limit, -2**i, doesn't depend on f, so the narrowed type can have the same one
