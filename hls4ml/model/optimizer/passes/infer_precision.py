@@ -74,7 +74,7 @@ class InferPrecisionTypes(ConfigurableOptimizerPass):
         if node_class in ['SeparableConv1D', 'SeparableConv2D']:
             return self._infer_sepconv_precision(node, types_to_infer)
 
-        if node_class in ['Pooling1D', 'Pooling2D']:
+        if node_class in ['Pooling1D', 'Pooling2D', 'GlobalPooling1D', 'GlobalPooling2D']:
             return self._infer_pooling_precision(node, types_to_infer)
 
         if node_class in ['Clone', 'Reshape', 'Resize', 'Transpose', 'ZeroPadding1D', 'ZeroPadding2D']:
@@ -470,8 +470,8 @@ class InferPrecisionTypes(ConfigurableOptimizerPass):
             pool_op = node.attributes['pool_op'].lower()
 
             if pool_op == 'max':
-                # This has the benefit of working for xnor types. I don't think "copy" is needed
-                accum_type = input_precision
+                # This has the benefit of working for xnor types. The copy is needed because a backend can widen accum_t
+                accum_type = copy(input_precision)
 
             elif pool_op == 'average':
                 if self._all_supported_types((input_precision,)):
@@ -479,7 +479,12 @@ class InferPrecisionTypes(ConfigurableOptimizerPass):
                     integer = input_precision.integer
                     signed = input_precision.signed
 
-                    pool_size = node.get_attr('pool_height', 1) * node.get_attr('pool_width')
+                    if node.class_name == 'GlobalPooling1D':
+                        pool_size = node.get_attr('n_in')
+                    elif node.class_name == 'GlobalPooling2D':
+                        pool_size = node.get_attr('in_height') * node.get_attr('in_width')
+                    else:
+                        pool_size = node.get_attr('pool_height', 1) * node.get_attr('pool_width')
                     extra_bits = int(np.ceil(np.log2(pool_size)))
 
                     # for now ignore max precision in this case
