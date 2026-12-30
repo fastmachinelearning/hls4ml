@@ -1,0 +1,49 @@
+name: Close pull requests for maintainers-only issues
+
+on:
+  pull_request_target: # zizmor: ignore[dangerous-triggers] no pull request code is checked out or run here
+    types: [opened, edited]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  check-linked-issues:
+    if: >-
+      github.event.pull_request.state == 'open' &&
+      !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association)
+    runs-on: ubuntu-latest
+    permissions:
+      issues: read
+      pull-requests: write
+    steps:
+      - name: Close the pull request if it fixes a maintainers-only issue that its author is not assigned to
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          blocked=$(gh api graphql -F owner="${REPO%/*}" -F name="${REPO#*/}" -F pr="$PR" -f query='
+            query($owner: String!, $name: String!, $pr: Int!) {
+              repository(owner: $owner, name: $name) {
+                pullRequest(number: $pr) {
+                  closingIssuesReferences(first: 20) {
+                    nodes {
+                      number
+                      labels(first: 50) { nodes { name } }
+                      assignees(first: 10) { nodes { login } }
+                    }
+                  }
+                }
+              }
+            }' | jq -r --arg author "$AUTHOR" '
+              [.data.repository.pullRequest.closingIssuesReferences.nodes[]
+               | select(any(.labels.nodes[]; .name == "maintainers only"))
+               | select(all(.assignees.nodes[]; .login != $author))
+               | "#\(.number)"] | join(", ")')
+          if [ -n "$blocked" ]; then
+            body=$(printf 'Thank you for your interest in hls4ml. This pull request was closed automatically because it is linked to an issue with the `maintainers only` label (%s). The maintainers are working on such issues, and they are not open for outside contributions. If you are affected by the issue, please comment on it with your use case. A maintainer can then assign it to you, and a pull request from someone assigned to the issue is not closed. See the [contributing guidelines](https://github.com/fastmachinelearning/hls4ml/blob/main/CONTRIBUTING.md#discussion).' "$blocked")
+            gh pr close "$PR" --repo "$REPO" --comment "$body"
+          fi

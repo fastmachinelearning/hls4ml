@@ -9,6 +9,10 @@ Share your proposal via [GitHub Issues](https://github.com/fastmachinelearning/h
 If you are looking for some issues to get started with, we have a list of [good first issues](https://github.com/fastmachinelearning/hls4ml/labels/good%20first%20issue) in the issue tracker.
 We also welcome submissions to improve the documentation.
 
+Issues with the [maintainers only](https://github.com/fastmachinelearning/hls4ml/labels/maintainers%20only) label are worked on by the maintainers and are not open for outside contributions.
+A pull request linked to such an issue is closed automatically, unless its author is assigned to the issue.
+If you are affected by one of these issues, comment on it with your use case first; a maintainer can then assign it to you.
+
 ## Pull Request
 
 All submissions, including submissions by project members, require review.
