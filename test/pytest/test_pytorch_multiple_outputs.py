@@ -107,6 +107,18 @@ class ReturnsInput(nn.Module):
         return self.a(x), x
 
 
+class FeatureMapAndFlatten(nn.Module):
+    """Returns a feature map and its flattened copy, which is a reshape of a tensor that is already an output."""
+
+    def __init__(self):
+        super().__init__()
+        self.conv = nn.Conv2d(2, 3, 2)
+
+    def forward(self, x):
+        h = self.conv(x)
+        return h, torch.flatten(h, 1)
+
+
 def _quantize(t, bits=8):
     return torch.round(t * 2**bits) * 2**-bits
 
@@ -161,13 +173,14 @@ def test_returning_input_raises(test_case_id, backend):
 
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 @pytest.mark.parametrize('backend', BACKENDS)
-def test_multi_output_predict(test_case_id, backend, io_type):
-    # In TwoHeads the returned activation also feeds the head, so io_stream needs a cloned stream (CloneOutput)
-    model = TwoHeads().eval()
-    hls_model = _convert(model, (None, 6), str(test_root_path / test_case_id), backend, io_type=io_type)
+@pytest.mark.parametrize('model_cls, input_shape', [(TwoHeads, (6,)), (FeatureMapAndFlatten, (2, 4, 4))])
+def test_multi_output_predict(test_case_id, backend, io_type, model_cls, input_shape):
+    # In both models a returned tensor also feeds the next layer, so io_stream needs a cloned stream (CloneOutput)
+    model = model_cls().eval()
+    hls_model = _convert(model, (None, *input_shape), str(test_root_path / test_case_id), backend, io_type=io_type)
     hls_model.compile()
 
-    x = _quantize(torch.randn(20, 6))
+    x = _quantize(torch.randn(20, *input_shape))
     with torch.no_grad():
         expected = [t.numpy() for t in model(x)]
     predicted = hls_model.predict(x.numpy().astype(np.float64))
