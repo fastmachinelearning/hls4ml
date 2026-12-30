@@ -571,19 +571,8 @@ def test_jet_tagging(test_case_id, jettagging_model, backend):
     np.testing.assert_allclose(y_qonnx.ravel(), y_hls4ml.ravel(), atol=1e-2, rtol=1)
 
 
-@pytest.mark.parametrize(
-    'dilations, group, match',
-    [
-        ([2], 1, 'Vitis.Conv1D.dilation'),
-        ([2, 2], 1, 'Vitis.Conv2D.dilation'),
-        ([2], 3, 'Vitis.DepthwiseConv1D.dilation'),
-        ([2, 2], 3, 'Vitis.DepthwiseConv2D.dilation'),
-        ([1, 2], 1, 'different dilations per axis'),
-    ],
-)
-def test_conv_dilation_rejected(test_case_id, dilations, group, match):
+def dilated_conv_model(weights, dilations, group, width):
     n_dim = len(dilations)
-    weights = np.ones([3] + [3] * n_dim + [3 // group], dtype=np.float32)
     node = onnx.helper.make_node(
         'Conv',
         ['x', 'w'],
@@ -599,17 +588,56 @@ def test_conv_dilation_rejected(test_case_id, dilations, group, match):
     graph = onnx.helper.make_graph(
         [node],
         'conv_dilation',
-        [onnx.helper.make_tensor_value_info('x', onnx.TensorProto.FLOAT, [1] + [8] * n_dim + [3])],
-        [onnx.helper.make_tensor_value_info('y', onnx.TensorProto.FLOAT, [1] + [8 - 2 * d for d in dilations] + [3])],
+        [onnx.helper.make_tensor_value_info('x', onnx.TensorProto.FLOAT, [1] + [width] * n_dim + [3])],
+        [onnx.helper.make_tensor_value_info('y', onnx.TensorProto.FLOAT, [1] + [width - 2 * d for d in dilations] + [3])],
         [onnx.numpy_helper.from_array(weights, 'w')],
         value_info=[onnx.helper.make_tensor_value_info('w', onnx.TensorProto.FLOAT, weights.shape)],
     )
-    model = ModelWrapper(onnx.helper.make_model(graph))
+    return ModelWrapper(onnx.helper.make_model(graph))
+
+
+@pytest.mark.parametrize(
+    'dilations, group, match',
+    [
+        ([2], 1, 'Vitis.Conv1D.dilation'),
+        ([2, 2], 1, 'Vitis.Conv2D.dilation'),
+        ([2], 3, 'Vitis.DepthwiseConv1D.dilation'),
+        ([2, 2], 3, 'Vitis.DepthwiseConv2D.dilation'),
+        ([1, 2], 1, 'different dilations per axis'),
+    ],
+)
+def test_conv_dilation_rejected(test_case_id, dilations, group, match):
+    weights = np.ones([3] + [3] * len(dilations) + [3 // group], dtype=np.float32)
+    model = dilated_conv_model(weights, dilations, group, width=8)
     with pytest.raises(NotImplementedError, match=match):
         config = hls4ml.utils.config_from_onnx_model(model, backend='Vitis')
         hls4ml.converters.convert_from_onnx_model(
             model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend='Vitis'
         )
+
+
+@pytest.mark.parametrize('group', [1, 3])
+@pytest.mark.parametrize('dilation', [2, 4])
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+def test_conv1d_dilation_stream(test_case_id, backend, dilation, group):
+    rng = np.random.default_rng(0)
+    weights = rng.uniform(-1, 1, (3, 3, 3 // group)).astype(np.float32)
+    x = rng.uniform(-1, 1, (1, 16, 3)).astype(np.float32)
+    model = dilated_conv_model(weights, [dilation], group, width=16)
+    config = hls4ml.utils.config_from_onnx_model(
+        model, granularity='name', backend=backend, default_precision='fixed<32,12>'
+    )
+    hls_model = hls4ml.converters.convert_from_onnx_model(
+        model,
+        hls_config=config,
+        output_dir=str(test_root_path / test_case_id),
+        backend=backend,
+        io_type='io_stream',
+    )
+    hls_model.compile()
+
+    y_qonnx = oxe.execute_onnx(model, {'x': x})['y']
+    np.testing.assert_allclose(hls_model.predict(x).reshape(y_qonnx.shape), y_qonnx, rtol=0, atol=1e-4)
 
 
 @pytest.mark.parametrize('backend', ['Vitis'])

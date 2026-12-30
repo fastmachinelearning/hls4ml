@@ -177,6 +177,38 @@ KernelPushChannel:
     }
 }
 
+// Kernel window of a dilated convolution. Only the inputs under kernel elements are in kernel_window, the ones between two
+// elements are in shift registers.
+template <class data_T, typename CONFIG_T, unsigned DILATION>
+void kernel_shift_dilated_1d(const data_T &in_elem,
+                             typename data_T::value_type kernel_window[CONFIG_T::filt_width * CONFIG_T::n_chan]) {
+    #pragma HLS inline
+
+    static ap_shift_reg<typename data_T::value_type, MAX(DILATION - 1, 1)> gap_buffer[MAX(CONFIG_T::filt_width - 1, 1)]
+                                                                                     [CONFIG_T::n_chan];
+    #pragma HLS ARRAY_PARTITION variable = gap_buffer complete dim = 1
+    #pragma HLS ARRAY_PARTITION variable = gap_buffer complete dim = 2
+
+    static const int filt_width = CONFIG_T::filt_width - 1;
+KernelShiftWidth:
+    for (int i_iw = 0; i_iw < filt_width; i_iw++) {
+        #pragma HLS UNROLL
+    KernelShiftChannel:
+        for (unsigned i_ic = 0; i_ic < CONFIG_T::n_chan; i_ic++) {
+            #pragma HLS UNROLL
+            kernel_window[i_iw * CONFIG_T::n_chan + i_ic] =
+                gap_buffer[i_iw][i_ic].shift(kernel_window[(i_iw + 1) * CONFIG_T::n_chan + i_ic]);
+        }
+    }
+
+    static const int lastheight = (CONFIG_T::filt_width - 1) * CONFIG_T::n_chan;
+KernelPushChannel:
+    for (int i_ic = 0; i_ic < CONFIG_T::n_chan; i_ic++) {
+        #pragma HLS UNROLL
+        kernel_window[lastheight + i_ic] = in_elem[i_ic];
+    }
+}
+
 template <class data_T, typename CONFIG_T>
 void kernel_shift_2d(
     typename data_T::value_type shift_buffer[CONFIG_T::filt_height][CONFIG_T::n_chan],
@@ -320,7 +352,7 @@ void compute_output_buffer_2d(
 }
 
 // Conv 1D compute output
-template <class data_T, class res_T, typename CONFIG_T>
+template <class data_T, class res_T, typename CONFIG_T, unsigned DILATION = 1>
 void compute_output_buffer_1d(
     const data_T &in_elem, hls::stream<res_T> &res_stream,
     typename CONFIG_T::weight_t weights[CONFIG_T::kernel_size * CONFIG_T::n_chan * CONFIG_T::n_filt],
@@ -328,7 +360,7 @@ void compute_output_buffer_1d(
     #pragma HLS INLINE OFF
 
     // Thresholds
-    const static int lShiftX = CONFIG_T::filt_width - 1;
+    const static int lShiftX = (CONFIG_T::filt_width - 1) * DILATION;
 
     // Counters
     static int pX = 0; // pixel counter
@@ -344,7 +376,11 @@ void compute_output_buffer_1d(
     PRAGMA_DATA_PACK(res_pack)
 
     // Add pixel to buffer
-    nnet::kernel_shift_1d<data_T, CONFIG_T>(in_elem, kernel_data);
+    if (DILATION > 1) {
+        nnet::kernel_shift_dilated_1d<data_T, CONFIG_T, DILATION>(in_elem, kernel_data);
+    } else {
+        nnet::kernel_shift_1d<data_T, CONFIG_T>(in_elem, kernel_data);
+    }
 
     // Check to see if we have a full kernel
     if ((sX - lShiftX) == 0 && pX > lShiftX - 1) {

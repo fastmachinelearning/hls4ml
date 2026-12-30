@@ -61,6 +61,8 @@ io_stream
 There are two main classes of io_stream implementations, ``LineBuffer`` and ``Encoded``. ``LineBuffer`` is the default, and generally produces marginally better results,
 while ``Catapult`` and ``Vivado`` also implement ``Encoded``, choosable with the ``ConvImplementation`` configuration option. In all cases, the data is processed serially, one pixel at a time, with a pixel containing an array of all the channel values for the pixel.
 
+Dilated ``Conv1D``, ``DepthwiseConv1D`` and ``SeparableConv1D`` layers are supported by the Vivado and Vitis backends with the ``LineBuffer`` implementation.
+
 Depthwise convolution
 *********************
 

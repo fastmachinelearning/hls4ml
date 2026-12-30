@@ -10,7 +10,7 @@ The error lists every problem in the model at once:
 .. code-block:: text
 
     NotImplementedError: The Vivado backend does not support this model:
-      conv (Conv1D): Vivado.Conv1D.dilation, dilation other than 1: dilation not in [1] (got dilation=2)
+      conv (Conv2D): Vivado.Conv2D.dilation, dilation other than 1: dilation not in [1] (got dilation=2)
       rnn (Bidirectional): Vivado.Bidirectional.io_type, io types other than io_parallel: io_type not in ['io_parallel'] (got io_type='io_stream')
       rnn (Bidirectional): Vivado.Bidirectional.merge_mode, a merge mode other than concat: merge_mode not in ['concat'] (got merge_mode='sum')
 

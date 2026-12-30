@@ -114,14 +114,14 @@ CastLoop:
 }
 
 // Line Buffer Implementation (Phil's)
-template <class data_T, class res_T, typename CONFIG_T>
+template <class data_T, class res_T, typename CONFIG_T, unsigned DILATION = 1>
 void compute_depthwise_output_buffer_1d(const data_T &in_elem, hls::stream<res_T> &res_stream,
                                         typename CONFIG_T::weight_t weights[CONFIG_T::kernel_size * CONFIG_T::n_chan],
                                         typename CONFIG_T::bias_t biases[CONFIG_T::n_chan]) {
     #pragma HLS INLINE
 
     // Thresholds
-    const static int lShiftX = CONFIG_T::filt_width - 1;
+    const static int lShiftX = (CONFIG_T::filt_width - 1) * DILATION;
 
     // Counters
     static int pX = 0;
@@ -137,7 +137,11 @@ void compute_depthwise_output_buffer_1d(const data_T &in_elem, hls::stream<res_T
     PRAGMA_DATA_PACK(res_pack)
 
     // Add pixel to buffer
-    nnet::kernel_shift_1d<data_T, CONFIG_T>(in_elem, kernel_data);
+    if (DILATION > 1) {
+        nnet::kernel_shift_dilated_1d<data_T, CONFIG_T, DILATION>(in_elem, kernel_data);
+    } else {
+        nnet::kernel_shift_1d<data_T, CONFIG_T>(in_elem, kernel_data);
+    }
 
     // Check to see if we have a full kernel
     if ((sX - lShiftX) == 0 && pX > lShiftX - 1) {

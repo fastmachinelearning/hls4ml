@@ -483,39 +483,40 @@ def _(layer: Transpose):
     return k, i, f
 
 
-def r_im2col(kernel_size: Sequence[int], arr: np.ndarray, buffer: np.ndarray, axis: int):
-    w = kernel_size[0]
+def r_im2col(kernel_size: Sequence[int], arr: np.ndarray, buffer: np.ndarray, axis: int, dilation: int = 1):
+    w = (kernel_size[0] - 1) * dilation + 1
     if len(kernel_size) == 3:  # 1D
         for i in range(arr.shape[axis] - w + 1):
-            patch = np.take(arr, range(i, i + w), axis=axis)
+            patch = np.take(arr, range(i, i + w, dilation), axis=axis)
             buffer[i] = patch.flatten()
     else:  # 2D+
         for i in range(arr.shape[axis] - w + 1):
-            patch = arr[i : i + w]
-            r_im2col(kernel_size[1:], patch, buffer[i], axis + 1)
+            patch = arr[i : i + w : dilation]
+            r_im2col(kernel_size[1:], patch, buffer[i], axis + 1, dilation)
 
 
-def _im2col(kernel_size: Sequence[int], arr: np.ndarray):
+def _im2col(kernel_size: Sequence[int], arr: np.ndarray, dilation: int = 1):
     if len(kernel_size) < 3:
         return arr
-    shape = [inp_d - ker_d + 1 for inp_d, ker_d in zip(arr.shape, kernel_size[:-2])]
+    shape = [inp_d - (ker_d - 1) * dilation for inp_d, ker_d in zip(arr.shape, kernel_size[:-2])]
     shape.append(np.prod(kernel_size[:-1]))  # type: ignore
     buf = np.empty(shape, dtype=arr.dtype)
-    r_im2col(kernel_size, arr, buf, 0)
+    r_im2col(kernel_size, arr, buf, 0, dilation)
     return buf
 
 
-def im2col(kernel_size: Sequence[int], *arrs: np.ndarray):
+def im2col(kernel_size: Sequence[int], *arrs: np.ndarray, dilation: int = 1):
     """im2col for multidimensional arrays. Assumes Channel Last format.
 
     Args:
         kernel_size (Sequence[int]): The size of the kernel, in the form (*kernel_shape, ch_in, ch_out).
         *arrs (np.ndarray): The input arrays to be transformed.
+        dilation (int, optional): The dilation of the kernel, along all axes. Defaults to 1.
 
     Returns:
         list[np.ndarray]: The transformed arrays.
     """
-    return [_im2col(kernel_size, arr) for arr in arrs]
+    return [_im2col(kernel_size, arr, dilation) for arr in arrs]
 
 
 def pad_arrs(node: Layer, pad_val: float = 0, *arrs: np.ndarray):
@@ -560,10 +561,11 @@ def _(layer: Conv1D | Conv2D):
     k_in, i_in, f_in = get_input_kifs(layer)[0]
     k_in, i_in, f_in = pad_arrs(layer, 0, k_in, i_in, f_in)
 
+    dilation = layer.get_attr('dilation', 1)
     in_per_group = kernel.shape[-2]
     n_chan = k_in.shape[-1]
     if in_per_group == n_chan:
-        k_in, i_in, f_in = im2col(kernel.shape, k_in, i_in, f_in)
+        k_in, i_in, f_in = im2col(kernel.shape, k_in, i_in, f_in, dilation=dilation)
         k_in, i_in, f_in = stride_arrs(layer, k_in, i_in, f_in)
         kernel = kernel.reshape(-1, kernel.shape[-1])
         qint_in = QIntervalArray.from_kif(k_in, i_in, f_in)
@@ -582,7 +584,7 @@ def _(layer: Conv1D | Conv2D):
         in_sl = slice(g * in_per_group, (g + 1) * in_per_group)
         out_sl = slice(g * out_per_group, (g + 1) * out_per_group)
         kernel_g = kernel[..., out_sl]
-        kg, ig, fg = im2col(kernel_g.shape, k_in[..., in_sl], i_in[..., in_sl], f_in[..., in_sl])
+        kg, ig, fg = im2col(kernel_g.shape, k_in[..., in_sl], i_in[..., in_sl], f_in[..., in_sl], dilation=dilation)
         kg, ig, fg = stride_arrs(layer, kg, ig, fg)
         qint_in = QIntervalArray.from_kif(kg, ig, fg)
         qint_out = qint_in @ kernel_g.reshape(-1, out_per_group)
