@@ -45,15 +45,18 @@ class MergeConfigTemplate(LayerConfigTemplate):
 
     def format(self, node):
         params = self._default_config_params(node)
-        params['n_elem1'] = node.get_input_variable(node.inputs[0]).size_cpp()
-        params['n_elem2'] = node.get_input_variable(node.inputs[1]).size_cpp()
-        params['n_elem'] = node.get_output_variable().size_cpp()
-        io_type = node.model.config.get_config_value('IOType')
-        if io_type != 'io_parallel':
-            assert params['n_elem1'] == params['n_elem2'], 'broadcasting merge not supported non-io_parallel'
-        out_shape = node.get_output_variable().shape
-        params['index1'] = _broadcast_index(node.get_input_variable(node.inputs[0]).shape, out_shape)
-        params['index2'] = _broadcast_index(node.get_input_variable(node.inputs[1]).shape, out_shape)
+        inp1 = node.get_input_variable(node.inputs[0])
+        inp2 = node.get_input_variable(node.inputs[1])
+        params['n_elem1'] = inp1.size_cpp()
+        params['n_elem2'] = inp2.size_cpp()
+        output = node.get_output_variable()
+        params['n_elem'] = output.size_cpp()
+        if params['iotype'] != 'io_parallel' and (inp1.shape != output.shape or inp2.shape != output.shape):
+            raise NotImplementedError(
+                'Merge with io_stream requires both inputs to match the output shape after broadcasting'
+            )
+        params['index1'] = _broadcast_index(inp1.shape, output.shape)
+        params['index2'] = _broadcast_index(inp2.shape, output.shape)
         return self.template.format(**params)
 
 

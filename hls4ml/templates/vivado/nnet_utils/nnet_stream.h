@@ -240,6 +240,38 @@ template <class data_T, class res_T, int N> void repack_stream(hls::stream<data_
 
             res.write(out_data);
         }
+    } else if (data_T::size % res_T::size != 0 && res_T::size % data_T::size != 0) {
+        // Buffer elements not yet written; at most one read and one write per iteration.
+        constexpr unsigned in_size = data_T::size;
+        constexpr unsigned out_size = res_T::size;
+        typename data_T::value_type buffer[in_size + out_size - 1];
+        #pragma HLS ARRAY_PARTITION variable=buffer complete
+        unsigned count = 0;
+        for (unsigned i = 0; i < N / (in_size < out_size ? in_size : out_size); i++) {
+            #pragma HLS PIPELINE
+            if (count < out_size) {
+                data_T in_data = data.read();
+                for (unsigned j = 0; j < in_size; j++) {
+                    #pragma HLS UNROLL
+                    buffer[count + j] = in_data[j];
+                }
+                count += in_size;
+            }
+            if (count >= out_size) {
+                res_T out_data;
+                PRAGMA_DATA_PACK(out_data)
+                for (unsigned j = 0; j < out_size; j++) {
+                    #pragma HLS UNROLL
+                    out_data[j] = buffer[j];
+                }
+                res.write(out_data);
+                count -= out_size;
+                for (unsigned j = 0; j + 1 < in_size; j++) {
+                    #pragma HLS UNROLL
+                    buffer[j] = buffer[j + out_size];
+                }
+            }
+        }
     } else if (data_T::size > res_T::size) {
         constexpr unsigned pack_diff = data_T::size / res_T::size;
         for (int i = 0; i < N / data_T::size; i++) {

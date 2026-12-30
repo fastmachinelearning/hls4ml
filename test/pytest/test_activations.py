@@ -56,6 +56,10 @@ def test_activations(test_case_id, backend, activation, name, shape, io_type):
         pytest.skip(f'XLS backend only supports IOType: io_parallel, but got: {io_type}')
     # Subtract 0.5 to include negative values
     X = np.random.rand(1000, *shape) - 0.5
+    if backend == 'Altera' and name in ('tanh', 'sigmoid', 'softsign'):
+        # At the exact endpoint the computed index is table_size, one past the last entry.
+        limit = 4 if name == 'tanh' else 8
+        X[0].flat[:2] = [-limit, limit]
 
     input = Input(shape=shape)
     activation = activation(input)
