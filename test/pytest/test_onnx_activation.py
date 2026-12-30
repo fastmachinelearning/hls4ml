@@ -200,3 +200,37 @@ def test_onnx_prelu(test_case_id, backend, io_type, batch, shape, slope_shape):
     expected = np.where(data < 0, slope * data, data)
 
     np.testing.assert_array_equal(hls_model.predict(data).reshape(expected.shape), expected)
+
+
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+def test_onnx_prelu_shared_slope(test_case_id, io_type):
+    slope = np.array([0.5, 0.25, 0.125, 0.75], dtype=np.float32)
+    graph = helper.make_graph(
+        [
+            helper.make_node('PRelu', name='act1', inputs=['global_in', 'slope'], outputs=['hidden']),
+            helper.make_node('PRelu', name='act2', inputs=['hidden', 'slope'], outputs=['global_out']),
+        ],
+        'PReluGraph',
+        [helper.make_tensor_value_info('global_in', TensorProto.FLOAT, [1, 4])],
+        [helper.make_tensor_value_info('global_out', TensorProto.FLOAT, [1, 4])],
+        [numpy_helper.from_array(slope, 'slope')],
+        # QONNX infers the shapes too, but gives each node its own copy of the slope
+        value_info=[
+            helper.make_tensor_value_info('hidden', TensorProto.FLOAT, [1, 4]),
+            helper.make_tensor_value_info('slope', TensorProto.FLOAT, [4]),
+        ],
+    )
+    model = helper.make_model(graph, opset_imports=[helper.make_opsetid('', 13)])
+    model.ir_version = 7
+    config = config_from_onnx_model(model, granularity='name', default_precision='fixed<32,12>', backend='Vitis')
+    hls_model = convert_from_onnx_model(
+        model, output_dir=str(test_root_path / test_case_id), hls_config=config, backend='Vitis', io_type=io_type
+    )
+    assert all(len(layer.inputs) == 1 for layer in hls_model.get_layers() if layer.class_name == 'PReLU')
+    assert not any(layer.class_name == 'Constant' for layer in hls_model.get_layers())
+    hls_model.compile()
+
+    data = (np.random.default_rng(0).integers(-32, 32, (4, 4)) / 32).astype(np.float32)
+    expected = np.where(data < 0, slope * slope * data, data)
+
+    np.testing.assert_array_equal(hls_model.predict(data).reshape(expected.shape), expected)

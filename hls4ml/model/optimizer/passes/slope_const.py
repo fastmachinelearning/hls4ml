@@ -12,7 +12,9 @@ class SlopeConstant(OptimizerPass):
         return isinstance(node, PReLU) and len(node.inputs) > 1 and isinstance(node.get_input_node(node.inputs[1]), Constant)
 
     def transform(self, model, node):
-        model.remove_node(node.get_input_node(node.inputs[1]))
-        node.inputs.pop(1)
+        const_node = node.get_input_node(node.inputs[1])
+        slope = node.inputs.pop(1)
+        if not any(slope in other.inputs for other in model.get_layers()):
+            model.remove_node(const_node)
 
         return True

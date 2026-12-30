@@ -134,3 +134,21 @@ def test_onnx_constant_with_batch_dimension(test_case_id, backend, io_type, op_t
     nodes.append(helper.make_node(op_type, ['product', 'C'], ['global_out'], name='constant_op'))
 
     _check_model(nodes, initializers, in_shape, out_shape, str(test_root_path / test_case_id), backend, io_type)
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Catapult'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+@pytest.mark.parametrize('bias_first', [False, True])
+def test_onnx_add_with_equal_scales(test_case_id, backend, io_type, bias_first):
+    """Only one of the two branches has a bias, which has to survive when the scale moves below the Add."""
+    initializers = {
+        'S': np.array(-1, dtype=np.float32),
+        'C': np.array([0.5, -2.25, 3, 0.125], dtype=np.float32),
+    }
+    nodes = [
+        helper.make_node('Mul', ['global_in', 'S'], ['scaled'], name='mul'),
+        helper.make_node('Sub', ['C', 'global_in'], ['shifted'], name='sub'),
+        helper.make_node('Add', ['shifted', 'scaled'] if bias_first else ['scaled', 'shifted'], ['global_out'], name='add'),
+    ]
+
+    _check_model(nodes, initializers, (4,), (4,), str(test_root_path / test_case_id), backend, io_type)
