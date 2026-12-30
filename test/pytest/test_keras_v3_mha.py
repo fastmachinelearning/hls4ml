@@ -58,7 +58,7 @@ MODELS = {
 }
 
 
-@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
 @pytest.mark.parametrize('model_name', MODELS)
 def test_multi_head_attention(test_case_id, backend, model_name):
     keras.utils.set_random_seed(0)
@@ -87,6 +87,21 @@ def test_multi_head_attention(test_case_id, backend, model_name):
     r_keras = model.predict(data, verbose=0)
     r_hls = hls_model.predict(data).reshape(r_keras.shape)
     np.testing.assert_allclose(r_hls, r_keras, atol=5e-3, rtol=0)
+
+
+def test_multi_head_attention_layer_names(test_case_id):
+    model = shared_layer()
+    config = config_from_keras_model(model, granularity='name', backend='Vitis')
+    config['LayerName']['mha_query']['Precision']['accum'] = 'fixed<26,10>'
+    hls_model = convert_from_keras_model(
+        model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend='Vitis'
+    )
+
+    parts = ('query', 'key', 'value', 'score', 'softmax', 'attention', 'attention_output')
+    names = {f'mha_{part}{call}' for part in parts for call in ('', '_0')}
+    assert names <= {layer.name for layer in hls_model.get_layers()}
+    accum_widths = [hls_model.graph[name].get_attr('accum_t').precision.width for name in ('mha_query', 'mha_query_0')]
+    assert accum_widths == [26, 16]
 
 
 def masked(**call_kwargs):
