@@ -114,7 +114,7 @@ See :py:class:`~hls4ml.converters.convert_from_keras_model` for more information
 2.1 Top Level Configuration
 ---------------------------
 
-One can also use YAML configuration files in hls4ml (\ ``*.yml``\ ). An example configuration file is `here <https://github.com/hls-fpga-machine-learning/example-models/blob/master/keras-config.yml>`__.
+One can also use YAML configuration files in hls4ml (\ ``*.yml``\ ). An example configuration file is `here <https://github.com/hls-fpga-machine-learning/example-models/blob/master/keras-config.yml>`__. ``hls4ml.converters.convert_from_config`` converts the model that such a file names.
 
 It looks like this:
 

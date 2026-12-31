@@ -101,7 +101,6 @@ urls.Documentation = "https://fastmachinelearning.org/hls4ml"
 urls.Homepage = "https://fastmachinelearning.org/hls4ml"
 urls.Issues = "https://github.com/fastmachinelearning/hls4ml/issues"
 urls.Repository = "https://github.com/fastmachinelearning/hls4ml"
-scripts.hls4ml = "hls4ml.cli:main"
 entry-points."pytest_randomly.random_seeder".hls4ml = "hls4ml:reseed"
 
 [tool.setuptools]
