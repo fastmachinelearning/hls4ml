@@ -1,5 +1,6 @@
-from hls4ml.model.layers import Reshape
+from hls4ml.model.layers import Activation, Reshape
 from hls4ml.model.optimizer import OptimizerPass
+from hls4ml.model.optimizer.passes.linear import joins_model_boundaries
 from hls4ml.model.types import InplaceTensorVariable
 
 
@@ -20,12 +21,16 @@ class InplaceParallelReshape(OptimizerPass):
         invar = node.get_input_variable()
         newoutvar = InplaceTensorVariable(outvar, invar)
         node.set_attr(node.outputs[0], newoutvar)
-        if node.name in model.outputs:
-            prev_node = node.get_input_node()
-            assert prev_node.name not in model.outputs, (
-                f"Cannot output node {prev_node.name}: reshape is a no-op in io_parallel.\
-            As a result, the previous node {prev_node.name}'s output will be used as the\
-            output. However, this node is already an output."
-            )
-            model.outputs = [name if name != node.name else prev_node.name for name in model.outputs]
-        return False
+        if node.outputs[0] not in model.outputs:
+            return False
+
+        if joins_model_boundaries(node):
+            # The input is already a model input or output, so this output has to be a copy of it
+            copy = model.make_node(Activation, f'{node.name}_copy', {'activation': 'linear'}, node.outputs.copy())
+            copy.get_output_variable().type.precision = invar.type.precision
+            model.insert_node(copy)
+            new_output = copy.outputs[0]
+        else:
+            new_output = node.inputs[0]
+        model.outputs = [new_output if name == node.outputs[0] else name for name in model.outputs]
+        return True
