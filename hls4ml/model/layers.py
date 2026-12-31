@@ -1550,6 +1550,18 @@ class Embedding(Layer):
     ]
 
     def initialize(self):
+        in_precision = self.get_input_variable().type.precision
+        max_index = self.attributes['vocab_size'] - 1
+        if isinstance(in_precision, (IntegerPrecisionType, FixedPrecisionType)):
+            if max(2 ** (in_precision.integer - in_precision.signed) - 1, 0) < max_index:
+                warn(
+                    f'Embedding {self.name}: the input type {in_precision} cannot hold the indices up to {max_index}, '
+                    f'so they select the wrong rows. Use an unsigned integer type of at least {max_index.bit_length()} '
+                    'bits for the input, or leave its precision at "auto".',
+                    UserWarning,
+                    stacklevel=2,
+                )
+
         shape = self.get_input_variable().shape[:]
         shape += [self.attributes['n_out']]
         self.add_output_variable(shape)

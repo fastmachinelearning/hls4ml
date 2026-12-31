@@ -100,3 +100,29 @@ def test_keras_layer_after_dense_not_da(layer_cls, kwargs, input_shape, io_type,
     data_out_hls = model_hls.predict(data_in).reshape(data_out.shape)
 
     np.testing.assert_allclose(data_out, data_out_hls, rtol=0, atol=1e-3)
+
+
+@pytest.mark.parametrize(
+    'layer_cls, kwargs, input_shape',
+    [
+        (keras.layers.RepeatVector, {'n': 3}, (5,)),
+        (keras.layers.Cropping3D, {'cropping': 1}, (4, 4, 4, 2)),
+        (keras.layers.ZeroPadding3D, {'padding': 1}, (3, 3, 3, 2)),
+        (keras.layers.UpSampling3D, {'size': 2}, (2, 2, 2, 2)),
+    ],
+)
+def test_data_movement_layer_da(layer_cls, kwargs, input_shape, test_case_id):
+    """A Keras layer that only moves data never quantizes its input, so DA cannot read the input type from it."""
+    inp = keras.Input(shape=input_shape)
+    model = keras.Model(inputs=inp, outputs=layer_cls(**kwargs)(inp))
+
+    model_hls = convert_from_keras_model(model, output_dir=str(test_root_path / test_case_id), backend='Vitis')
+    assert model_hls.graph[model.layers[-1].name].class_name == 'DACombinational'
+    model_hls.compile()
+
+    # Exact in the default input type, fixed<16,6>
+    data_in = np.random.default_rng(0).integers(-(2**14), 2**14, (100, *input_shape)).astype(np.float32) / 2**10
+    data_out = model.predict(data_in, batch_size=100)
+    data_out_hls = model_hls.predict(data_in).reshape(data_out.shape)
+
+    np.testing.assert_equal(data_out, data_out_hls)

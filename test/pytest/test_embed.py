@@ -77,8 +77,9 @@ def test_embedding_accuracy(data, keras_model, hls_model):
 @pytest.mark.parametrize('backend', ['Catapult', 'Altera'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_embedding_fixed_point_input(data, keras_model, test_case_id, backend, io_type):
-    """The configuration helpers give the input a fixed-point type, which the kernels must accept as an index."""
+    """The kernels must accept an input with a fixed-point type as an index."""
     hls_config = hls4ml.utils.config_from_keras_model(keras_model, granularity='name', backend=backend)
+    hls_config['LayerName']['embedding_input']['Precision']['result'] = 'fixed<16,6>'
     hls_model = hls4ml.converters.convert_from_keras_model(
         keras_model, backend=backend, hls_config=hls_config, io_type=io_type, output_dir=str(test_root_path / test_case_id)
     )
@@ -87,6 +88,40 @@ def test_embedding_fixed_point_input(data, keras_model, test_case_id, backend, i
     y_keras = keras_model.predict(data)
     y_hls4ml = hls_model.predict(data.astype(float)).reshape(y_keras.shape)
     np.testing.assert_allclose(y_keras, y_hls4ml, rtol=0, atol=1e-03)
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Catapult', 'Altera'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+def test_embedding_auto_input(test_case_id, backend, io_type):
+    """An input left at 'auto' that only feeds an Embedding gets an unsigned integer type for every index of the
+    table. The default fixed<16,6> only holds the indices up to 31."""
+    inputs = Input(shape=(10,), name='embedding_input')
+    model = Model(inputs=inputs, outputs=Embedding(100, 4, name='embedding')(inputs))
+
+    hls_config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend=backend)
+    assert hls_config['LayerName']['embedding_input']['Precision']['result'] == 'auto'
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, backend=backend, hls_config=hls_config, io_type=io_type, output_dir=str(test_root_path / test_case_id)
+    )
+    assert str(hls_model.get_input_variables()[0].type.precision) == 'uint<7>'
+    hls_model.compile()
+
+    X = np.random.default_rng(0).integers(0, 100, (100, 10))
+    y_keras = model.predict(X)
+    y_hls4ml = hls_model.predict(X.astype(float)).reshape(y_keras.shape)
+    np.testing.assert_allclose(y_keras, y_hls4ml, rtol=0, atol=1e-03)
+
+
+def test_embedding_narrow_input_warns(test_case_id):
+    """An input type that cannot hold every index of the table gives a warning."""
+    inputs = Input(shape=(10,), name='embedding_input')
+    model = Model(inputs=inputs, outputs=Embedding(100, 4, name='embedding')(inputs))
+
+    hls_config = hls4ml.utils.config_from_keras_model(model, granularity='model', backend='Vitis')
+    with pytest.warns(UserWarning, match='cannot hold the indices up to 99'):
+        hls4ml.converters.convert_from_keras_model(
+            model, backend='Vitis', hls_config=hls_config, output_dir=str(test_root_path / test_case_id)
+        )
 
 
 def test_embedding_rejects_mask_zero(test_case_id):

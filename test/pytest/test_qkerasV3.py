@@ -1608,6 +1608,24 @@ def test_po2_bias(test_case_id, layer, backend, io_type):
     np.testing.assert_array_equal(y_hls4ml, y_keras)
 
 
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'Catapult'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+def test_auto_po2_scale_above_one(test_case_id, backend, io_type):
+    """
+    Test auto_po2 weight scales of 2 and 4, which the quantizer of the scale clipped to 1 and 2.
+    """
+
+    keras.utils.set_random_seed(0)
+    tested = QDense(4, kernel_quantizer=quantized_bits(6, 0, alpha='auto_po2'), use_bias=False)
+    model = Sequential([Input((6,)), tested])
+    rng = np.random.default_rng(0)
+    # QKeras picks the scales 1, 1, 2 and 4 for these columns
+    tested.set_weights([rng.uniform(-1, 1, (6, 4)) * np.array([0.9, 1.0, 1.5, 3.0])])
+    hls_model, y_hls4ml, y_keras = predict_exact(model, test_case_id, backend, io_type)
+    np.testing.assert_array_equal(hls_model.graph[tested.name + '_alpha'].weights['scale'].data.ravel(), [1, 1, 2, 4])
+    np.testing.assert_array_equal(y_hls4ml, y_keras)
+
+
 @pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 @pytest.mark.parametrize(

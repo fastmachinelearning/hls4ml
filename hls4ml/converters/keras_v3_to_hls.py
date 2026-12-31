@@ -220,8 +220,12 @@ class KerasV3HandlerDispatcher:
         _model = keras.Model(inp_tensors, out_tensors)
         try:
             inp, out = trace_model(_model)  # When input bw can be determined automatically
+            # A layer that only moves data never quantizes its input, so the input type is still unknown
+            input_bw_known = all(v.low <= v.high for v in inp.ravel())
         except (AssertionError, ValueError):
-            inp = tuple(FVArrayInput(tuple(shape)).quantize(1, 32, 32) for shape in input_shapes)
+            input_bw_known = False
+        if not input_bw_known:
+            inp = tuple(FVArrayInput((1, *shape)).quantize(1, 32, 32) for shape in input_shapes)
             inp, out = trace_model(_model, inputs=inp)
         comb = trace(inp, out)
         input_names = [t.name for t in inp_tensors]

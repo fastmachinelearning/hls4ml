@@ -180,10 +180,8 @@ class QKerasFactorizeAlpha(OptimizerPass):
 
         # insert a Batch Normalization layer to apply the alpha scale
         if alpha == 'auto_po2':
-            scale_bits = np.maximum(np.abs(np.log2(scale)).max().astype('int') + 1, 2)
-            if 'weight' in (node.get_attr('external_parameters') or ()):
-                # The exponents of an external scale are not narrowed later. QKeras counts the sign of the value as a bit
-                scale_bits = exponent_width(scale) + 1
+            # QKeras counts the sign of the value as a bit
+            scale_bits = exponent_width(scale) + 1
             scale_quantizer = QKerasPO2Quantizer({'class_name': 'quantized_po2', 'config': {'bits': scale_bits}})
         else:
             scale_quantizer = None
@@ -244,7 +242,7 @@ class QKerasFactorizeAlpha(OptimizerPass):
 
         scale_quantizer = None
         if alpha == 'auto_po2':
-            scale_bits = np.maximum(np.abs(np.log2(scale)).max().astype('int') + 1, 2)
+            scale_bits = exponent_width(scale) + 1
             scale_quantizer = QKerasPO2Quantizer({'class_name': 'quantized_po2', 'config': {'bits': scale_bits}})
 
         alpha_name = node.get_attr('name') + '_input_alpha'
