@@ -269,6 +269,72 @@ def test_activation_functionals(test_case_id, activation_function, backend, io_t
     assert nNodes - 1 == len(hls_model.get_layers())
 
 
+@pytest.mark.parametrize(
+    'activation_function, class_name',
+    [
+        (nn.Softplus(), 'Activation'),
+        (nn.Softsign(), 'Activation'),
+        (nn.SELU(), 'Activation'),
+        (nn.Hardsigmoid(), 'HardActivation'),
+        (nn.Hardtanh(), 'HardActivation'),
+        (nn.functional.softplus, 'Activation'),
+        (nn.functional.softsign, 'Activation'),
+        (nn.functional.selu, 'Activation'),
+        (nn.functional.hardsigmoid, 'HardActivation'),
+        (nn.functional.hardtanh, 'HardActivation'),
+    ],
+    ids=[
+        'softplus',
+        'softsign',
+        'selu',
+        'hardsigmoid',
+        'hardtanh',
+        'f_softplus',
+        'f_softsign',
+        'f_selu',
+        'f_hardsigmoid',
+        'f_hardtanh',
+    ],
+)
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+def test_more_activations(test_case_id, activation_function, class_name, backend, io_type):
+    class Model(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.act = activation_function if isinstance(activation_function, nn.Module) else None
+
+        def forward(self, x):
+            return self.act(x) if self.act is not None else activation_function(x)
+
+    model = Model().eval()
+    # inputs on both sides of zero and beyond the clipping points of hardsigmoid and hardtanh
+    X_input = np.round(np.linspace(-4, 4, 16).reshape(16, 1) * 2**8) * 2**-8
+
+    pytorch_prediction = model(torch.Tensor(X_input)).detach().numpy()
+
+    config = config_from_pytorch_model(model, (1,), granularity='name')
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = convert_from_pytorch_model(model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type)
+    hls_model.compile()
+
+    hls_prediction = hls_model.predict(X_input).reshape(pytorch_prediction.shape)
+
+    np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=0, atol=0.05)
+    assert list(hls_model.get_layers())[1].attributes['class_name'] == class_name
+
+
+@pytest.mark.parametrize(
+    'activation_function',
+    [nn.Softplus(beta=2.0), nn.Softplus(threshold=0.25), nn.Hardtanh(-2.0, 2.0)],
+    ids=['softplus_beta', 'softplus_threshold', 'hardtanh'],
+)
+def test_unsupported_activation_parameters(activation_function):
+    model = nn.Sequential(nn.Linear(1, 1), activation_function).eval()
+    with pytest.raises(NotImplementedError):
+        config_from_pytorch_model(model, (1,))
+
+
 padds_options = [0, 1]
 
 
