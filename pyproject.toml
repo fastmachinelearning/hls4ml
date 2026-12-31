@@ -70,6 +70,7 @@ optional-dependencies.testing = [
   "pytest-cov",
   "pytest-randomly",
   "qonnx",
+  "scikit-learn",
   "tabulate",
   "torch",
 ]
