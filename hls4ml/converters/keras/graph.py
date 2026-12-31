@@ -1,5 +1,5 @@
 from hls4ml.converters.keras_v2_to_hls import get_weights_data, keras_handler, parse_default_keras_layer
-from hls4ml.model.quantizers import TernaryQuantizer
+from hls4ml.model.quantizers import QKerasQuantizer
 
 
 @keras_handler('GarNet', 'GarNetStack')
@@ -21,7 +21,14 @@ def parse_garnet_layer(keras_layer, input_names, input_shapes, data_reader):
     layer['collapse'] = keras_layer['config']['collapse']
     layer['mean_by_nvert'] = keras_layer['config']['mean_by_nvert']
     if keras_layer['config']['quantize_transforms']:
-        layer['quantizer'] = TernaryQuantizer()
+        total_bits = keras_layer['config'].get('total_bits')
+        int_bits = keras_layer['config'].get('int_bits')
+        if total_bits is None or int_bits is None:
+            raise Exception('HLS GarNet with quantize_transforms needs total_bits and int_bits in the layer config')
+        # The quantizer of the input and output transform kernels and of the input transform bias
+        layer['quantizer'] = QKerasQuantizer(
+            {'class_name': 'quantized_bits', 'config': {'bits': total_bits, 'integer': int_bits, 'symmetric': 0, 'alpha': 1}}
+        )
 
     layer['n_aggregators'] = keras_layer['config']['n_aggregators']
     layer['n_out_features'] = keras_layer['config']['n_filters']  # number of output features
