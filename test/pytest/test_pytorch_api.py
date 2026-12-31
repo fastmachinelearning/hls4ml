@@ -1502,6 +1502,17 @@ def test_view_literal_batch_size(test_case_id):
     assert reshape_layer.attributes['target_shape'] == [12]
 
 
+@pytest.mark.parametrize('shape', [(-1, 4), (-1, 48), (-1, 2, 4)], ids=['into_batch', 'out_of_batch', 'part_into_batch'])
+def test_view_batch_dimension_rejected(test_case_id, shape):
+    """A view() that moves elements into or out of the batch dimension is not supported and fails with a clear error."""
+
+    model = FunctionalCallModel(lambda x: torch.relu(x.view(*shape)))
+    model.eval()
+
+    with pytest.raises(NotImplementedError, match='batch dimension'):
+        _convert_parse_only(model, test_case_id, (2, 3, 4))
+
+
 def test_functional_threshold_replacement_value_rejected(test_case_id):
     model = FunctionalCallModel(lambda x: torch.nn.functional.threshold(x, 0.5, 5.0))
     model.eval()
