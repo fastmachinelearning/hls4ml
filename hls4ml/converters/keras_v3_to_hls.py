@@ -145,6 +145,9 @@ class KerasV3HandlerDispatcher:
         ret = self.v3_call(layer, in_tensors, out_tensors)
         if ret is not None:
             return ret
+        ret = self.nested_model_call(layer, in_tensors, out_tensors)
+        if ret is not None:
+            return ret
         ret = self.fallback_handler(layer, in_tensors, out_tensors)
         if ret is not None:
             return ret
@@ -177,6 +180,32 @@ class KerasV3HandlerDispatcher:
         handler.backend = self.backend
 
         return handler(layer, inp_tensors, out_tensors)
+
+    def nested_model_call(
+        self, layer: 'keras.layers.Layer', inp_tensors: Sequence['KerasTensor'], out_tensors: Sequence['KerasTensor']
+    ):
+        """Expand a Sequential or Functional model used as a layer into the layers it contains."""
+        import keras
+        from keras.src.models.functional import Functional
+
+        if not isinstance(layer, (keras.Sequential, Functional)):
+            return None
+
+        layer_list, inner_inputs, inner_outputs, _ = parse_model_graph(layer, self)
+
+        # Connect the inner model to the tensors of this call. The prefix keeps the inner tensors of several calls of
+        # one model apart.
+        tensor_names = dict(zip(inner_inputs, (t.name for t in inp_tensors)))
+        tensor_names.update(zip(inner_outputs, (t.name for t in out_tensors)))
+        prefix = out_tensors[0].name
+        ret = []
+        for conf in layer_list:
+            if conf['class_name'] == 'InputLayer':
+                continue
+            for key in ('input_keras_tensor_names', 'output_keras_tensor_names'):
+                conf[key] = [tensor_names.get(t, f'{prefix}/{t}') for t in conf[key]]
+            ret.append(conf)
+        return tuple(ret)
 
     def fallback_handler(
         self, layer: 'keras.layers.Layer', inp_tensors: Sequence['KerasTensor'], out_tensors: Sequence['KerasTensor']
@@ -285,6 +314,68 @@ class KerasV3HandlerDispatcher:
         return ret
 
 
+def parse_model_graph(model: 'keras.Model', dispatcher: KerasV3HandlerDispatcher):
+    """Convert the layers of a keras model with the dispatcher, in an order in which each layer follows its inputs.
+
+    Args:
+        model: The keras model.
+        dispatcher: The dispatcher that converts each layer.
+
+    Returns:
+        A tuple containing:
+            - layer_list (list[dict[str, Any]]): The layer configurations, connected by keras tensor names.
+            - model_inputs (tuple[str, ...]): The names of the input tensors of the model.
+            - model_outputs (tuple[str, ...]): The names of the output tensors of the model.
+            - tensors (dict[str, KerasTensor]): The tensors of the model by name.
+
+    Raises:
+        ValueError: If a circular dependency is detected.
+    """
+
+    import keras
+
+    if isinstance(model, keras.Sequential):
+        model = model._functional  # everything is functional under the hood lol
+
+    model_inputs, model_outputs, dependency, tensors = resolve_dependency_relation(model)
+
+    satisfied = set()
+
+    unique_name = UniqueName()
+
+    layer_list: list[dict[str, Any]] = []
+
+    while any(t not in satisfied for t in model_outputs):
+        # Until all tensors in the model are satisfied
+        for i, (layer_name, in_tensor_names, out_tensor_names) in enumerate(dependency):
+            if not all(t in satisfied for t in in_tensor_names):
+                continue  # Skip layer if some inputs are not ready
+            if all(t in satisfied for t in out_tensor_names):
+                continue  # Skip layer if the outputs are already satisfied
+
+            layer: 'keras.Layer' = model.get_layer(layer_name)
+            inp_tensors = [tensors[t] for t in in_tensor_names]
+            out_tensors = [tensors[t] for t in out_tensor_names]
+
+            _configs = dispatcher(layer, inp_tensors, out_tensors)
+            # Dispatch to v3 handler if available, else fallback to v2 handler
+
+            # Prevent name conflicts. If a layer is used multiple times, add a suffix to the name.
+            # At this stage connections between modules are recorded by i/o keras tensor names
+            for _conf in _configs:
+                _conf['name'] = unique_name(_conf['name'])
+
+            layer_list.extend(_configs)  # Add the layer to the list
+            satisfied.update(out_tensor_names)  # Mark the outputs as satisfied
+            dependency.pop(i)
+            break  # Restart the loop to add another layer
+        else:
+            # If no layer was added in the loop, then there is a circular dependency
+            raise ValueError('Circular dependency detected')
+
+    return layer_list, model_inputs, model_outputs, tensors
+
+
 def parse_keras_v3_model(model: 'keras.Model', allow_da_fallback=True, allow_v2_fallback=True, backend=None):
     """Parse a keras model into a list of dictionaries, each
     representing a layer in the HLS model, and a list of input and
@@ -314,52 +405,13 @@ def parse_keras_v3_model(model: 'keras.Model', allow_da_fallback=True, allow_v2_
 
     assert model.built, 'Model must be built before parsing'
 
-    import keras
-
-    if isinstance(model, keras.Sequential):
-        model = model._functional  # everything is functional under the hood lol
-
     from .keras_v2_to_hls import layer_handlers as v2_layer_handlers  # Delayed import to avoid circular import
 
     keras_v3_dispatcher = KerasV3HandlerDispatcher(
         v3_layer_handlers, allow_v2_fallback, allow_da_fallback, v2_layer_handlers, backend
     )
 
-    model_inputs, model_outputs, dependency, tensors = resolve_dependency_relation(model)
-
-    satisfied = set()
-
-    unique_name = UniqueName()
-
-    layer_list: list[dict[str, Any]] = []
-
-    while any(t not in satisfied for t in model_outputs):
-        # Until all tensors in the model are satisfied
-        for i, (layer_name, in_tensor_names, out_tensor_names) in enumerate(dependency):
-            if not all(t in satisfied for t in in_tensor_names):
-                continue  # Skip layer if some inputs are not ready
-            if all(t in satisfied for t in out_tensor_names):
-                continue  # Skip layer if the outputs are already satisfied
-
-            layer: 'keras.Layer' = model.get_layer(layer_name)
-            inp_tensors = [tensors[t] for t in in_tensor_names]
-            out_tensors = [tensors[t] for t in out_tensor_names]
-
-            _configs = keras_v3_dispatcher(layer, inp_tensors, out_tensors)
-            # Dispatch to v3 handler if available, else fallback to v2 handler
-
-            # Prevent name conflicts. If a layer is used multiple times, add a suffix to the name.
-            # At this stage connections between modules are recorded by i/o keras tensor names
-            for _conf in _configs:
-                _conf['name'] = unique_name(_conf['name'])
-
-            layer_list.extend(_configs)  # Add the layer to the list
-            satisfied.update(out_tensor_names)  # Mark the outputs as satisfied
-            dependency.pop(i)
-            break  # Restart the loop to add another layer
-        else:
-            # If no layer was added in the loop, then there is a circular dependency
-            raise ValueError('Circular dependency detected')
+    layer_list, model_inputs, model_outputs, tensors = parse_model_graph(model, keras_v3_dispatcher)
 
     # Mark inputs[inp layer name] for ModelGraph to parse from i/o keras tensor names
     provides: dict[str, str] = {}  # tensor_name -> src_layer_name
