@@ -1560,7 +1560,7 @@ def test_qbatchnorm(test_case_id, activation, backend, io_type):
         np.testing.assert_array_equal(y_hls4ml, y_keras)
 
 
-@pytest.mark.parametrize('backend', ['Vitis', 'Altera', 'Catapult'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera', 'Catapult', 'XLS'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 @pytest.mark.parametrize('layer', ['dense', 'conv2d'])
 @pytest.mark.parametrize('activation', [ternary(), quantized_relu(4, 2)], ids=['ternary', 'relu'])
@@ -1569,6 +1569,8 @@ def test_po2_weights(test_case_id, activation, layer, backend, io_type):
     Test power-of-two weights of the default 8 bits, with small and large exponents, after narrow data. Each product
     must keep every bit of the input shifted by the exponent.
     """
+    if backend == 'XLS' and io_type != 'io_parallel':
+        pytest.skip(f'XLS backend only supports IOType: io_parallel, but got: {io_type}')
 
     keras.utils.set_random_seed(0)
     q = {'kernel_quantizer': quantized_po2(), 'bias_quantizer': quantized_bits(8, 3)}
@@ -1608,7 +1610,7 @@ def test_po2_bias(test_case_id, layer, backend, io_type):
     np.testing.assert_array_equal(y_hls4ml, y_keras)
 
 
-@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera', 'XLS'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 @pytest.mark.parametrize(
     'activation',
@@ -1619,6 +1621,8 @@ def test_binary_activation_without_batchnorm(test_case_id, activation, backend, 
     """
     Test binary and ternary activations that follow a layer directly, without batch normalization.
     """
+    if backend == 'XLS' and io_type != 'io_parallel':
+        pytest.skip(f'XLS backend only supports IOType: io_parallel, but got: {io_type}')
 
     keras.utils.set_random_seed(0)
     q = {'kernel_quantizer': quantized_bits(4, 0, alpha=1), 'bias_quantizer': quantized_bits(8, 3)}
@@ -1626,6 +1630,21 @@ def test_binary_activation_without_batchnorm(test_case_id, activation, backend, 
     rng = np.random.default_rng(0)
     model.set_weights([rng.uniform(-1, 1, w.shape) for w in model.get_weights()])
     _, y_hls4ml, y_keras = predict_exact(model, test_case_id, backend, io_type)
+    np.testing.assert_array_equal(y_hls4ml, y_keras)
+
+
+@pytest.mark.parametrize('backend', ['Vitis', 'XLS'])
+def test_ternary_after_per_channel_scale(test_case_id, backend):
+    """
+    Test a ternary activation after a layer whose kernel quantizer gives each output a power-of-two scale, of 1 for some.
+    """
+
+    keras.utils.set_random_seed(0)
+    dense = QDense(8, kernel_quantizer=quantized_bits(8, 0), use_bias=False)
+    model = Sequential([Input((16,)), dense, QActivation(ternary(alpha=1, threshold=0.5))])
+    rng = np.random.default_rng(0)
+    dense.set_weights([rng.uniform(-1, 1, (16, 8)) * rng.choice([1 / 8, 1], (1, 8))])
+    _, y_hls4ml, y_keras = predict_exact(model, test_case_id, backend, 'io_parallel')
     np.testing.assert_array_equal(y_hls4ml, y_keras)
 
 

@@ -155,9 +155,9 @@ class XLSWriter(Writer):
                             xls_import_type_alias(input_var.xls_type_alias_bits, input_module),
                         )
                     for out in model.outputs:
-                        output_layer = model.graph[out]
+                        output_layer = next(layer for layer in model.get_layers() if out in layer.outputs)
                         output_module = xls_module_name(output_layer)
-                        output_var = output_layer.get_output_variable()
+                        output_var = output_layer.get_output_variable(out)
                         line = append_lines(
                             line,
                             xls_import_const_definition(output_var.xls_num_bits, output_module),
@@ -171,11 +171,10 @@ class XLSWriter(Writer):
                         input_var = input_layer.get_output_variable()
                         line = append_line(line, f'x_{input_layer.index}: {input_var.xls_type_alias().name},', indent=1)
                 elif '// hls-fpga-machine-learning insert architecture output' in line:
-                    output_types = [model.graph[out].get_output_variable().xls_type_alias().name for out in model.outputs]
+                    output_types = [var.xls_type_alias().name for var in model.get_output_variables()]
                     line = append_line(line, to_tuple_or_singleton_str(output_types))
 
                 elif '// hls-fpga-machine-learning insert layers' in line:
-                    output_var_names = []
                     for layer in list(model.get_layers()):
                         layer_module_name = xls_module_name(layer)
                         if layer.class_name == 'Input':
@@ -183,8 +182,6 @@ class XLSWriter(Writer):
                         else:
                             layer_input_var_names = [layer.get_input_variable(inp).xls_name for inp in layer.inputs]
                         layer_output_var_names = [var.xls_name for var in (layer.get_variables())]
-                        if layer.name in model.outputs:
-                            output_var_names += layer_output_var_names
                         line = append_line(
                             line,
                             xls_variable_definition(
@@ -195,6 +192,7 @@ class XLSWriter(Writer):
                             ),
                             indent=1,
                         )
+                    output_var_names = [var.xls_name for var in model.get_output_variables()]
                     line = append_line(line, to_tuple_or_singleton_str(output_var_names), indent=1)
 
                 elif '// hls-fpga-machine-learning insert bits input' in line:
@@ -289,7 +287,7 @@ class XLSWriter(Writer):
                 if '// hls-fpga-machine-learning insert imports' in line:
                     imports = []
                     if layer.class_name != 'Input':
-                        imports += [xls_module_name(model.graph[inp]) for inp in layer.inputs]
+                        imports += [xls_module_name(layer.get_input_node(inp)) for inp in layer.inputs]
                     func_namespace = func_call.name.module_name
                     if func_namespace is not None and func_namespace != 'fixed_point_util':
                         imports.append(f'nnet_utils.{func_namespace}')
@@ -301,7 +299,7 @@ class XLSWriter(Writer):
                     if layer.class_name != 'Input':
                         for inp in layer.inputs:
                             line += '\n'
-                            input_module = xls_module_name(model.graph[inp])
+                            input_module = xls_module_name(layer.get_input_node(inp))
                             input_var = layer.get_input_variable(inp)
                             for dim in input_var.xls_dims:
                                 line = append_line(line, xls_import_const_definition(dim, module_name=input_module))

@@ -125,17 +125,17 @@ pub fn selu
     NB_IN: u32, BE_IN: s32,
     DIM: u32,
     TABLE_SIZE: u32, TABLE_LOG2_STEP: s32,
-    // Precision required for SELU_SCALE in so that it doesn't introduce rounding errors
-    BE_SCALE: s32 = {std::min(s32:-2, BE_OUT - BE_IN - (NB_IN as s32))},
+    // Precision required for SELU_SCALE in so that it doesn't introduce rounding errors,
+    // up to the precision of the constant below
+    BE_SCALE: s32 = {std::max(s32:-62, std::min(s32:-2, BE_OUT - BE_IN - (NB_IN as s32)))},
     NB_SCALE: u32 = {(2 - BE_SCALE) as u32}>(
         x: FixedPoint<NB_IN, BE_IN>[DIM],
         selu_lut: LookupTable<NB_IN, BE_IN, NB_OUT, BE_OUT, TABLE_SIZE, TABLE_LOG2_STEP>
     ) -> FixedPoint<NB_OUT, BE_OUT>[DIM] {
 
     // SELU_SCALE = 1.0507009873554804934193349852946
-    // TODO: specify up to 64 bit?
-    let SELU_SCALE: FixedPoint<32,-30> = fixed_point::make_fixed_point<-30>(s32: 1128181595);
-    const_assert!(NB_SCALE <= 32);
+    let SELU_SCALE: FixedPoint<64,-62> = fixed_point::make_fixed_point<-62>(s64: 4845503052935121080);
+    const_assert!(NB_SCALE <= 64);
 
     // Downscale to required precision
     let SELU_SCALE = fixed_point_util::resize<NB_SCALE, BE_SCALE, ROUNDING, OVERFLOW>(SELU_SCALE);
@@ -182,7 +182,8 @@ pub fn softplus
     for (i, acc) in 0..DIM {
         let y = if (x[i].significand > 0) {
             let minus_x = fixed_point_util::negate_with_overflow<OverflowMode::SAT>(x[i]);
-            fixed_point_util::resize<NB_OUT, BE_OUT, ROUNDING, OVERFLOW>(
+            // Saturate, as the sum can exceed the output type even when x fits in it
+            fixed_point_util::resize<NB_OUT, BE_OUT, ROUNDING, OverflowMode::SAT>(
                 fixed_point::add(x[i], lookup_table::eval(lut_non_positive, minus_x))
             )
         } else {
@@ -298,22 +299,23 @@ pub fn hard_tanh
 }
 
 // binary_tanh(x) =
-//   -1 | x < 0
+//   -1 | x < 0 (0 with USE_01)
 //   1  | x >= 0
 pub fn binary_tanh<
     NB_OUT: u32, BE_OUT: s32, ROUNDING: RoundingMode, OVERFLOW: OverflowMode,
+    USE_01: bool,
     NB_IN: u32, BE_IN: s32, DIM: u32>(
         x: FixedPoint<NB_IN, BE_IN>[DIM]
     ) -> FixedPoint<NB_OUT, BE_OUT>[DIM] {
 
     let ONE = fixed_point::from_integer(s2:1);
-    let MINUS_ONE = fixed_point::from_integer(s2:-1);
+    let LOW = if USE_01 { fixed_point::from_integer(s2:0) } else { fixed_point::from_integer(s2:-1) };
 
     for (i, acc) in 0..DIM {
         let y = if (x[i].significand >= 0)
             { ONE }
         else
-            { MINUS_ONE };
+            { LOW };
         let y = fixed_point_util::resize<NB_OUT, BE_OUT, ROUNDING, OVERFLOW>(y);
         update(acc, i, y)
     }(zero!<FixedPoint<NB_OUT, BE_OUT>[DIM]>())
