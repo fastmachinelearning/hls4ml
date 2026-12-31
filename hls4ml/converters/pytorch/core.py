@@ -59,7 +59,22 @@ def parse_linear_layer(operation, layer_name, input_names, input_shapes, node, c
     return layer, output_shape
 
 
-activation_layers = ['Softmax', 'ReLU', 'ReLU6', 'Hardtanh', 'LeakyReLU', 'Threshold', 'ELU', 'PReLU', 'Sigmoid', 'Tanh']
+activation_layers = [
+    'Softmax',
+    'ReLU',
+    'ReLU6',
+    'Hardtanh',
+    'LeakyReLU',
+    'Threshold',
+    'ELU',
+    'PReLU',
+    'Sigmoid',
+    'Tanh',
+    'Softplus',
+    'Softsign',
+    'SELU',
+    'Hardsigmoid',
+]
 
 
 @pytorch_handler(*activation_layers)
@@ -97,6 +112,8 @@ def parse_activation_layer(operation, layer_name, input_names, input_shapes, nod
         if layer['class_name'] in ['ReLU6', 'Hardtanh']:
             min_val = class_object.min_val
             max_val = class_object.max_val
+        if layer['class_name'] == 'Softplus':
+            beta, threshold = class_object.beta, class_object.threshold
         if hasattr(class_object, 'dim'):
             layer['axis'] = class_object.dim
     else:
@@ -123,11 +140,33 @@ def parse_activation_layer(operation, layer_name, input_names, input_shapes, nod
             max_val = get_call_arg(node, 2, 'max_val', 1.0)
         if layer['class_name'] == 'Softmax':
             layer['axis'] = get_call_arg(node, 1, 'dim', None)
+        if layer['class_name'] == 'Softplus':
+            beta, threshold = get_call_arg(node, 1, 'beta', 1), get_call_arg(node, 2, 'threshold', 20)
+
+    if layer['class_name'] == 'Softplus' and (beta != 1 or threshold != 20):
+        raise NotImplementedError(f'Layer {layer_name}: Softplus is only supported with beta == 1 and threshold == 20.')
+    if layer['class_name'] in ['Softplus', 'Softsign', 'SELU']:
+        layer['class_name'] = 'Activation'
+    if layer['class_name'] == 'Hardsigmoid':
+        # PyTorch's hardsigmoid is clip(x / 6 + 1 / 2, 0, 1)
+        layer['class_name'] = 'HardActivation'
+        layer['activation'] = 'hard_sigmoid'
+        layer['slope'] = 1 / 6
+        layer['shift'] = 0.5
+    if layer['class_name'] == 'Hardtanh' and min_val == -1 and max_val == 1:
+        # clip(x, -1, 1) = 2 * clip(x / 2 + 1 / 2, 0, 1) - 1
+        layer['class_name'] = 'HardActivation'
+        layer['activation'] = 'hard_tanh'
+        layer['slope'] = 0.5
+        layer['shift'] = 0.5
 
     if layer['class_name'] in ['ReLU6', 'Hardtanh']:
         # ReLU6 is Hardtanh(0, 6); Hardtanh clipped at 0 from below is a clipped ReLU
         if min_val != 0:
-            raise NotImplementedError(f'Layer {layer_name}: Hardtanh is only supported with min_val == 0 (a clipped ReLU).')
+            raise NotImplementedError(
+                f'Layer {layer_name}: Hardtanh is only supported with min_val == 0 (a clipped ReLU) '
+                'or with the default range (-1, 1).'
+            )
         layer['class_name'] = 'ClippedReLU'
         layer['activation'] = 'clippedrelu'
         layer['activ_param'] = max_val
