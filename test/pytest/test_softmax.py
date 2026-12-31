@@ -266,11 +266,13 @@ def test_softmax_stable_inp_norm(test_case_id, backend, input_precision):
     assert err.max() < 0.02
 
 
-@pytest.mark.parametrize('backend', ['Vitis', 'Altera'])
+@pytest.mark.parametrize('backend', ['Vitis', 'Altera', 'XLS'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 @pytest.mark.parametrize('n_classes', [5, 10])
 def test_softmax_stable_argmax(test_case_id, backend, io_type, n_classes):
     """Inputs close to the maximum must not tie with it, so argmax matches the argmax of the quantized inputs."""
+    if backend == 'XLS' and io_type != 'io_parallel':
+        pytest.skip(f'XLS backend only supports IOType: io_parallel, but got: {io_type}')
     np.random.seed(0)
     X = np.random.rand(20000, n_classes) * 8 - 4
     model = tf.keras.models.Sequential([tf.keras.layers.Activation('softmax', input_shape=(n_classes,), name='softmax')])

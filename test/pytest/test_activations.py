@@ -138,6 +138,33 @@ def test_activation_table_integer_output(test_case_id, activation):
     np.testing.assert_allclose(hls_prediction, np.floor(keras_prediction), rtol=0, atol=1)
 
 
+@pytest.mark.parametrize('activation, x_range, max_slope', [('selu', 2, 1.76), ('tanh', 2, 1), ('sigmoid', 4, 0.25)])
+def test_activation_table_resolution(test_case_id, activation, x_range, max_slope):
+    # The entries of the XLS lookup table must split the part of fixed<16,2> that it covers into table_size buckets
+    table_size = 1024
+    X = np.linspace(-2, 1.5, 8000).reshape(-1, 8)
+
+    input = Input(shape=(8,))
+    keras_model = Model(inputs=input, outputs=Activation(activation, name='act')(input))
+
+    hls_config = hls4ml.utils.config_from_keras_model(
+        keras_model, granularity='name', default_precision='fixed<16,2>', backend='XLS'
+    )
+    hls_config['LayerName']['act']['TableSize'] = table_size
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        keras_model, hls_config=hls_config, output_dir=output_dir, backend='XLS'
+    )
+    hls_model.compile()
+
+    keras_prediction = keras_model.predict(X)
+    hls_prediction = hls_model.predict(X).reshape(keras_prediction.shape)
+
+    # One bucket at the steepest point, and one step of the output type
+    atol = max_slope * x_range / table_size + 2**-14
+    np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0, atol=atol)
+
+
 @pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Catapult', 'Altera'])
 @pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
 def test_hard_tanh(test_case_id, backend, io_type):

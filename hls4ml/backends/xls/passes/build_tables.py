@@ -36,6 +36,8 @@ def build_table(
     output_precision: XLSFixedPointPrecisionDefinitionBase,
     table_range: LookupTableRange,
     clamp_top: bool = False,
+    midpoint: bool = False,
+    exact_at: float | None = None,
 ) -> XLSLookupTableDefinition:
     # Hereafter 'raw' means operations with significand values, i.e.
     # raw_x == x.significand == int(x * 2**precision.fractional)
@@ -44,6 +46,12 @@ def build_table(
 
     def raw_func(raw_x: int) -> int:
         return float_to_significand(func(raw_x * raw_to_float), output_precision)
+
+    def raw_entry(raw_x: int, raw_step: int) -> int:
+        # With midpoint, an entry is the value in the middle of the inputs that share it, except at exact_at
+        if midpoint and raw_x * raw_to_float != exact_at:
+            return raw_func(raw_x + raw_step // 2)
+        return raw_func(raw_x)
 
     raw_minus_inf = XLSFixedPointDefinition.min_value(input_precision).significand
     raw_plus_inf = XLSFixedPointDefinition.max_value(input_precision).significand
@@ -78,17 +86,18 @@ def build_table(
             raw_log2_step = 0
             raw_range = [raw_x_min]
             break
-        raw_log2_step = math.ceil(math.log2((raw_x_max - raw_x_min) / (table_size - 1)))
+        # Every entry covers a whole step, including the last one
+        raw_log2_step = math.ceil(math.log2((raw_x_max - raw_x_min + 1) / table_size))
         if raw_log2_step < 0:
             raw_log2_step = 0
         raw_step = 2**raw_log2_step
-        f_min = raw_func(raw_x_min)
-        f_max = raw_func(raw_x_max)
+        f_min = raw_entry(raw_x_min, raw_step)
+        f_max = raw_entry(raw_x_max, raw_step)
         raw_range = list(range(raw_x_min, raw_x_max + 1, raw_step))
 
         recompute_range = False
         for x in raw_range[1:]:
-            if raw_func(x) == f_min:
+            if raw_entry(x, raw_step) == f_min:
                 raw_x_min = x
                 recompute_range = True
             else:
@@ -96,7 +105,7 @@ def build_table(
         for x in reversed(raw_range[:-1]):
             if x < raw_x_min:
                 break
-            if raw_func(x) == f_max:
+            if raw_entry(x, raw_step) == f_max:
                 raw_x_max = x
                 recompute_range = True
 
@@ -143,7 +152,7 @@ def build_table(
         output_precision=output_precision,
         x_min=XLSFixedPointDefinition(significand=raw_x_min, precision=input_precision),
         log2_step=raw_log2_step + input_precision.xls_binary_exponent,
-        raw_table=[raw_func(x) for x in raw_range],
+        raw_table=[raw_entry(x, 2**raw_log2_step) for x in raw_range],
     )
 
 
@@ -197,6 +206,8 @@ def build_softmax_tables(node: Layer) -> list[XLSLookupTableDefinition]:
         input_precision=exp_in,
         output_precision=exp_out,
         table_range=exp_table_range,
+        # As in the C++ reference. The kernel handles the exact exp(0) of the maximum.
+        midpoint=implementation == 'stable',
     )
     inv_table = build_table(
         name=inv_name,
@@ -206,6 +217,9 @@ def build_softmax_tables(node: Layer) -> list[XLSLookupTableDefinition]:
         output_precision=inv_out,
         # We're inverting sum of exponents, which is always non-negative.
         table_range=LookupTableRange.NON_NEGATIVE,
+        # The sum is exactly 1 when only the maximum contributes
+        midpoint=implementation == 'stable',
+        exact_at=1.0,
     )
     return [exp_table, inv_table]
 
