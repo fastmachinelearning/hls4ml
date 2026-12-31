@@ -22,7 +22,7 @@ def model():
 @pytest.fixture(scope='module')
 def model_corner_cases():
     in1 = keras.layers.Input(shape=(24, 8))
-    in2 = keras.layers.Input(shape=(16))
+    in2 = keras.layers.Input(shape=(16,))
     out1 = keras.layers.Conv1D(1, 3)(in1)
     out1 = keras.layers.Flatten()(out1)
     out2 = keras.layers.Dense(16, activation='relu')(out1)

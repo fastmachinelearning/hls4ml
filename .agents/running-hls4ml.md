@@ -16,7 +16,7 @@ globs:
 
 hls4ml needs Python 3.10 or newer. Install it in editable mode (`pip install -e .`) when working on the tree,
 so edits take effect without reinstalling. Frontend and tooling dependencies are optional extras, declared in
-`pyproject.toml`: `keras-v3`, `onnx`, `profiling`, `da`, `hgq`, and others. Only the frontend you use needs to
+`pyproject.toml`: `keras-v3`, `onnx`, `profiling`, `da`, `hgq2`, and others. Only the frontend you use needs to
 be installed.
 
 For Keras, set `KERAS_BACKEND` (`tensorflow`, `torch` or `jax`) before importing, in the environment or at the

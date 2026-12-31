@@ -26,8 +26,8 @@ import warnings
 import numpy as np
 
 import hls4ml.backends.template
-import hls4ml.converters
 import hls4ml.model.layers
+from hls4ml.converters.keras_v3 import KerasV3LayerHandler
 
 
 class HNeighborGather2D(hls4ml.model.layers.Layer):
@@ -68,16 +68,12 @@ class HNeighborGather2D(hls4ml.model.layers.Layer):
         self.add_output_variable(out_shape)
 
 
-def parse_neighbor_gather_layer(keras_layer, input_names, input_shapes, data_reader):
+def parse_neighbor_gather_layer(keras_layer, in_tensors):
     """
-    Translate a Keras ``NeighborGatherLayer`` config dict into an hls4ml
-    layer attribute dict.
-
-    ``input_shapes[0]`` includes a leading ``None`` batch dimension when
-    the layer follows ``InputLayer``, but not when it follows another custom
-    layer. The leading ``None`` is stripped before shape validation.
+    Translate a Keras ``NeighborGatherLayer`` into an hls4ml layer
+    attribute dict.
     """
-    cfg = keras_layer['config']
+    cfg = keras_layer.get_config()
 
     if cfg.get('use_3d_conv', False):
         raise NotImplementedError(
@@ -94,17 +90,11 @@ def parse_neighbor_gather_layer(keras_layer, input_names, input_shapes, data_rea
         raise ValueError('neighbor_indices must be 2-dimensional: [n_pixels, n_neighbors]')
     layer['n_neighbors'] = int(indices_array.shape[1])
 
-    if input_names is not None:
-        layer['inputs'] = input_names
-
-    in_shape = list(input_shapes[0])
-    if in_shape and in_shape[0] is None:
-        in_shape = in_shape[1:]
+    in_shape = list(in_tensors[0].shape[1:])
 
     assert len(in_shape) == 2, f'NeighborGatherLayer parser expects 2D input [n_pixels, n_features], got {in_shape}.'
 
     n_pixels = in_shape[0]
-    n_features = in_shape[1]
     if indices_array.shape[0] != n_pixels:
         raise ValueError(
             f"NeighborGatherLayer '{cfg['name']}': neighbor_indices has {indices_array.shape[0]} rows "
@@ -124,9 +114,14 @@ def parse_neighbor_gather_layer(keras_layer, input_names, input_shapes, data_rea
             f'(all indices are -1) and will produce zeros, first one: {isolated_pixels[0]}.',
             stacklevel=2,
         )
-    out_shape = [None, n_pixels, layer['n_neighbors'], n_features]
+    return layer
 
-    return layer, out_shape
+
+class NeighborGatherHandler(KerasV3LayerHandler):
+    handles = ('NeighborGatherLayer',)
+
+    def handle(self, layer, in_tensors, out_tensors):
+        return parse_neighbor_gather_layer(layer, in_tensors)
 
 
 def _indices_to_c_array(indices_list):
@@ -197,11 +192,7 @@ class HNeighborGather2DFunctionTemplate(hls4ml.backends.template.FunctionCallTem
 
 
 def _register():
-    from hls4ml.converters.keras_v2_to_hls import layer_handlers
     from hls4ml.model.layers import layer_map
-
-    if 'NeighborGatherLayer' not in layer_handlers:
-        hls4ml.converters.register_keras_v2_layer_handler('NeighborGatherLayer', parse_neighbor_gather_layer)
 
     if 'NeighborGatherLayer' not in layer_map:
         hls4ml.model.layers.register_layer('NeighborGatherLayer', HNeighborGather2D)

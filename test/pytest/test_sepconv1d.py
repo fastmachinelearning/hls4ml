@@ -47,7 +47,6 @@ def test_sepconv1d(test_case_id, chans, padds, strides, kernels, bias, io_type, 
             strides=strides,
             padding=padds,
             input_shape=input_shape,
-            kernel_initializer='normal',
             use_bias=bias,
             data_format=chans,
         )

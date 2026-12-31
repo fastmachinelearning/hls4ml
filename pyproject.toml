@@ -35,7 +35,6 @@ optional-dependencies.doc = [
   "sphinx-rtd-theme",
   "sphinx-tabs",
 ]
-optional-dependencies.hgq = [ "hgq>=0.2.3", "numpy<2" ]
 optional-dependencies.hgq2 = [
   "hgq2>=0.2",
   # hgq2 0.2.0 imports keras.src.backend.standardize_dtype, which keras 3.16 removed
@@ -52,12 +51,6 @@ optional-dependencies.optimization = [
 ]
 optional-dependencies.pquant-ml = [ "pquant-ml>=0.0.1" ]
 optional-dependencies.profiling = [ "matplotlib", "pandas", "seaborn" ]
-optional-dependencies.qkeras = [
-  "pyparsing",
-  "qkeras",
-  "tensorflow>=2.8,<=2.14.1",
-  "tensorflow-model-optimization<=0.7.5",
-]
 optional-dependencies.qkeras-v3 = [ "qkeras-v3>=1.2.3" ]
 optional-dependencies.snn = [ "snntorch", "torch" ]
 optional-dependencies.sparsepixels = [ "sparsepixels>=0.3" ]
@@ -72,13 +65,6 @@ optional-dependencies.testing = [
   "qonnx",
   "tabulate",
   "torch",
-]
-optional-dependencies.testing-keras2 = [
-  "hgq>=0.2.3",
-  "numpy<2",
-  "pyparsing",
-  "qkeras",
-  "tensorflow>=2.8,<=2.14.1",
 ]
 optional-dependencies.testing-keras3 = [
   "alkaid>=0.8.1,<1",

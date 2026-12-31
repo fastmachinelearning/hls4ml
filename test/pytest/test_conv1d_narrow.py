@@ -2,7 +2,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from tensorflow.keras.layers import Conv1D
+from tensorflow.keras.layers import Conv1D, Input
 from tensorflow.keras.models import Sequential
 
 import hls4ml
@@ -19,7 +19,8 @@ def data():
 @pytest.fixture(scope='module')
 def model():
     model = Sequential()
-    model.add(Conv1D(5, 9, input_shape=(11, 3)))
+    model.add(Input((11, 3)))
+    model.add(Conv1D(5, 9))
     model.compile()
     return model
 
@@ -37,7 +38,7 @@ def model():
         ('io_parallel', 'latency', 'LineBuffer'),
     ],
 )
-@pytest.mark.filterwarnings('ignore:The Keras 2 frontend is deprecated:FutureWarning')
+@pytest.mark.filterwarnings("ignore:__array__ implementation doesn't accept a copy keyword:DeprecationWarning")
 @pytest.mark.filterwarnings('error')
 def test_narrow(test_case_id, data, model, narrowset, capfd):
     """

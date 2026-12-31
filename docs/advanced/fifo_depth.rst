@@ -128,9 +128,8 @@ FIFO-Advisor is installed from its repository, and hls4ml from a source checkout
     conda activate hls4ml-fifo-advisor
     pip install --no-deps git+https://github.com/sharc-lab/fifo-advisor.git@bc49e72
     pip install .                   # in the hls4ml source directory
-    pip install tensorflow==2.14.1  # Keras 2, Python 3.11 only
+    pip install "keras>=3.10" "tensorflow<2.20"
 
-With Python 3.12, install ``"keras>=3.10" "tensorflow<2.20"`` instead of ``tensorflow==2.14.1``.
 TensorFlow 2.20 and newer cannot be used: LightningSim crashes while reading the design.
 Vitis must be on ``PATH``. The flow is tested on Ubuntu 22.04 with Vitis 2023.2.
 

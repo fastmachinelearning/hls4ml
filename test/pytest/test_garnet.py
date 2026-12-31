@@ -1,9 +1,8 @@
 from pathlib import Path
 
+import keras
 import numpy as np
 import pytest
-from tensorflow.keras.layers import Input
-from tensorflow.keras.models import Model
 
 import hls4ml
 from hls4ml.contrib.garnet import GarNet, GarNetStack
@@ -16,8 +15,8 @@ feat = 3
 
 @pytest.fixture
 def garnet_models(test_case_id):
-    x = Input(shape=(vmax, feat))
-    n = Input(shape=(1,), dtype='uint16')
+    x = keras.Input(shape=(vmax, feat))
+    n = keras.Input(shape=(1,), dtype='uint16')
     inputs = [x, n]
     outputs = GarNet(
         8,
@@ -30,7 +29,7 @@ def garnet_models(test_case_id):
         name='gar_1',
         quantize_transforms=False,
     )(inputs)
-    model = Model(inputs=inputs, outputs=outputs)
+    model = keras.Model(inputs=inputs, outputs=outputs)
     model.summary()
 
     config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vivado')
@@ -40,19 +39,17 @@ def garnet_models(test_case_id):
     config['Model']['Precision'] = 'ap_fixed<32,6>'
     config['LayerName']['gar_1']['Precision'] = {'default': 'ap_fixed<32, 6, AP_RND, AP_SAT>', 'result': 'ap_fixed<32, 6>'}
 
-    cfg = hls4ml.converters.create_config(output_dir=str(test_root_path / test_case_id), part='xc7z020clg400-1')
-    cfg['HLSConfig'] = config
-    cfg['KerasModel'] = model
-
-    hls_model = hls4ml.converters.keras_v2_to_hls(cfg)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=str(test_root_path / test_case_id), part='xc7z020clg400-1'
+    )
     hls_model.compile()
     return model, hls_model
 
 
 @pytest.fixture
 def garnet_stack_models(test_case_id):
-    x = Input(shape=(vmax, feat))
-    n = Input(shape=(1,), dtype='uint16')
+    x = keras.Input(shape=(vmax, feat))
+    n = keras.Input(shape=(1,), dtype='uint16')
     inputs = [x, n]
     outputs = GarNetStack(
         ([4, 4, 8]),
@@ -63,9 +60,9 @@ def garnet_stack_models(test_case_id):
         input_format='xn',
         output_activation=None,  # added output_activation_transform back in contrib.garnet.py
         name='gar_1',
-        quantize_transforms=None,  # this should be false, not None...fix in contrib.garnet.py
+        quantize_transforms=False,
     )(inputs)
-    model = Model(inputs=inputs, outputs=outputs)
+    model = keras.Model(inputs=inputs, outputs=outputs)
     model.summary()
 
     config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vivado')
@@ -74,11 +71,9 @@ def garnet_stack_models(test_case_id):
     config['Model']['Strategy'] = 'Latency'
     config['Model']['Precision'] = 'ap_fixed<32,6>'
     # config should now have precisions specified for ['LayerName']['gar_1']['Precision']['norm', 'aggr', etc.]
-    cfg = hls4ml.converters.create_config(output_dir=str(test_root_path / test_case_id), part='xc7z020clg400-1')
-    cfg['HLSConfig'] = config
-    cfg['KerasModel'] = model
-
-    hls_model = hls4ml.converters.keras_v2_to_hls(cfg)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=str(test_root_path / test_case_id), part='xc7z020clg400-1'
+    )
     hls_model.compile()
     return model, hls_model
 

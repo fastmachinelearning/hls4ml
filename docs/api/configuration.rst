@@ -76,7 +76,7 @@ and similar for more information on the various options. Note specifically the d
 formats between pytorch and keras (hls4ml follows keras conventions internally).
 
 .. warning::
-    Note that passing precision configurations when invoking the full model precision propagation (by default for HGQ/HGQ2 models, or when `bit_exact=True` is set for other frontends) is **not needed** and **should not be done** without understanding the implications.
+    Note that passing precision configurations when invoking the full model precision propagation (by default for HGQ2 models, or when `bit_exact=True` is set for other frontends) is **not needed** and **should not be done** without understanding the implications.
 
 One can override specific values before using the configuration:
 
@@ -125,10 +125,9 @@ It looks like this:
    ProjectName: myproject
 
    # Model section (Keras model)
-   KerasJson: keras/KERAS_3layer.json
-   KerasH5:   keras/KERAS_3layer_weights.h5 #You can also use h5 file from Keras's model.save() without supplying json file.
-   InputData: keras/KERAS_3layer_input_features.dat
-   OutputPredictions: keras/KERAS_3layer_predictions.dat
+   KerasModel: !keras_model my_model.keras
+   InputData: my_input_features.dat
+   OutputPredictions: my_predictions.dat
 
    # Backend section (Vitis backend)
    Backend: Vitis
@@ -151,8 +150,8 @@ There are a number of configuration options that you have.  Let's go through the
 
 * **OutputDir**\ : the output directory where you want your HLS project to appear
 * **ProjectName**\ : the name of the HLS project IP that is produced
-* **KerasJson/KerasH5**\ : for Keras, the model architecture and weights are stored in a ``json`` and ``h5`` file.  The path to those files is required here.
-  We also support keras model's file obtained just from ``model.save()``. In this case you can just supply the ``h5`` file in ``KerasH5:`` field.
+* **KerasModel**\ : for Keras, the model saved by Keras v3 with ``model.save()``, which the ``!keras_model`` tag loads.
+  The ``KerasJson`` and ``KerasH5`` fields, which gave Keras v2 models as ``json`` and ``h5`` files, are no longer supported.
 * **InputData/OutputPredictions**\ : path to your input/predictions of the model. If none is supplied, then hls4ml will create artificial data for simulation. The data used above in the example can be found `here <https://cernbox.cern.ch/index.php/s/2LTJVVwCYFfkg59>`__. We also support ``npy`` data files. We welcome suggestions on more input data types to support.
 
 The backend-specific section of the configuration depends on the backend. You can get a starting point for the necessary settings using, for example, ``hls4ml.backends.get_backend('Vitis').create_initial_config()``.

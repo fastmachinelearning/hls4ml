@@ -12,10 +12,11 @@ import hls4ml.cli
 test_root_path = Path(__file__).parent
 
 
-def test_keras2_frontend_deprecation_warning(test_case_id):
-    model = tf.keras.models.Sequential([Dense(4, input_shape=(8,))])
-    with pytest.warns(FutureWarning, match='Keras 2 frontend is deprecated'):
-        hls4ml.converters.convert_from_keras_model(model, backend='Vitis', output_dir=str(test_root_path / test_case_id))
+def test_keras2_models_rejected():
+    with pytest.raises(ValueError, match='KerasJson and KerasH5 are no longer supported'):
+        hls4ml.converters.convert_from_config({'KerasJson': 'model.json', 'KerasH5': 'model_weights.h5'})
+    with pytest.raises(ValueError, match='Keras 2 model configurations'):
+        hls4ml.utils.config_from_keras_model({'class_name': 'Sequential', 'config': {'layers': []}})
 
 
 @pytest.mark.parametrize('backend', ['Vivado', 'VivadoAccelerator', 'Vitis'])

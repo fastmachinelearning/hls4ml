@@ -1,8 +1,8 @@
 from pathlib import Path
 
+import keras
 import numpy as np
 import pytest
-from tensorflow.keras.models import model_from_json
 
 import hls4ml
 
@@ -21,7 +21,7 @@ def keras_model():
     model_path = example_model_path / 'keras/KERAS_conv1d_small.json'
     with model_path.open('r') as f:
         jsons = f.read()
-    model = model_from_json(jsons)
+    model = keras.models.model_from_json(jsons, custom_objects={'Model': keras.Model})
     model.load_weights(example_model_path / 'keras/KERAS_conv1d_small_weights.h5')
     return model
 

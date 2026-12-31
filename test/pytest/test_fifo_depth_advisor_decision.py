@@ -21,8 +21,8 @@ from hls4ml.backends.vitis_unified.passes import fifo_depth_optimization_advisor
 from hls4ml.backends.vitis_unified.passes.fifo_advisor import hls_app, ls_compat, sweep
 
 ADVISOR_FLOW = 'vitisunified:fifo_depth_optimization_advisor'
-INTER = ['layer2_out', 'layer4_out', 'layer5_out', 'layer7_out']
-WRAPPER = [('stream_in0_x', 256, 128), ('stream_out0_layer8_out', 320, 128)]
+INTER = ['layer2_out', 'layer3_out', 'layer4_out', 'layer5_out']
+WRAPPER = [('stream_in0_x', 256, 128), ('stream_out0_layer6_out', 320, 128)]
 
 
 class EvalResult:
@@ -187,12 +187,12 @@ def test_depth2_better_than_depth1_defaults_is_applied(run_advisor):
 
 
 def test_min_latency_selection_is_applied(run_advisor):
-    # A deeper layer4_out saves another 30 cycles at the cost of one BRAM; min_latency should take it.
+    # A deeper layer3_out saves another 30 cycles at the cost of one BRAM; min_latency should take it.
     def cost(d):
-        deep = d['layer4_out'] >= 64
+        deep = d['layer3_out'] >= 64
         return 200 - 20 * sum(d[n] >= 2 for n in INTER) - 30 * deep, 33 + deep
 
-    deeper = dict.fromkeys(INTER, 2) | {'layer4_out': 64}
+    deeper = dict.fromkeys(INTER, 2) | {'layer3_out': 64}
     result = run_advisor(spec(), cost, proposals=[deeper], selection='min_latency')
     assert result.depths == deeper
 
@@ -210,20 +210,20 @@ def test_fifo_without_traced_width_is_reported(run_advisor):
         return 74, 33
 
     result = run_advisor(spec(width=0), cost)
-    assert any('no width was traced' in w and 'layer5_out' in w for w in result.warnings), result.warnings
+    assert any('no width was traced' in w and 'layer4_out' in w for w in result.warnings), result.warnings
 
 
 def test_stream_missing_from_trace_is_reported(run_advisor):
-    # layer5_out does not appear in the trace; it should keep its depth, be reported and stay in fifo_depths.json.
+    # layer4_out does not appear in the trace; it should keep its depth, be reported and stay in fifo_depths.json.
     def cost(d):
         return 200 - 20 * sum(d.get(n, 1) >= 2 for n in INTER), 33
 
-    result = run_advisor(spec(names=[n for n in INTER if n != 'layer5_out']), cost)
-    assert result.depths['layer5_out'] == 1
-    assert any('layer5_out' in w for w in result.warnings), result.warnings
+    result = run_advisor(spec(names=[n for n in INTER if n != 'layer4_out']), cost)
+    assert result.depths['layer4_out'] == 1
+    assert any('layer4_out' in w for w in result.warnings), result.warnings
     # the model's input and output are function arguments, never FIFOs in the trace
-    assert not any("'x'" in w or 'layer8_out' in w for w in result.warnings), result.warnings
-    assert result.depths_file['layer5_out'] == {'initial': 1, 'optimized': 1}
+    assert not any("'x'" in w or 'layer6_out' in w for w in result.warnings), result.warnings
+    assert result.depths_file['layer4_out'] == {'initial': 1, 'optimized': 1}
 
 
 def test_tie_with_defaults_keeps_defaults(run_advisor):
@@ -237,8 +237,8 @@ def test_tie_with_defaults_keeps_defaults(run_advisor):
 
 def test_analyze_solution_front_and_selection(monkeypatch):
     def cost(d):
-        lat = 200 - 20 * sum(d[n] >= 2 for n in INTER) - (30 if d['layer4_out'] >= 64 else 0)
-        return lat, 33 + (d['layer4_out'] >= 64)
+        lat = 200 - 20 * sum(d[n] >= 2 for n in INTER) - (30 if d['layer3_out'] >= 64 else 0)
+        return lat, 33 + (d['layer3_out'] >= 64)
 
     env = ToyEnv(spec(), cost)
     main = types.ModuleType('fifo_advisor.main')
@@ -250,7 +250,7 @@ def test_analyze_solution_front_and_selection(monkeypatch):
     monkeypatch.setitem(sys.modules, 'fifo_advisor', types.ModuleType('fifo_advisor'))
     monkeypatch.setitem(sys.modules, 'fifo_advisor.main', main)
     monkeypatch.setitem(sys.modules, 'fifo_advisor.opt_env', opt_env)
-    deeper = dict.fromkeys(INTER, 2) | {'layer4_out': 64}
+    deeper = dict.fromkeys(INTER, 2) | {'layer3_out': 64}
     dup = dict.fromkeys(INTER, 2)
     monkeypatch.setattr(sweep, '_solver_classes', lambda: {'heuristic': fixed_points([deeper, dup])})
 

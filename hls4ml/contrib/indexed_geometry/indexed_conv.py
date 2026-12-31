@@ -39,12 +39,12 @@ Output (to next layer):              ``[n_pixels, n_features_out]``             
 
 import os
 
+import keras
 import numpy as np
 
 import hls4ml.backends.template
-import hls4ml.converters
 import hls4ml.model.layers
-from hls4ml.converters.keras_v2_to_hls import get_weights_data
+from hls4ml.converters.keras_v3 import KerasV3LayerHandler
 from hls4ml.model.attributes import TypeAttribute
 
 
@@ -113,17 +113,17 @@ class HIndexedConv2D(hls4ml.model.layers.Layer):
         )
 
 
-def parse_indexed_convolution_layer(keras_layer, input_names, input_shapes, data_reader):
+def parse_indexed_convolution_layer(keras_layer, in_tensors):
     """
-    Translate a Keras ``IndexedConvolutionLayer`` config dict into an hls4ml
-    layer attribute dict and extract the convolution weights.
+    Translate a Keras ``IndexedConvolutionLayer`` into an hls4ml layer
+    attribute dict and extract the convolution weights.
 
     The Conv2D kernel stored in the Keras layer has shape
     ``(1, K, C_in, C_out)``. Slice ``[0]`` is extracted, transposed to
     ``(C_out, K, C_in)``, and flattened. This layout matches the inner-loop
     indexing in ``nnet_indexed_conv.h``.
     """
-    cfg = keras_layer['config']
+    cfg = keras_layer.get_config()
 
     if cfg.get('use_3d_conv', False):
         raise NotImplementedError(
@@ -135,21 +135,14 @@ def parse_indexed_convolution_layer(keras_layer, input_names, input_shapes, data
     layer['name'] = cfg['name']
     layer['n_features_out'] = int(cfg['filters'])
 
-    if input_names is not None:
-        layer['inputs'] = input_names
-
-    in_shape = list(input_shapes[0])
-    if in_shape and in_shape[0] is None:
-        in_shape = in_shape[1:]
+    in_shape = list(in_tensors[0].shape[1:])
 
     assert len(in_shape) == 3, (
         f'IndexedConvolutionLayer parser expects 3D input [n_pixels, n_neighbors, n_features_in], got {in_shape}.'
     )
 
-    n_pixels = in_shape[0]
     n_neighbors_in = in_shape[1]
     n_features_in = in_shape[2]
-    n_features_out = layer['n_features_out']
 
     # Stored so the config template can read these without inspecting
     # the node's actual input Variable shape, which is 2D (flattened)
@@ -157,9 +150,8 @@ def parse_indexed_convolution_layer(keras_layer, input_names, input_shapes, data
     layer['n_neighbors_in'] = int(n_neighbors_in)
     layer['n_features_in'] = int(n_features_in)
 
-    kernel, bias = get_weights_data(data_reader, cfg['name'], ['kernel', 'bias'])  # (1, K, C_in, C_out), (C_out,)
-    if kernel is None or bias is None:
-        raise ValueError(f"IndexedConvolutionLayer '{cfg['name']}': kernel or bias weights not found in the model.")
+    kernel = keras.ops.convert_to_numpy(keras_layer.conv.kernel)  # (1, K, C_in, C_out)
+    bias = keras.ops.convert_to_numpy(keras_layer.conv.bias)  # (C_out,)
 
     # weight_data_stream layout: (K, C_out, C_in), matching the weight indexing of
     # nnet::dense_resource (weights[out_index * n_in + in_index]), which is the
@@ -173,8 +165,14 @@ def parse_indexed_convolution_layer(keras_layer, input_names, input_shapes, data
     layer['weight_quantizer'] = None
     layer['bias_quantizer'] = None
 
-    out_shape = [None, n_pixels, n_features_out]
-    return layer, out_shape
+    return layer
+
+
+class IndexedConvolutionHandler(KerasV3LayerHandler):
+    handles = ('IndexedConvolutionLayer',)
+
+    def handle(self, layer, in_tensors, out_tensors):
+        return parse_indexed_convolution_layer(layer, in_tensors)
 
 
 _indexed_conv_config_template = """\
@@ -278,11 +276,7 @@ class HIndexedConv2DFunctionTemplate(hls4ml.backends.template.FunctionCallTempla
 
 
 def _register():
-    from hls4ml.converters.keras_v2_to_hls import layer_handlers
     from hls4ml.model.layers import layer_map
-
-    if 'IndexedConvolutionLayer' not in layer_handlers:
-        hls4ml.converters.register_keras_v2_layer_handler('IndexedConvolutionLayer', parse_indexed_convolution_layer)
 
     if 'IndexedConvolutionLayer' not in layer_map:
         hls4ml.model.layers.register_layer('IndexedConvolutionLayer', HIndexedConv2D)

@@ -21,7 +21,7 @@ documents in this directory, which are written to be true anywhere.
 ## Python environment
 
 - Interpreter: <!-- path, version, and whether hls4ml is installed editable -->
-- Optional extras installed: <!-- keras-v3, onnx, profiling, da, hgq, ... -->
+- Optional extras installed: <!-- keras-v3, onnx, profiling, da, hgq2, ... -->
 - Frontend backend variable: <!-- e.g. KERAS_BACKEND=tensorflow -->
 - How to add a package here: <!-- pip/uv command, and any cache or temp directory the site requires -->
 - Directories to avoid running Python from: <!-- anything containing the hls4ml checkout -->

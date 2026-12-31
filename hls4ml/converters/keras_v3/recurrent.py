@@ -1,5 +1,6 @@
 import typing
 from collections.abc import Sequence
+from typing import Any
 
 import numpy as np
 
@@ -52,8 +53,9 @@ class RecurentHandler(KerasV3LayerHandler):
         config['weight_data'] = self.load_weight(layer.cell, 'kernel')
         config['recurrent_weight_data'] = self.load_weight(layer.cell, 'recurrent_kernel')
 
+        is_gru = isinstance(layer.cell, keras.layers.GRUCell)
         if layer.use_bias:
-            if isinstance(layer, keras.layers.GRU):
+            if is_gru:
                 bias = self.load_weight(layer.cell, 'bias')
                 if layer.reset_after:
                     config['bias_data'] = bias[0]
@@ -67,22 +69,25 @@ class RecurentHandler(KerasV3LayerHandler):
         else:
             d_out = config['weight_data'].shape[-1]
             config['bias_data'] = np.zeros((d_out,), dtype=np.float32)
-            if isinstance(layer, keras.layers.GRU):
+            if is_gru:
                 config['recurrent_bias_data'] = np.zeros((d_out,), dtype=np.float32)
 
-        if isinstance(layer, keras.layers.GRU):
+        if is_gru:
             config['apply_reset_gate'] = 'after' if layer.reset_after else 'before'
 
-        if hasattr(layer, 'activation'):
-            config['activation'] = layer.activation.__name__
-        if hasattr(layer, 'recurrent_activation'):
-            config['recurrent_activation'] = layer.recurrent_activation.__name__
+        for name in ('activation', 'recurrent_activation'):
+            if hasattr(layer, name):
+                config.update(self.activation_config(layer, name))
 
         _config = {}
         _config.update(self.default_config)
         _config.update(config)
 
         return (_config,)
+
+    def activation_config(self, layer: 'keras.Layer', name: str) -> dict[str, Any]:
+        """The attributes of the activation ``name`` of the layer, ``activation`` or ``recurrent_activation``."""
+        return {name: getattr(layer, name).__name__}
 
 
 class BidirectionalHandler(KerasV3LayerHandler):

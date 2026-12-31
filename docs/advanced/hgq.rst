@@ -3,7 +3,7 @@ High Granularity Quantization (HGQ2)
 ======================================
 
 .. note::
-   New projects are encouraged to use ``HGQ2`` instead of the original ``HGQ`` (doc page moved `here <./hgq1.html>`_).
+   ``hls4ml`` 1.4.0 is the last release that converts models made with the original ``HGQ``, which is based on Keras v2.
    HGQ2 is a major improvement over HGQ with more supported layers, more quantizer options, and better performance. As HGQ2 moves to Keras v3, it can be used natively with ``JAX``, ``PyTorch``, and ``TensorFlow`` backends.
 
 .. image:: https://img.shields.io/badge/License-LGPLv3-blue.svg
