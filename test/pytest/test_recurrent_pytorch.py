@@ -396,6 +396,39 @@ def test_rnn_sequence_output(test_case_id, rnn_cls, backend):
     np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=0, atol=2e-2)
 
 
+@pytest.mark.parametrize('rnn_cls', [nn.GRU, nn.LSTM], ids=['gru', 'lstm'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+def test_rnn_weight_types_catapult(test_case_id, rnn_cls, io_type):
+    """The weight, the recurrent weight and their biases can each have a type of their own."""
+
+    model = SequenceModel(rnn_cls)
+    model.eval()
+
+    X_input = _quantized_random((5, n_timesteps, n_in))
+    pytorch_prediction = model(torch.Tensor(X_input)).detach().numpy()
+
+    config = config_from_pytorch_model(
+        model,
+        (None, n_timesteps, n_in),
+        channels_last_conversion='off',
+        transpose_outputs=False,
+        granularity='name',
+        default_precision='fixed<32,16>',
+    )
+    config['LayerName']['rnn']['Precision'].update(
+        weight='fixed<18,4>', recurrent_weight='fixed<17,4>', bias='fixed<16,4>', recurrent_bias='fixed<15,4>'
+    )
+    output_dir = str(test_root_path / test_case_id)
+
+    hls_model = convert_from_pytorch_model(
+        model, hls_config=config, output_dir=output_dir, backend='Catapult', io_type=io_type
+    )
+    hls_model.compile()
+
+    hls_prediction = np.reshape(hls_model.predict(X_input), pytorch_prediction.shape)
+    np.testing.assert_allclose(hls_prediction, pytorch_prediction, rtol=0, atol=2e-2)
+
+
 def test_rnn_stacked_sequence_output(test_case_id):
     model = StackedSequenceModel()
     model.eval()

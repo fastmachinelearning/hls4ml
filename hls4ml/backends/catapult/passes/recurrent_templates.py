@@ -44,7 +44,9 @@ recr_activ_config_template = """struct {type}_config{index}_recr : nnet::activ_c
 recr_config_template = """struct config{index} : nnet::{recr_type}_config {{
     typedef {accum_t.name} accum_t;
     typedef {weight_t.name} weight_t;  // Matrix
+    typedef {recurrent_weight_t.name} recurrent_weight_t;  // Matrix
     typedef {bias_t.name} bias_t;  // Vector
+    typedef {recurrent_bias_t.name} recurrent_bias_t;  // Vector
     typedef {config_mult_t1} mult_config1;
     typedef {config_mult_t2} mult_config2;
     typedef {recr_act_t} ACT_CONFIG_{RECR_TYPE};
@@ -135,6 +137,8 @@ class RecurrentConfigTemplate(LayerConfigTemplate):
         mult_params1['index'] = str(node.index) + '_1'
         mult_params1['nzeros'] = node.get_weights('weight').nzeros
         mult_params1['nonzeros'] = node.get_weights('weight').nonzeros
+        mult_params2['weight_t'] = mult_params2['recurrent_weight_t']
+        mult_params2['bias_t'] = mult_params2['recurrent_bias_t']
         mult_params2['n_in'] = n_state
         mult_params2['n_out'] = n_state + ' * %i' % n_recr_mult
         mult_params2['product_type'] = get_backend('catapult').product_type(
