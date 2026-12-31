@@ -480,6 +480,13 @@ class Reshape(Layer):
         # take care of -1 shapes
         shape = self._infer_output_shape(input_shape, target_shape)
 
+        # the shapes have no batch dimension, so their sizes differ if the reshape moves elements into or out of it
+        if np.prod(shape) != np.prod(input_shape):
+            raise NotImplementedError(
+                f'Layer {self.name}: reshaping {list(input_shape)} to {shape} changes the number of elements per sample. '
+                'Reshaping across the batch dimension is not supported.'
+            )
+
         # update the target shape with changes from above
         self.set_attr('target_shape', shape)
 

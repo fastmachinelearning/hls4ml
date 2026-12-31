@@ -873,3 +873,24 @@ def test_bnn_between_activations(test_case_id, bnn_fc_between_activations_qonnx_
     # The output is binary, with 0 for -1
     y_hls4ml = 2 * hls_model.predict(X).reshape(y_qonnx.shape) - 1
     np.testing.assert_array_equal(y_hls4ml, y_qonnx)
+
+
+def test_reshape_batch_dimension_rejected(test_case_id):
+    """A Reshape that moves elements into the batch dimension is not supported and fails with a clear error."""
+    graph = onnx.helper.make_graph(
+        [
+            onnx.helper.make_node('Reshape', ['x', 'shape'], ['reshaped'], name='reshape'),
+            onnx.helper.make_node('Relu', ['reshaped'], ['y'], name='relu'),
+        ],
+        'reshape',
+        [onnx.helper.make_tensor_value_info('x', onnx.TensorProto.FLOAT, [1, 4, 6])],
+        [onnx.helper.make_tensor_value_info('y', onnx.TensorProto.FLOAT, [4, 6])],
+        [onnx.numpy_helper.from_array(np.array([-1, 6]), 'shape')],
+    )
+    model = cleanup_model(ModelWrapper(onnx.helper.make_model(graph, opset_imports=[onnx.helper.make_opsetid('', 13)])))
+
+    with pytest.raises(NotImplementedError, match='batch dimension'):
+        config = hls4ml.utils.config_from_onnx_model(model, backend='Vitis')
+        hls4ml.converters.convert_from_onnx_model(
+            model, hls_config=config, backend='Vitis', output_dir=str(test_root_path / test_case_id)
+        )
