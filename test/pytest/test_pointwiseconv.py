@@ -169,3 +169,33 @@ def test_pointwise_config(test_case_id, strategy):
     hls_model = hls4ml.converters.convert_from_keras_model(model, hls_config=config, output_dir=output_dir)
     # Model will fail to compile if strategy was set incorrectly
     hls_model.compile()
+
+
+@pytest.mark.parametrize(
+    'backend, io_type, skip_pass',
+    [
+        ('Vivado', 'io_parallel', 'vivado:optimize_pointwise_conv'),
+        ('Vitis', 'io_stream', 'vivado:optimize_pointwise_conv'),
+        ('Altera', 'io_parallel', 'altera:optimize_pointwise_conv'),
+        ('Catapult', 'io_stream', 'catapult:optimize_pointwise_conv'),
+    ],
+)
+def test_skip_pointwise_optimizer(test_case_id, backend, io_type, skip_pass):
+    model = tf.keras.models.Sequential()
+    model.add(Conv1D(filters=4, kernel_size=(1,), input_shape=(8, 3), name='pointwise1d'))
+    model.compile(optimizer='adam', loss='mse')
+
+    X_input = np.random.rand(10, 8, 3)
+    keras_prediction = model.predict(X_input)
+
+    config = hls4ml.utils.config_from_keras_model(model, default_precision='fixed<32,16>', granularity='name')
+    config['SkipOptimizers'] = [skip_pass]
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=output_dir, io_type=io_type, backend=backend
+    )
+    assert hls_model.graph['pointwise1d'].class_name == 'Conv1D'
+
+    hls_model.compile()
+    hls_prediction = hls_model.predict(X_input).reshape(keras_prediction.shape)
+    np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0, atol=0.001)
