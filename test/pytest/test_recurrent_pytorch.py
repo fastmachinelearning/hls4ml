@@ -378,8 +378,8 @@ def _convert(model, test_case_id, backend, input_shape=(None, n_timesteps, n_in)
 
 @pytest.mark.parametrize(
     'rnn_cls,backend',
-    [(nn.GRU, 'Vivado'), (nn.LSTM, 'Vivado'), (nn.RNN, 'Vivado')],
-    ids=['gru', 'lstm', 'rnn'],
+    [(nn.GRU, 'Vivado'), (nn.GRU, 'Catapult'), (nn.LSTM, 'Vivado'), (nn.RNN, 'Vivado')],
+    ids=['gru-vivado', 'gru-catapult', 'lstm', 'rnn'],
 )
 def test_rnn_sequence_output(test_case_id, rnn_cls, backend):
     model = SequenceModel(rnn_cls)
@@ -411,14 +411,15 @@ def test_rnn_stacked_sequence_output(test_case_id):
 
 
 @pytest.mark.parametrize('state_model', [GRUStateModel, LSTMStateModel], ids=['gru', 'lstm'])
-def test_rnn_state_output(test_case_id, state_model):
+@pytest.mark.parametrize('backend', ['Vivado', 'Catapult'])
+def test_rnn_state_output(test_case_id, state_model, backend):
     model = state_model()
     model.eval()
 
     X_input = _quantized_random((5, n_timesteps, n_in))
     pytorch_prediction = model(torch.Tensor(X_input)).detach().numpy()[0]  # (num_layers, batch, hidden) -> (batch, hidden)
 
-    hls_model = _convert(model, test_case_id, 'Vivado')
+    hls_model = _convert(model, test_case_id, backend)
     assert list(hls_model.get_layers())[1].attributes['return_sequences'] is False
     hls_model.compile()
 

@@ -1,4 +1,5 @@
 import math
+import warnings
 from pathlib import Path
 
 import keras
@@ -18,10 +19,13 @@ from keras.layers import (
     Dense,
     DepthwiseConv1D,
     DepthwiseConv2D,
+    LayerNormalization,
     LeakyReLU,
     MaxPooling1D,
     MaxPooling2D,
     PReLU,
+    SeparableConv1D,
+    SeparableConv2D,
 )
 
 import hls4ml
@@ -123,6 +127,35 @@ def test_activations(test_case_id, activation_function, backend, io_type):
     assert len(model.layers) + 1 == len(hls_model.get_layers())
 
     assert list(hls_model.get_layers())[2].attributes['class_name'] == activation_function.__class__.__name__
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'Catapult', 'XLS'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+def test_hard_sigmoid(test_case_id, backend, io_type):
+    if backend == 'XLS' and io_type != 'io_parallel':
+        pytest.skip(f'XLS backend only supports IOType: io_parallel, but got: {io_type}')
+    # The activation of a layer and an activation layer are converted separately
+    model = keras.Sequential(
+        [
+            keras.layers.Input((8,)),
+            Dense(8, activation='hard_sigmoid', kernel_initializer='identity'),
+            Activation('hard_sigmoid'),
+        ]
+    )
+
+    X_input = np.arange(-512, 512).reshape(128, 8) / 128
+    keras_prediction = model.predict(X_input, verbose=0)  # type: ignore
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend=backend)
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type
+    )
+    hls_model.compile()
+
+    hls_prediction = hls_model.predict(X_input)
+
+    np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0, atol=0.005)
 
 
 padds_options = ['same', 'valid']
@@ -377,6 +410,35 @@ def test_depthwise1d(test_case_id, backend, io_type):
     np.testing.assert_allclose(y_qkeras, y_hls4ml.reshape(y_qkeras.shape), rtol=1e-2, atol=0.01)  # type: ignore
 
 
+@pytest.mark.parametrize('layer_cls, input_shape', [(SeparableConv1D, (16, 3)), (SeparableConv2D, (16, 16, 3))])
+@pytest.mark.parametrize(
+    'backend, io_type',
+    [('Vivado', 'io_parallel'), ('Vitis', 'io_parallel'), ('Vitis', 'io_stream'), ('Catapult', 'io_stream')],
+)
+def test_separable(test_case_id, layer_cls, input_shape, backend, io_type):
+    """
+    Test proper handling of SeparableConv1D and SeparableConv2D.
+    """
+    X = np.random.rand(10, *input_shape)
+    X = np.round(X * 2**10) * 2**-10  # make it an exact ap_fixed<16,6>
+    model = keras.Sequential([keras.layers.Input(input_shape), layer_cls(4, kernel_size=3)])
+    model.compile()
+
+    config = hls4ml.utils.config_from_keras_model(
+        model, granularity='name', default_precision='fixed<32,12>', backend=backend
+    )
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type
+    )
+    hls_model.compile()
+
+    y_keras = model.predict(X)
+    y_hls4ml = hls_model.predict(X)
+
+    np.testing.assert_allclose(y_keras, y_hls4ml.reshape(y_keras.shape), rtol=1e-2, atol=0.01)  # type: ignore
+
+
 pooling_layers = [MaxPooling1D, MaxPooling2D, AveragePooling1D, AveragePooling2D]
 
 
@@ -628,6 +690,29 @@ def test_relu_max_value(test_case_id, backend, io_type):
     np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0, atol=0.05)
 
 
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera', 'Catapult'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+@pytest.mark.parametrize('narrow_layer', ['inp', 'act'])
+def test_selu_slope(test_case_id, narrow_layer, backend, io_type):
+    # The slope for positive inputs, 1.0507, does not fit in the input or the output type
+    model = keras.Sequential([keras.layers.Input((8,), name='inp'), Activation('selu', name='act')])
+
+    X_input = np.arange(800).reshape(100, 8) / 1024
+    keras_prediction = model.predict(X_input, verbose=0)  # type: ignore
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend=backend)
+    config['LayerName'][narrow_layer]['Precision']['result'] = 'fixed<16,1>'
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type
+    )
+    hls_model.compile()
+
+    hls_prediction = hls_model.predict(X_input)
+
+    np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0, atol=0.005)
+
+
 def test_relu_rejects_max_value_combo(test_case_id):
     model = keras.Sequential([keras.layers.Input((8,)), Dense(4), keras.layers.ReLU(max_value=6.0, negative_slope=0.1)])
     with pytest.raises(NotImplementedError, match='max_value'):
@@ -733,3 +818,246 @@ def test_random_crop_same_shape_is_noop(test_case_id):
     model = keras.Sequential([keras.layers.Input((16, 16, 3)), keras.layers.RandomCrop(16, 16)])
     hls_model = _convert_parse_only(model, test_case_id)
     assert hls_model is not None
+
+
+@pytest.mark.parametrize(
+    'axes,s0,s1',
+    [
+        ((2, 1), (3, 4), (4, 5)),
+        ((1, 2), (4, 3), (5, 4)),
+        (1, (4, 3), (4, 5)),
+        (-1, (3, 4), (5, 4)),
+        ((-1, -2), (3, 4), (4, 5)),
+    ],
+)
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('io_type', ['io_parallel'])
+def test_dot_2d(test_case_id, axes, s0, s1, backend, io_type):
+    inp1 = keras.layers.Input(s0)
+    inp2 = keras.layers.Input(s1)
+    out = keras.layers.Dot(axes=axes)([inp1, inp2])
+    model = keras.Model([inp1, inp2], out)
+
+    X1 = np.random.rand(2, *s0).astype('float32')
+    X2 = np.random.rand(2, *s1).astype('float32')
+    keras_prediction = model.predict([X1, X2], verbose=0)
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', default_precision='ap_fixed<16,6>')
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type
+    )
+    hls_model.compile()
+
+    hls_prediction = np.reshape(hls_model.predict([X1, X2]), keras_prediction.shape)
+    np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0, atol=0.02)
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('io_type', ['io_parallel'])
+def test_dot_2d_then_dense(test_case_id, backend, io_type):
+    inp1 = keras.layers.Input((3, 4))
+    inp2 = keras.layers.Input((4, 5))
+    dot = keras.layers.Dot(axes=(2, 1))([inp1, inp2])
+    out = Dense(2)(dot)
+    model = keras.Model([inp1, inp2], out)
+
+    X1 = np.random.rand(2, 3, 4).astype('float32')
+    X2 = np.random.rand(2, 4, 5).astype('float32')
+    keras_prediction = model.predict([X1, X2], verbose=0)
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', default_precision='ap_fixed<16,6>')
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type
+    )
+    hls_model.compile()
+
+    hls_prediction = np.reshape(hls_model.predict([X1, X2]), keras_prediction.shape)
+    np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0, atol=0.02)
+
+
+def test_dot_rejects_unsupported_rank(test_case_id):
+    inp1 = keras.layers.Input((2, 3, 4))
+    inp2 = keras.layers.Input((2, 4, 5))
+    out = keras.layers.Dot(axes=(3, 2))([inp1, inp2])
+    model = keras.Model([inp1, inp2], out)
+    with pytest.raises(NotImplementedError, match='rank-2 or rank-3'):
+        _convert_parse_only(model, test_case_id)
+
+
+def test_dot_rejects_batch_axis(test_case_id):
+    inp1 = keras.layers.Input((3, 4))
+    inp2 = keras.layers.Input((3, 4))
+    out = keras.layers.Dot(axes=0)([inp1, inp2])
+    model = keras.Model([inp1, inp2], out)
+    with pytest.raises(NotImplementedError, match='batch axis'):
+        _convert_parse_only(model, test_case_id)
+
+
+@pytest.mark.parametrize('layer_cls', [keras.layers.LSTM, keras.layers.GRU], ids=['LSTM', 'GRU'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+def test_catapult_rnn_name_granularity(test_case_id, layer_cls, io_type):
+    keras.utils.set_random_seed(0)
+    model = keras.Sequential([keras.layers.Input((5, 3)), layer_cls(4, return_sequences=True)])
+
+    rng = np.random.default_rng(0)
+    X_input = rng.random((2, 5, 3), dtype='float32')
+    keras_prediction = model.predict(X_input, verbose=0)  # type: ignore
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', default_precision='fixed<32,16>')
+    config['LayerName'][model.layers[0].name]['Precision']['result'] = 'fixed<24,12>'
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=output_dir, backend='Catapult', io_type=io_type
+    )
+    hls_model.compile()
+
+    hls_prediction = np.reshape(hls_model.predict(X_input), keras_prediction.shape)
+    np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0.0, atol=0.02)
+
+
+def test_keras3_no_keras2_deprecation_warning(test_case_id):
+    """Keras 3 models do not use the deprecated Keras 2 frontend, although its layer handlers serve as a fallback."""
+    model = keras.Sequential([keras.layers.Input((8,)), keras.layers.Dense(4)])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        hls4ml.converters.convert_from_keras_model(model, backend='Vitis', output_dir=str(test_root_path / test_case_id))
+    assert not [w for w in caught if 'Keras 2 frontend is deprecated' in str(w.message)]
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Catapult', 'Altera'])
+def test_prelu_shared_axes(test_case_id: str, backend: str):
+    model = keras.Sequential([keras.layers.Input((4, 4, 3)), PReLU(shared_axes=[1, 2])])
+    model.layers[-1].set_weights([np.array([[[0.1, 0.6, 0.9]]])])
+    X_input = (np.random.default_rng(0).random((2, 4, 4, 3)) * 2 - 1).astype('float32')
+    keras_prediction = np.asarray(model.predict(X_input, verbose=0))  # type: ignore
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', default_precision='fixed<32,12>')
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(model, hls_config=config, output_dir=output_dir, backend=backend)
+    hls_model.compile()
+
+    # only Vivado and Vitis store one weight per channel
+    if backend in ('Vivado', 'Vitis'):
+        prelu = next(layer for layer in hls_model.get_layers() if layer.class_name == 'PReLU')
+        assert prelu.get_weights('param').data.size == 3
+    hls_prediction = np.reshape(hls_model.predict(X_input), keras_prediction.shape)
+    np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0.0, atol=0.01)
+
+
+def test_prelu_shared_axes_dynamic_shape():
+    """A dynamic shared dimension must still reach the Input layer's error"""
+    model = keras.Sequential([keras.layers.Input((None, 3)), keras.layers.PReLU(shared_axes=[1])])
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend='Vivado')
+
+    with pytest.raises(RuntimeError, match='None in shape'):
+        hls4ml.converters.convert_from_keras_model(
+            model, hls_config=config, output_dir=str(test_root_path / 'hls4mlprj_keras_v3_prelu_dynamic'), backend='Vivado'
+        )
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize(
+    'shape1, shape2',
+    [
+        ((2, 2, 3), (2, 2, 1)),
+        ((2, 2, 3), (2, 1, 3)),
+        ((2, 2, 3), (2, 1, 1)),
+        ((2, 2, 3), (1, 1, 3)),
+        ((2, 2, 3), (3,)),
+        ((2, 1, 3), (1, 2, 1)),
+        ((2, 1, 3), (1, 2, 3)),
+    ],
+)
+@pytest.mark.parametrize('swap_inputs', [False, True])
+def test_merge_broadcast_io_parallel(test_case_id, backend, shape1, shape2, swap_inputs):
+    inputs = [keras.layers.Input(shape1), keras.layers.Input(shape2)]
+    data = [np.arange(1, 2 * np.prod(shape) + 1).reshape(2, *shape) / 8 for shape in (shape1, shape2)]
+    data[1] *= 2
+    if swap_inputs:
+        inputs, data = inputs[::-1], data[::-1]
+    model = keras.Model(inputs, keras.layers.Subtract()(inputs))
+
+    config = hls4ml.utils.config_from_keras_model(model, default_precision='fixed<32,16>', granularity='name')
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend=backend, io_type='io_parallel'
+    )
+    hls_model.compile()
+
+    padded = [x.reshape(2, *(1,) * (4 - x.ndim), *x.shape[1:]) for x in data]  # align ranks as Keras does
+    expected = padded[0] - padded[1]
+    np.testing.assert_array_equal(hls_model.predict(data).reshape(expected.shape), expected)
+
+
+def test_merge_broadcast_io_stream_rejected(test_case_id):
+    inputs = [keras.layers.Input((2, 1, 3)), keras.layers.Input((1, 2, 3))]
+    model = keras.Model(inputs, keras.layers.Add()(inputs))
+    with pytest.raises(NotImplementedError, match='Merge with io_stream'):
+        hls4ml.converters.convert_from_keras_model(
+            model, output_dir=str(test_root_path / test_case_id), backend='Vitis', io_type='io_stream'
+        )
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+def test_layernorm_input_range(test_case_id, backend):
+    """Inputs whose sums or variance are well above 1 were saturated or clipped to the end of the lookup table."""
+    model = keras.Sequential([keras.layers.Input((4, 64)), LayerNormalization()])
+    scale = np.array([0.25, 0.5, 1, 4, 8], dtype='float32')[:, None, None]
+    X_input = np.random.default_rng(0).standard_normal((5, 4, 64)).astype('float32') * scale
+    X_input = np.ascontiguousarray(np.concatenate([X_input, X_input + 3]))
+
+    config = hls4ml.utils.config_from_keras_model(
+        model, granularity='name', default_precision='fixed<32,16>', backend=backend
+    )
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend=backend
+    )
+    hls_model.compile()
+
+    keras_prediction = keras.ops.convert_to_numpy(model(X_input))
+    hls_prediction = np.reshape(hls_model.predict(X_input), keras_prediction.shape)
+    np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0.0, atol=5e-2)
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+@pytest.mark.parametrize('granularity', ['model', 'name'])
+@pytest.mark.parametrize(
+    'n_in, precision, accum', [(16, 'fixed<16,6>', (25, 15)), (64, 'fixed<16,6>', (27, 17)), (16, 'fixed<8,3>', (14, 9))]
+)
+def test_layernorm_accum_from_input(test_case_id, backend, granularity, n_in, precision, accum):
+    """The accumulator holds the largest sum of squared differences that inputs of the given type can reach."""
+    model = keras.Sequential([keras.layers.Input((4, n_in)), LayerNormalization(name='ln')])
+    config = hls4ml.utils.config_from_keras_model(
+        model, granularity=granularity, default_precision=precision, backend=backend
+    )
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend=backend
+    )
+    hls_model.compile()
+
+    accum_t = hls_model.graph['ln'].get_attr('accum_t').precision
+    assert (accum_t.width, accum_t.integer) == accum
+
+    # Half of the inputs at each end of the input range give the largest variance
+    X_input = np.where(np.arange(n_in) % 2 == 0, -31.5, 31.5).astype('float32') * np.ones((2, 4, 1), dtype='float32')
+    if precision == 'fixed<8,3>':
+        X_input /= 8
+    keras_prediction = keras.ops.convert_to_numpy(model(X_input))
+    hls_prediction = np.reshape(hls_model.predict(X_input), keras_prediction.shape)
+    np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0.0, atol=5e-2)
+
+
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis'])
+def test_layernorm_config_types(test_case_id, backend):
+    """The table type given for the layer was ignored."""
+    model = keras.Sequential([keras.layers.Input((4, 16)), LayerNormalization(name='ln')])
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend=backend)
+    config['LayerName']['ln']['Precision'] = {'table': 'ufixed<18,8>', 'accum': 'fixed<24,12>'}
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=str(test_root_path / test_case_id), backend=backend
+    )
+
+    layer = next(layer for layer in hls_model.get_layers() if layer.class_name == 'LayerNormalization')
+    assert layer.get_attr('table_t').precision == hls_model.config.backend.convert_precision_string('ufixed<18,8>')
+    assert layer.get_attr('accum_t').precision == hls_model.config.backend.convert_precision_string('fixed<24,12>')

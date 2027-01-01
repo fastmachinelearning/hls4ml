@@ -42,17 +42,32 @@ class MergeHandler(KerasV3LayerHandler):
                 op = f'Concatenate{rank}d'
                 config['axis'] = layer.axis
             case 'Dot':
-                msg = (
-                    'Dot product only supported flatten tensors, got input shapes'
-                    f'{in_tensors[0].shape} and {in_tensors[1].shape} for layer {layer.name}.'
-                )
-                assert all(len(t.shape) == 2 for t in in_tensors), msg
-                assert in_tensors[0].shape[1] == in_tensors[1].shape[1], f'Input shape mismatch for layer {layer.name}.'
                 if getattr(layer, 'normalize', False):
                     raise NotImplementedError(f'Layer {layer.name}: Dot with normalize=True is not supported.')
-                class_name = 'Dot'
-                op = 'dot1d'
-                config['axes'] = layer.axes
+                if all(len(t.shape) == 2 for t in in_tensors):
+                    assert in_tensors[0].shape[1] == in_tensors[1].shape[1], f'Input shape mismatch for layer {layer.name}.'
+                    class_name = 'Dot'
+                    op = 'dot1d'
+                    config['axes'] = layer.axes
+                elif all(len(t.shape) == 3 for t in in_tensors):
+                    axes = (layer.axes, layer.axes) if isinstance(layer.axes, int) else layer.axes
+                    ax0, ax1 = (axis % 3 for axis in axes)
+                    if 0 in (ax0, ax1):
+                        raise NotImplementedError(f'Layer {layer.name}: Dot over the batch axis is not supported.')
+                    inp0 = 'ji' if ax0 == 1 else 'ij'
+                    inp1 = 'jk' if ax1 == 1 else 'kj'
+                    return {
+                        'class_name': 'Einsum',
+                        'equation': f'{inp0},{inp1}->ik',
+                        'inp0_shape': in_tensors[0].shape[1:],
+                        'inp1_shape': in_tensors[1].shape[1:],
+                        'out_shape': out_tensors[0].shape[1:],
+                    }
+                else:
+                    raise NotImplementedError(
+                        'Dot product only supported for rank-2 or rank-3 tensors, got input shapes '
+                        f'{in_tensors[0].shape} and {in_tensors[1].shape} for layer {layer.name}.'
+                    )
             case _:
                 class_name = 'Merge'
 

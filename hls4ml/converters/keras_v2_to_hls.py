@@ -1,4 +1,5 @@
 import json
+import warnings
 
 import h5py
 
@@ -122,6 +123,9 @@ def get_weights_data(data_reader, layer_name, var_name):
 
 layer_handlers = {}
 
+# Layers that apply their activation themselves
+recurrent_layers = ['SimpleRNN', 'LSTM', 'GRU', 'QSimpleRNN', 'QLSTM', 'QGRU', 'Bidirectional']
+
 
 def get_layer_handlers():
     return layer_handlers
@@ -241,8 +245,6 @@ def parse_keras_model(model_arch, reader):
         'UnaryLUT',
         'HGQ>UnaryLUT',
     ]
-    # Recurrent layers
-    recurrent_layers = ['SimpleRNN', 'LSTM', 'GRU', 'QSimpleRNN', 'QLSTM', 'QGRU', 'Bidirectional']
     # All supported layers
     supported_layers = get_supported_keras_layers() + skip_layers
 
@@ -347,6 +349,12 @@ def parse_keras_model(model_arch, reader):
 
 
 def keras_v2_to_hls(config):
+    warnings.warn(
+        'The Keras 2 frontend is deprecated and will be removed after hls4ml 1.4.0. Convert the model with Keras 3 '
+        'instead, using QKeras v3 for QKeras models and HGQ2 for HGQ models.',
+        FutureWarning,
+        stacklevel=2,
+    )
     model_arch, reader = get_model_arch(config)
     layer_list, input_layers, output_layers, _ = parse_keras_model(model_arch, reader)
     return ModelGraph.from_layer_list(config, layer_list, input_layers, output_layers)

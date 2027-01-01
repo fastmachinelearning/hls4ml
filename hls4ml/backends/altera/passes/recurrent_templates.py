@@ -1,4 +1,10 @@
-from hls4ml.backends.altera.altera_template import ParameterConfigTemplate, StreamFunctionCallTemplate, TaskSequenceTemplate
+from hls4ml.backends.altera.altera_template import (
+    ParameterConfigTemplate,
+    StreamFunctionCallTemplate,
+    TaskSequenceTemplate,
+    activation_table_cpp,
+    constant_parameters_cpp,
+)
 from hls4ml.backends.altera.passes.external_parameters import get_parameter_types, has_external_parameters
 from hls4ml.backends.backend import get_backend
 from hls4ml.backends.template import FunctionCallTemplate, LayerConfigTemplate
@@ -62,7 +68,9 @@ activ_config_template = """struct {type}_config{index} : nnet::activ_config {{
     static const unsigned io_type = nnet::{iotype};
     static const unsigned reuse_factor = {reuse};
     typedef {table_t.name} table_t;
+{activation_table}
 }};\n"""
+
 
 ################################################
 # GRU Template
@@ -80,7 +88,7 @@ gru_config_template = """struct config{index} : nnet::gru_config {{
     typedef {bias_t.name} bias_t;
     typedef {recurrent_weight_t.name} recurrent_weight_t;
     typedef {recurrent_bias_t.name} recurrent_bias_t;
-
+{constant_parameters}
     typedef {config_mult_x} mult_config_x;
     typedef {config_mult_h} mult_config_h;
 
@@ -101,14 +109,23 @@ gru_function_template = 'nnet::gru<{input_t}, {output_t}, {config}>({input}, {ou
 gru_function_initial_state_template = (
     'nnet::gru_init_state<{input_t}, {h_t}, {output_t}, {config}>({input}, {init_state}, {output}, {w}, {wr}, {b}, {br});'
 )
-gru_task_sequence_template = 'task_sequence<nnet::gru_stream<{input_pipe}, {output_pipe}, {config}>> {name};'
-gru_stream_function_template = '{name}.async({w}, {wr}, {b}, {br});'
+gru_task_sequence_template = (
+    'task_sequence<nnet::constant_parameter_task<nnet::gru_stream<{input_pipe}, {output_pipe}, {config}>, '
+    '{config}::weights, {config}::recurrent_weights, {config}::bias, {config}::recurrent_bias>> {name};'
+)
+gru_stream_function_template = '{name}.async();'
 
 gru_external_task_sequence_template = (
     'task_sequence<nnet::external_parameter_task<nnet::gru_stream<{input_pipe}, {output_pipe}, {config}>, '
     '{param_types}>> {name};'
 )
 gru_external_stream_function_template = '{name}.async(mode, {w}, {wr}, {b}, {br});'
+gru_constant_parameters = {
+    'weights': 'weight',
+    'recurrent_weights': 'recurrent_weight',
+    'bias': 'bias',
+    'recurrent_bias': 'recurrent_bias',
+}
 
 
 class GRUConfigTemplate(ParameterConfigTemplate):
@@ -132,6 +149,7 @@ class GRUConfigTemplate(ParameterConfigTemplate):
         params['act_t'] = '{}_config{}'.format(node.get_attr('activation'), str(node.index) + '_act')
         params['act_recurrent_t'] = '{}_config{}'.format(node.get_attr('recurrent_activation'), str(node.index) + '_rec_act')
         params['pytorch'] = 'true' if node.get_attr('pytorch', False) else 'false'
+        params['constant_parameters'] = constant_parameters_cpp(node, gru_constant_parameters)
         gru_config = self.gru_template.format(**params)
 
         # Activation is on candidate hidden state, dimensionality (1, n_units)
@@ -139,6 +157,7 @@ class GRUConfigTemplate(ParameterConfigTemplate):
         act_params['type'] = node.get_attr('activation')
         act_params['n_in'] = node.get_attr('n_out')
         act_params['index'] = str(node.index) + '_act'
+        act_params['activation_table'] = activation_table_cpp(node)
         act_config = self.act_template.format(**act_params)
 
         # Recurrent activation is on reset and update gates (therefore x2), dimensionality (1, n_units)
@@ -146,6 +165,7 @@ class GRUConfigTemplate(ParameterConfigTemplate):
         recr_act_params['type'] = node.get_attr('recurrent_activation')
         recr_act_params['n_in'] = str(node.get_attr('n_out')) + ' * 2'
         recr_act_params['index'] = str(node.index) + '_rec_act'
+        recr_act_params['activation_table'] = activation_table_cpp(node, 'recurrent_activation')
         recr_act_config = self.recr_act_template.format(**recr_act_params)
 
         # Multiplication config for matrix multiplications of type Wx (reset, update and candidate states)
@@ -290,12 +310,14 @@ class LSTMConfigTemplate(LayerConfigTemplate):
         act_params['type'] = node.get_attr('activation')
         act_params['n_in'] = node.get_attr('n_out')
         act_params['index'] = str(node.index) + '_act'
+        act_params['activation_table'] = activation_table_cpp(node)
         act_config = self.act_template.format(**act_params)
 
         recr_act_params = self._default_config_params(node)
         recr_act_params['type'] = node.get_attr('recurrent_activation')
         recr_act_params['n_in'] = node.get_attr('n_out')
         recr_act_params['index'] = str(node.index) + '_rec_act'
+        recr_act_params['activation_table'] = activation_table_cpp(node, 'recurrent_activation')
         recr_act_config = self.recr_act_template.format(**recr_act_params)
 
         return act_config + '\n' + recr_act_config + '\n' + lstm_config
@@ -394,12 +416,14 @@ class SimpleRNNConfigTemplate(LayerConfigTemplate):
         act_params['type'] = node.get_attr('activation')
         act_params['n_in'] = node.get_attr('n_out')
         act_params['index'] = str(node.index) + '_act'
+        act_params['activation_table'] = activation_table_cpp(node)
         act_config = self.act_template.format(**act_params)
 
         recr_act_params = self._default_config_params(node)
         recr_act_params['type'] = node.get_attr('recurrent_activation')
         recr_act_params['n_in'] = node.get_attr('n_out')
         recr_act_params['index'] = str(node.index) + '_rec_act'
+        recr_act_params['activation_table'] = activation_table_cpp(node, 'recurrent_activation')
         recr_act_config = self.recr_act_template.format(**recr_act_params)
 
         return act_config + '\n' + recr_act_config + '\n' + simple_rnn_config

@@ -1,6 +1,7 @@
 from collections.abc import Sequence
 from math import prod
 from typing import TYPE_CHECKING, Any
+from warnings import warn
 
 import numpy as np
 
@@ -29,6 +30,17 @@ def extract_fixed_quantizer_config(q, tensor: 'KerasTensor', is_input: bool) -> 
     k, B, I = k, k + i + f, k + i  # type: ignore
     k, B, I = ops.convert_to_numpy(k), ops.convert_to_numpy(B), ops.convert_to_numpy(I)
     I = np.where(B > 0, I, 0)  # type: ignore
+
+    # A channel can be trained down to a negative total width. Clamp to 0, not 1: B == 0 is the
+    # constant-zero encoding generate_mask_fn understands, while B == 1 would bring the channel
+    # back as a live 1-bit one. I is legitimately negative and already zeroed for these above.
+    if np.any(B < 0):
+        warn(
+            f'Quantizer {q.name} has {int(np.sum(B < 0))} channel(s) with total bitwidth < 0; '
+            'treating them as constant zero.',
+            stacklevel=2,
+        )
+    B = np.maximum(B, 0)
 
     if np.size(k) != 1:
         k = np.broadcast_to(k.astype(np.int16), (1,) + shape)  # type: ignore

@@ -128,12 +128,14 @@ class KerasV3HandlerDispatcher:
         allow_v2_fallback=False,
         allow_da_fallback=False,
         v2_layer_handlers=None,
+        backend=None,
     ):
         pass
         self.allow_da_fallback = allow_da_fallback
         self.allow_v2_fallback = allow_v2_fallback
         self.registry = layer_handlers
         self.v2_layer_handlers = v2_layer_handlers or {}
+        self.backend = backend
 
     def __call__(
         self, layer: 'keras.Layer', in_tensors: Sequence['keras.KerasTensor'], out_tensors: Sequence['keras.KerasTensor']
@@ -171,6 +173,9 @@ class KerasV3HandlerDispatcher:
 
         if handler is None:
             return None
+
+        handler.backend = self.backend
+
         return handler(layer, inp_tensors, out_tensors)
 
     def fallback_handler(
@@ -242,6 +247,8 @@ class KerasV3HandlerDispatcher:
 
         import keras
 
+        from .keras_v2_to_hls import recurrent_layers  # Delayed import to avoid circular import
+
         config = layer.get_config()
         layer_dict = {'config': config, 'class_name': layer.__class__.__name__}
 
@@ -260,6 +267,8 @@ class KerasV3HandlerDispatcher:
         ret = (ret,)
 
         activation = getattr(layer, 'activation', None)
+        if key in recurrent_layers:
+            activation = None  # applied inside the layer
         if activation not in (keras.activations.linear, None):
             assert isinstance(activation, FunctionType), f'Activation function for layer {layer.name} is not a function'
             intermediate_tensor_name = f'{output_names[0]}_activation'
@@ -276,7 +285,7 @@ class KerasV3HandlerDispatcher:
         return ret
 
 
-def parse_keras_v3_model(model: 'keras.Model', allow_da_fallback=True, allow_v2_fallback=True):
+def parse_keras_v3_model(model: 'keras.Model', allow_da_fallback=True, allow_v2_fallback=True, backend=None):
     """Parse a keras model into a list of dictionaries, each
     representing a layer in the HLS model, and a list of input and
     output layer names.
@@ -288,7 +297,8 @@ def parse_keras_v3_model(model: 'keras.Model', allow_da_fallback=True, allow_v2_
         allow_v2_fallback: Whether to allow fallback to keras v2 layer handlers
             for unsupported layers. Defaults to True. If both this and
             `allow_da_fallback` are True, DA fallback is attempted first.
-
+        backend: Name of the target backend, made available to the layer handlers
+            as ``handler.backend``. Defaults to None.
 
     Returns:
         A tuple containing:
@@ -312,7 +322,7 @@ def parse_keras_v3_model(model: 'keras.Model', allow_da_fallback=True, allow_v2_
     from .keras_v2_to_hls import layer_handlers as v2_layer_handlers  # Delayed import to avoid circular import
 
     keras_v3_dispatcher = KerasV3HandlerDispatcher(
-        v3_layer_handlers, allow_v2_fallback, allow_da_fallback, v2_layer_handlers
+        v3_layer_handlers, allow_v2_fallback, allow_da_fallback, v2_layer_handlers, backend
     )
 
     model_inputs, model_outputs, dependency, tensors = resolve_dependency_relation(model)
@@ -369,6 +379,6 @@ def parse_keras_v3_model(model: 'keras.Model', allow_da_fallback=True, allow_v2_
 
 def keras_v3_to_hls(config, allow_da_fallback, allow_v2_fallback):
     layer_list, input_layers, output_layers, _ = parse_keras_v3_model(
-        config['KerasModel'], allow_da_fallback, allow_v2_fallback
+        config['KerasModel'], allow_da_fallback, allow_v2_fallback, backend=config['Backend']
     )
     return ModelGraph.from_layer_list(config, layer_list, input_layers, output_layers)

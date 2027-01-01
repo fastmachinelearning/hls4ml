@@ -89,6 +89,18 @@ LAYERNORM_1D_VAR:
     }
     var = CONFIG_T::template product<typename CONFIG_T::accum_t, typename CONFIG_T::accum_t>::product(sum_cache2, k_inv);
 
+    // The table only covers [0, 2^-table_range_power2). Larger variances are scaled into that range by powers of 4,
+    // using 1/sqrt(var) = 1/sqrt(var / 4^shift) / 2^shift
+    int shift = 0;
+LAYERNORM_1D_RANGE:
+    for (int i = 0; i < (CONFIG_T::accum_t::iwidth + CONFIG_T::table_range_power2) / 2; ++i) {
+        #pragma HLS UNROLL
+        if (var * inv_range_inv >= 1) {
+            var >>= 2;
+            ++shift;
+        }
+    }
+
     int index = (var) * (CONFIG_T::table_size)*inv_range_inv;
     if (index < 0)
         index = 0;
@@ -98,7 +110,7 @@ LAYERNORM_1D_VAR:
 
 LAYERNORM_1D_RESULT:
     for (int i = 0; i < dim; ++i) {
-        res[i] = data_diff[i] * deno_inver * scale[i] + bias[i];
+        res[i] = ((data_diff[i] * deno_inver) >> shift) * scale[i] + bias[i];
     }
 }
 

@@ -165,7 +165,7 @@ These two templates determine how to populate the config template based on the l
 Now, we need to tell hls4ml about the existence of this new layer by registering it.
 We also need to register the parser (a.k.a. the layer handler), and with the particular backend, the layer as a
 supported feature together with its template passes, and the HLS implementation source code.
-In this case, the HLS code is valid for the Vivado backend.
+In this case, the HLS code is valid for the Vitis backend.
 
 .. code-block:: Python
 
@@ -176,7 +176,7 @@ In this case, the HLS code is valid for the Vivado backend.
     # Register the hls4ml's IR layer
     hls4ml.model.layers.register_layer('KReverse', HReverse)
 
-    backend = hls4ml.backends.get_backend('Vivado')
+    backend = hls4ml.backends.get_backend('Vitis')
 
     # Declare the layer as supported by the backend and register its template passes
     backend.register_feature(HReverse, templates=[HReverseConfigTemplate, HReverseFunctionTemplate])
@@ -232,8 +232,8 @@ Finally, we can actually test the ``hls4ml`` custom layer compared to the Keras 
 
     hmodel = hls4ml.converters.convert_from_keras_model(
         kmodel,
-        output_dir='hls4mlprj_extensions_Vivado',
-        backend='Vivado',
+        output_dir='hls4mlprj_extensions_Vitis',
+        backend='Vitis',
         io_type='io_parallel',
         hls_config={'Model': {'Precision': 'ap_int<6>', 'ReuseFactor': 1}},
     )

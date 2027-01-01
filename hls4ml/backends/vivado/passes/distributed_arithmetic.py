@@ -437,12 +437,13 @@ class DACombinationalTemplate(OptimizerPass):
         fn_name = f'da_comblogic_{node.index}'
 
         out_t: str = node.get_output_variable().type.name
-        inp_name: str = ', '.join(node.inputs)
+        inp_vars = [node.get_input_variable(name) for name in node.inputs]
+        inp_name: str = ', '.join(var.name for var in inp_vars)
         out_name: str = node.get_output_variable().name
         namespace = model.config.get_writer_config().get('Namespace', None) or 'nnet'
 
         inp_names = node.inputs
-        inp_types = [model.graph[name].get_output_variable().type.name for name in inp_names]
+        inp_types = [var.type.name for var in inp_vars]
         inp_ts = ', '.join(inp_types)
 
         fn_name_internal = f'{fn_name}_internal' if len(inp_names) > 1 else fn_name
@@ -453,7 +454,7 @@ class DACombinationalTemplate(OptimizerPass):
 
         # When there's multiple inputs, make a wrapper doing the concatenation and rename the original fn.
         if len(inp_names) > 1:
-            inp_sizes = [prod(model.graph[name].get_output_variable().shape) for name in inp_names]
+            inp_sizes = [prod(var.shape) for var in inp_vars]
             template_args = ', '.join(f'typename inp{i}_t' for i in range(len(inp_names))) + ', typename out_t'
             fn_args = ', '.join(f'inp{i}_t inp{i}[{s}]' for i, s in enumerate(inp_sizes)) + f', out_t out[{comb.shape[1]}]'
             _inp_t_str = get_io_types(comb, 'vitis')[0]

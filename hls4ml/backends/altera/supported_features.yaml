@@ -91,20 +91,14 @@ layers:
       when:
         io_type: {in: [io_stream]}
   Einsum:
-    io_type: &io_parallel_only
-      description: io types other than io_parallel
-      when:
-        io_type: {not_in: [io_parallel]}
     resource: &einsum_resource
       description: the Resource strategy
       when:
         strategy: {in: [resource]}
   EinsumDense:
-    io_type: *io_parallel_only
     resource: *einsum_resource
   Embedding:
   FixedPointQuantizer:
-    io_type: *io_parallel_only
   GRU:
   GlobalPooling1D:
     channels_first: *channels_first
@@ -121,6 +115,11 @@ layers:
       when:
         activation: {in: [clippedrelu]}
   Pooling1D:
+    dilation: *dilation
+    ceil_mode: &ceil_mode
+      description: ceil_mode, which rounds the output size up
+      when:
+        ceil_mode: {in: [true]}
     channels_first: *channels_first
     pool_width: &stream_pool_width
       description: io_stream with a pool width different from the stride width
@@ -138,6 +137,8 @@ layers:
         io_type: {in: [io_stream]}
         pad_right: {not_in: [0]}
   Pooling2D:
+    dilation: *dilation
+    ceil_mode: *ceil_mode
     channels_first: *channels_first
     pool_height:
       description: io_stream with a pool height different from the stride height

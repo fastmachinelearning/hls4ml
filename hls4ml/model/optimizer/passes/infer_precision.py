@@ -56,8 +56,11 @@ class InferPrecisionTypes(ConfigurableOptimizerPass):
         if node_class in ['Dense']:
             return self._infer_dense_precision(node, types_to_infer)
 
-        if node_class in ['BatchNormalization', 'ApplyAlpha', 'LayerNormalization']:
+        if node_class in ['BatchNormalization', 'ApplyAlpha']:
             return self._infer_bn_precision(node, types_to_infer)
+
+        if node_class in ['LayerNormalization']:
+            return self._infer_layernorm_precision(node, types_to_infer)
 
         if node_class in ['Conv1D', 'Conv2D', 'PointwiseConv1D', 'PointwiseConv2D', 'Conv2DBatchnorm']:
             return self._infer_conv_precision(node, types_to_infer)
@@ -71,7 +74,7 @@ class InferPrecisionTypes(ConfigurableOptimizerPass):
         if node_class in ['SeparableConv1D', 'SeparableConv2D']:
             return self._infer_sepconv_precision(node, types_to_infer)
 
-        if node_class in ['Pooling1D', 'Pooling2D']:
+        if node_class in ['Pooling1D', 'Pooling2D', 'GlobalPooling1D', 'GlobalPooling2D']:
             return self._infer_pooling_precision(node, types_to_infer)
 
         if node_class in ['Clone', 'Reshape', 'Resize', 'Transpose', 'ZeroPadding1D', 'ZeroPadding2D']:
@@ -432,6 +435,33 @@ class InferPrecisionTypes(ConfigurableOptimizerPass):
 
         return inferred_types
 
+    def _infer_layernorm_precision(self, node, types_to_infer):
+        inferred_types = []
+
+        if 'accum_t' in types_to_infer:
+            input_precision = self._value_precision(node.get_input_variable().type.precision)
+            if self._all_supported_types((input_precision,)):
+                log2_n = math.ceil(math.log2(node.get_attr('n_in') // node.get_attr('seq_len')))
+                # The accumulator holds the sum of the inputs and the sum of their squared differences from the mean.
+                # The inputs span less than 2**integer, so the latter is below n * 2**(2 * integer - 2), which is
+                # reached with half of the inputs at each end of the range.
+                integer = max(2 * input_precision.integer - 1, input_precision.integer + 1) + log2_n
+                # 1 / n has to be representable
+                width = integer + max(input_precision.fractional, log2_n)
+
+                max_precision = self._get_maximum_precision(node)
+                if max_precision is not None:
+                    width = min(width, max_precision.width)
+                    integer = min(integer, max_precision.integer)
+
+                node.types['accum_t'].name = node.name + '_accum_t'
+                node.types['accum_t'].precision = FixedPrecisionType(
+                    width, integer, signed=True, rounding_mode=RoundingMode.RND_CONV, saturation_mode=SaturationMode.SAT
+                )
+                inferred_types.append('accum_t')
+
+        return inferred_types + self._infer_bn_precision(node, types_to_infer)
+
     def _infer_pooling_precision(self, node, types_to_infer):
         inferred_types = []
 
@@ -440,8 +470,8 @@ class InferPrecisionTypes(ConfigurableOptimizerPass):
             pool_op = node.attributes['pool_op'].lower()
 
             if pool_op == 'max':
-                # This has the benefit of working for xnor types. I don't think "copy" is needed
-                accum_type = input_precision
+                # This has the benefit of working for xnor types. The copy is needed because a backend can widen accum_t
+                accum_type = copy(input_precision)
 
             elif pool_op == 'average':
                 if self._all_supported_types((input_precision,)):
@@ -449,7 +479,12 @@ class InferPrecisionTypes(ConfigurableOptimizerPass):
                     integer = input_precision.integer
                     signed = input_precision.signed
 
-                    pool_size = node.get_attr('pool_height', 1) * node.get_attr('pool_width')
+                    if node.class_name == 'GlobalPooling1D':
+                        pool_size = node.get_attr('n_in')
+                    elif node.class_name == 'GlobalPooling2D':
+                        pool_size = node.get_attr('in_height') * node.get_attr('in_width')
+                    else:
+                        pool_size = node.get_attr('pool_height', 1) * node.get_attr('pool_width')
                     extra_bits = int(np.ceil(np.log2(pool_size)))
 
                     # for now ignore max precision in this case
@@ -586,8 +621,6 @@ class InferPrecisionTypes(ConfigurableOptimizerPass):
         return ['result_t']
 
     def _infer_dot_precision(self, node, types_to_infer):
-        assert 'result_t' in types_to_infer and len(types_to_infer) == 1
-
         input_1 = node.get_input_variable(node.inputs[0]).type.precision
         input_2 = node.get_input_variable(node.inputs[1]).type.precision
 
@@ -607,10 +640,15 @@ class InferPrecisionTypes(ConfigurableOptimizerPass):
             out_precision = FixedPrecisionType(new_width, new_int, new_signed)
         else:
             out_precision = self._get_default_precision(node)
-        node.types['result_t'].name = node.name + '_result_t'
-        node.types['result_t'].precision = out_precision
 
-        return ['result_t']
+        inferred_types = []
+        for type_name in ('accum_t', 'result_t'):
+            if type_name in types_to_infer:
+                node.types[type_name].name = node.name + '_' + type_name
+                node.types[type_name].precision = out_precision
+                inferred_types.append(type_name)
+
+        return inferred_types
 
     def _infer_embedding_precision(self, node, types_to_infer):
         inferred_types = []

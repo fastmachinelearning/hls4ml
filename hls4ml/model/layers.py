@@ -346,7 +346,7 @@ class Layer(Serializable):
             precision = quantizer.hls_type
             type_name = name + '{index}_t'
             data = quantizer(data)
-            if isinstance(quantizer.hls_type, ExponentPrecisionType) and name == 'bias':
+            if isinstance(quantizer.hls_type, ExponentPrecisionType) and 'bias' in name:
                 precision = self._get_po2_bias_precision(quantizer.hls_type, data)
             elif isinstance(quantizer.hls_type, ExponentPrecisionType):
                 exponent_type = True
@@ -706,14 +706,7 @@ class Conv2DBatchnorm(Conv2D):
         super().initialize()
         folded_weights, folded_bias = self._get_folded_weights()
         weight_q = self.get_attr('weight_quantizer')
-        if self.model.config.is_resource_strategy(self) and self.model.config.backend.name in [
-            'Vivado',
-            'VivadoAccelerator',
-            'Catapult',
-        ]:
-            self.weights['weight'].data_unquantized = np.transpose(folded_weights, axes=[3, 0, 1, 2])
-        else:
-            self.weights['weight'].data_unquantized = folded_weights
+        self.weights['weight'].data_unquantized = folded_weights
         if weight_q is not None:
             self.weights['weight'].data = weight_q(self.weights['weight'].data_unquantized)
         else:
@@ -889,6 +882,7 @@ class Pooling1D(Layer):
         Attribute('pad_left'),
         Attribute('pad_right'),
         Attribute('count_pad', value_type=bool, default=False),
+        Attribute('ceil_mode', value_type=bool, default=False),
         ChoiceAttribute('pool_op', ['Max', 'Average'], configurable=False),
     ]
 
@@ -917,6 +911,7 @@ class Pooling2D(Layer):
         Attribute('pad_left'),
         Attribute('pad_right'),
         Attribute('count_pad', value_type=bool, default=False),
+        Attribute('ceil_mode', value_type=bool, default=False),
         ChoiceAttribute('pool_op', ['Max', 'Average'], configurable=False),
     ]
 
@@ -1373,6 +1368,8 @@ class LayerNormalization(Layer):
         shape = inp.shape
         self.add_output_variable(shape)
 
+        self._set_type_t('table')
+
         scale = self.get_attr('gamma_data')
         bias = self.get_attr('beta_data')
 
@@ -1385,11 +1382,7 @@ class Merge(Layer):
         assert len(self.inputs) == 2
         inp1 = self.get_input_variable(self.inputs[0])
         inp2 = self.get_input_variable(self.inputs[1])
-        if np.prod(inp2.shape) > np.prod(inp1.shape):
-            shape = inp2.shape
-        else:
-            shape = inp1.shape
-        self.add_output_variable(shape)
+        self.add_output_variable(np.broadcast_shapes(inp1.shape, inp2.shape))
 
 
 class MatMul(Layer):
@@ -1598,13 +1591,15 @@ class SimpleRNN(Layer):
             )
 
         # weights
-        self.add_weights()
+        self.add_weights(quantizer=self.get_attr('weight_quantizer'))
 
         # recurrent weights
-        self.add_weights_variable(name='recurrent_weight', var_name='wr{index}')
+        self.add_weights_variable(
+            name='recurrent_weight', var_name='wr{index}', quantizer=self.get_attr('recurrent_weight_quantizer')
+        )
 
         # biases
-        self.add_weights_variable(name='bias', var_name='b{index}')
+        self.add_weights_variable(name='bias', var_name='b{index}', quantizer=self.get_attr('bias_quantizer'))
         if 'pytorch' in self.attributes.keys():
             self.add_weights_variable(name='recurrent_bias', var_name='br{index}')
 
@@ -1647,14 +1642,19 @@ class LSTM(Layer):
             )
 
         # weights
-        self.add_weights()
+        self.add_weights(quantizer=self.get_attr('weight_quantizer'))
 
         # recurrent weights
         recurrent_weight = self.get_attr('recurrent_weight_data')
-        self.add_weights_variable(name='recurrent_weight', var_name='wr{index}', data=recurrent_weight)
+        self.add_weights_variable(
+            name='recurrent_weight',
+            var_name='wr{index}',
+            data=recurrent_weight,
+            quantizer=self.get_attr('recurrent_weight_quantizer'),
+        )
 
         # biases
-        self.add_weights_variable(name='bias', var_name='b{index}')
+        self.add_weights_variable(name='bias', var_name='b{index}', quantizer=self.get_attr('bias_quantizer'))
 
         if 'pytorch' in self.attributes.keys():
             self.add_weights_variable(name='recurrent_bias', var_name='br{index}')
@@ -1702,14 +1702,16 @@ class GRU(Layer):
             )
 
         # weights
-        self.add_weights()
+        self.add_weights(quantizer=self.get_attr('weight_quantizer'))
 
         # recurrent weights
-        self.add_weights_variable(name='recurrent_weight', var_name='wr{index}')
+        self.add_weights_variable(
+            name='recurrent_weight', var_name='wr{index}', quantizer=self.get_attr('recurrent_weight_quantizer')
+        )
 
         # biases
-        self.add_weights_variable(name='bias', var_name='b{index}')
-        self.add_weights_variable(name='recurrent_bias', var_name='br{index}')
+        self.add_weights_variable(name='bias', var_name='b{index}', quantizer=self.get_attr('bias_quantizer'))
+        self.add_weights_variable(name='recurrent_bias', var_name='br{index}', quantizer=self.get_attr('bias_quantizer'))
 
 
 class TimeDistributed(Layer):

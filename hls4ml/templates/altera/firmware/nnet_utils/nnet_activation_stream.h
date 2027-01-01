@@ -107,7 +107,6 @@ ThresholdedReLUActLoop:
 //       ELU Activation
 // *************************************************
 template <class data_pipe, class res_pipe, typename CONFIG_T> void elu_stream(typename CONFIG_T::param_t alpha) {
-#include "activation_tables/elu_table.tb"
 
     constexpr unsigned multiplier_limit =
         DIV_ROUNDUP(std::tuple_size<typename ExtractPipeType<data_pipe>::value_type>{}, CONFIG_T::reuse_factor);
@@ -131,7 +130,7 @@ EluActLoop:
                 int index = (datareg * CONFIG_T::table_size / -8).to_int();
                 if (index > CONFIG_T::table_size - 1)
                     index = CONFIG_T::table_size - 1;
-                out_data[j] = alpha * elu_table[index];
+                out_data[j] = alpha * CONFIG_T::activation_table[index];
             }
         }
 
@@ -143,7 +142,6 @@ EluActLoop:
 //       SeLU Activation
 // *************************************************
 template <class data_pipe, class res_pipe, typename CONFIG_T> void selu_stream() {
-#include "activation_tables/selu_table.tb"
 
 SeluActLoop:
     [[intel::initiation_interval(
@@ -156,13 +154,12 @@ SeluActLoop:
         for (int j = 0; j < std::tuple_size<typename ExtractPipeType<res_pipe>::value_type>{}; j++) {
             [[intel::fpga_register]] typename ExtractPipeType<data_pipe>::value_type::value_type datareg = in_data[j];
             if (datareg >= 0) {
-                out_data[j] =
-                    typename ExtractPipeType<data_pipe>::value_type::value_type(1.0507009873554804934193349852946) * datareg;
+                out_data[j] = ac_fixed<16, 1, false>(1.0507009873554804934193349852946) * datareg;
             } else {
                 int index = (datareg * CONFIG_T::table_size / -8).to_int();
                 if (index > CONFIG_T::table_size - 1)
                     index = CONFIG_T::table_size - 1;
-                out_data[j] = selu_table[index];
+                out_data[j] = CONFIG_T::activation_table[index];
             }
         }
 
@@ -203,7 +200,6 @@ PReLUActLoop:
 //       Softplus Activation
 // *************************************************
 template <class data_pipe, class res_pipe, typename CONFIG_T> void softplus_stream() {
-#include "activation_tables/softplus_table.tb"
 
 SoftplusActLoop:
     [[intel::initiation_interval(
@@ -220,7 +216,7 @@ SoftplusActLoop:
                 index = 0;
             else if (index > CONFIG_T::table_size - 1)
                 index = CONFIG_T::table_size - 1;
-            out_data[j] = softplus_table[index];
+            out_data[j] = CONFIG_T::activation_table[index];
         }
 
         res_pipe::write(out_data);
@@ -231,7 +227,6 @@ SoftplusActLoop:
 //       Softsign Activation
 // *************************************************
 template <class data_pipe, class res_pipe, typename CONFIG_T> void softsign_stream() {
-#include "activation_tables/softsign_table.tb"
 
     static const int MAX_VALUE = 8;
 
@@ -251,14 +246,15 @@ SoftsignActLoop:
             } else {
                 absValue = in_data[j];
             }
-            ac_int<16> index = (absValue * CONFIG_T::table_size / MAX_VALUE).to_int();
-            if (absValue > MAX_VALUE)
+            int index = (absValue * CONFIG_T::table_size / MAX_VALUE).to_int();
+            if (absValue >= MAX_VALUE)
                 index = CONFIG_T::table_size - 1;
             if (in_data[j] < 0) {
-                out_data[j] =
-                    static_cast<typename ExtractPipeType<res_pipe>::value_type::value_type>(-softsign_table[index]);
+                out_data[j] = static_cast<typename ExtractPipeType<res_pipe>::value_type::value_type>(
+                    -CONFIG_T::activation_table[index]);
             } else {
-                out_data[j] = static_cast<typename ExtractPipeType<res_pipe>::value_type::value_type>(softsign_table[index]);
+                out_data[j] = static_cast<typename ExtractPipeType<res_pipe>::value_type::value_type>(
+                    CONFIG_T::activation_table[index]);
             }
         }
 
@@ -273,16 +269,37 @@ SoftsignActLoop:
 template <class data_pipe, class res_pipe, typename CONFIG_T> void softmax_stable_stream() {
 
     using input_arr_t = typename ExtractPipeType<data_pipe>::value_type;
-    using input_t = typename ExtractPipeType<data_pipe>::value_type::value_type;
+    using res_arr_T = typename ExtractPipeType<res_pipe>::value_type;
     constexpr unsigned input_arr_size = std::tuple_size<input_arr_t>{};
-
+    using input_t = typename input_arr_t::value_type;
     constexpr unsigned multiplier_limit = DIV_ROUNDUP(input_arr_size, CONFIG_T::reuse_factor);
     constexpr unsigned pipeline = input_arr_size / multiplier_limit;
 
     [[intel::fpga_register]] input_t data_array[input_arr_size];
+    // In causal version input_arr_size is ALWAYS equal to ctx_len
+    static_assert(CONFIG_T::ctx_len == 0 || CONFIG_T::ctx_len == input_arr_size,
+                  "The causal softmax expects one context-length row per pipe word");
+
+    [[intel::fpga_register]] bool mask[input_arr_size];
+    [[intel::fpga_register]] bool next_unmask[input_arr_size];
+    [[intel::fpga_register]] bool head_track[CONFIG_T::n_head];
+
+    // Init tracker arrays
+    #pragma unroll
+    for (unsigned i = 0; i < input_arr_size; i++) {
+        mask[i] = (CONFIG_T::ctx_len != 0) ? (i == 0) : true;  // 1,0,0,0,....
+        next_unmask[i] = (CONFIG_T::ctx_len != 0) && (i == 1); // 0,1,0,0,....
+    }
+
+    #pragma unroll
+    for (unsigned i = 0; i < CONFIG_T::n_head; i++)
+        head_track[i] = (i == 0);
 
 SoftmaxArrayLoop:
     [[intel::initiation_interval(pipeline)]] for (unsigned i = 0; i < CONFIG_T::n_in / input_arr_size; i++) {
+
+        typename ExtractPipeType<res_pipe>::value_type out_pack;
+
         auto in_pack = data_pipe::read();
 
     SoftmaxArrayPackLoop:
@@ -309,7 +326,8 @@ SoftmaxArrayLoop:
         for (unsigned j = 0; j < input_arr_size; j++) {
             unsigned x = softmax_idx_from_real_val<typename CONFIG_T::inp_norm_t, CONFIG_T::exp_table_size>(d_xi_xmax[j]);
             // The maximum is exactly exp(0) = 1, which keeps it strictly above anything else in the first bucket
-            exp_res[j] = (d_xi_xmax[j] == 0) ? typename CONFIG_T::exp_table_t(1) : CONFIG_T::exp_table[x];
+            exp_res[j] = mask[j] ? ((d_xi_xmax[j] == 0) ? typename CONFIG_T::exp_table_t(1) : CONFIG_T::exp_table[x])
+                                 : typename CONFIG_T::exp_table_t(0);
         }
 
         // Explicitly sum the results with an adder tree.
@@ -322,34 +340,49 @@ SoftmaxArrayLoop:
             CONFIG_T::invert_table[softmax_idx_from_real_val<typename CONFIG_T::inv_inp_t, CONFIG_T::inv_table_size>(
                 exp_sum)];
 
-        typename ExtractPipeType<res_pipe>::value_type out_pack;
-
     SoftmaxInvPackLoop:
         #pragma unroll
-        for (unsigned j = 0; j < std::tuple_size<typename ExtractPipeType<res_pipe>::value_type>{}; j++) {
+        for (unsigned j = 0; j < std::tuple_size<res_arr_T>{}; j++) {
             out_pack[j] = exp_res[j] * inv_exp_sum;
         }
-
         res_pipe::write(out_pack);
+
+        if constexpr (CONFIG_T::ctx_len != 0) {
+            bool head_modulo = head_track[CONFIG_T::n_head - 1];
+            if (head_modulo) {
+                #pragma unroll
+                for (unsigned i = 0; i < input_arr_size; i++)
+                    mask[i] = mask[i] | next_unmask[i];
+                #pragma unroll
+                for (unsigned i = input_arr_size - 1; i > 0; i--)
+                    next_unmask[i] = next_unmask[i - 1];
+                next_unmask[0] = false; // This is a redundant 0 check
+            }
+
+            #pragma unroll
+            for (unsigned i = CONFIG_T::n_head - 1; i > 0; i--)
+                head_track[i] = head_track[i - 1];
+            head_track[0] = head_modulo;
+        }
     }
 }
 
 template <class data_pipe, class res_pipe, typename CONFIG_T> void softmax_latency_stream() {
 
-    constexpr unsigned multiplier_limit =
-        DIV_ROUNDUP(std::tuple_size<typename ExtractPipeType<data_pipe>::value_type>{}, CONFIG_T::reuse_factor);
-    constexpr unsigned pipeline = std::tuple_size<typename ExtractPipeType<data_pipe>::value_type>{} / multiplier_limit;
+    using input_arr_t = typename ExtractPipeType<data_pipe>::value_type;
+    using res_arr_T = typename ExtractPipeType<res_pipe>::value_type;
+    constexpr unsigned input_arr_size = std::tuple_size<input_arr_t>{};
+    constexpr unsigned multiplier_limit = DIV_ROUNDUP(input_arr_size, CONFIG_T::reuse_factor);
+    constexpr unsigned pipeline = input_arr_size / multiplier_limit;
 
     // Calculate all the e^x's
     [[intel::fpga_register]]
     typename CONFIG_T::accum_t exp_res[std::tuple_size<typename ExtractPipeType<data_pipe>::value_type>{}];
 
 SoftmaxExpLoop:
-    [[intel::initiation_interval(pipeline)]] for (unsigned i = 0;
-                                                  i < CONFIG_T::n_in /
-                                                          std::tuple_size<typename ExtractPipeType<data_pipe>::value_type>{};
-                                                  i++) {
+    [[intel::initiation_interval(pipeline)]] for (unsigned i = 0; i < CONFIG_T::n_in / input_arr_size; i++) {
         auto in_pack = data_pipe::read();
+        typename ExtractPipeType<res_pipe>::value_type out_pack;
 
     SoftmaxExpPackLoop:
         #pragma unroll
@@ -371,14 +404,12 @@ SoftmaxExpLoop:
             CONFIG_T::invert_table[softmax_idx_from_real_val<typename CONFIG_T::inv_inp_t, CONFIG_T::inv_table_size>(
                 exp_sum)];
 
-        typename ExtractPipeType<res_pipe>::value_type out_pack;
     SoftmaxInvPackLoop:
         #pragma unroll
-        for (unsigned j = 0; j < std::tuple_size<typename ExtractPipeType<res_pipe>::value_type>{}; j++) {
+        for (unsigned j = 0; j < std::tuple_size<res_arr_T>{}; j++) {
             // #pragma HLS ALLOCATION instances=mul limit=multiplier_limit operation
             out_pack[j] = exp_res[j] * inv_exp_sum;
         }
-
         res_pipe::write(out_pack);
     }
 }
@@ -487,7 +518,6 @@ template <class data_pipe, class res_pipe, typename CONFIG_T> void softmax_strea
 //       TanH Activation
 // *************************************************
 template <class data_pipe, class res_pipe, typename CONFIG_T> void dense_tanh_stream() {
-#include "activation_tables/tanh_table.tb"
     static const int MAX_VALUE = 4;
 
     constexpr unsigned multiplier_limit =
@@ -514,15 +544,15 @@ TanHActLoop:
                 absoluteValue = in_data[j];
 
             [[intel::fpga_register]] int index;
-            if (absoluteValue <= MAX_VALUE)
+            if (absoluteValue < MAX_VALUE)
                 index = (absoluteValue * (CONFIG_T::table_size / MAX_VALUE)).to_int();
             else
                 index = CONFIG_T::table_size - 1;
 
             if (in_data[j] > 0)
-                out_data[j] = tanh_table[index];
+                out_data[j] = CONFIG_T::activation_table[index];
             else
-                out_data[j] = -tanh_table[index];
+                out_data[j] = -CONFIG_T::activation_table[index];
         }
 
         res_pipe::write(out_data);
@@ -533,7 +563,6 @@ TanHActLoop:
 //       Sigmoid Activation
 // *************************************************
 template <class data_pipe, class res_pipe, typename CONFIG_T> void sigmoid_stream() {
-#include "activation_tables/sigmoid_table.tb"
     static const int MAX_VALUE = 8;
 
     constexpr unsigned multiplier_limit =
@@ -559,15 +588,15 @@ SigmoidActLoop:
                 absoluteValue = in_data[j];
 
             [[intel::fpga_register]] int index;
-            if (absoluteValue <= MAX_VALUE)
+            if (absoluteValue < MAX_VALUE)
                 index = (absoluteValue * (CONFIG_T::table_size / MAX_VALUE)).to_int();
             else
                 index = CONFIG_T::table_size - 1;
 
             if (in_data[j] > 0)
-                out_data[j] = sigmoid_table[index];
+                out_data[j] = CONFIG_T::activation_table[index];
             else
-                out_data[j] = 1 - sigmoid_table[index];
+                out_data[j] = 1 - CONFIG_T::activation_table[index];
         }
 
         res_pipe::write(out_data);

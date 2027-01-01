@@ -71,7 +71,6 @@ template <class data_T, class res_T, typename CONFIG_T> void relu1(const data_T 
 // *************************************************
 template <class data_T, class res_T, typename CONFIG_T> void sigmoid(const data_T &data, res_T &res) {
     static constexpr int MAX_VALUE = 8;
-#include "activation_tables/sigmoid_table.tb"
     #pragma unroll
     for (int ii = 0; ii < CONFIG_T::n_in; ii++) {
         [[intel::fpga_register]] typename data_T::value_type absoluteValue;
@@ -82,9 +81,9 @@ template <class data_T, class res_T, typename CONFIG_T> void sigmoid(const data_
             absoluteValue = data[ii];
         }
         int index = (absoluteValue * (CONFIG_T::table_size / MAX_VALUE)).to_int();
-        if (absoluteValue > MAX_VALUE)
+        if (absoluteValue >= MAX_VALUE)
             index = CONFIG_T::table_size - 1;
-        temp2 = static_cast<typename res_T::value_type>(sigmoid_table[index]);
+        temp2 = static_cast<typename res_T::value_type>(CONFIG_T::activation_table[index]);
         if (data[ii] < 0) {
             res[ii] = 1 - temp2;
         } else {
@@ -287,8 +286,6 @@ template <class data_T, class res_T, typename CONFIG_T> inline void softmax_mult
 // *************************************************
 template <class data_T, class res_T, typename CONFIG_T> void dense_tanh(const data_T &data, res_T &res) {
     static constexpr int MAX_VALUE = 4;
-// Initialize the lookup table
-#include "activation_tables/tanh_table.tb"
     // Index into the lookup table based on data
     #pragma unroll
     for (int ii = 0; ii < CONFIG_T::n_in; ii++) {
@@ -299,10 +296,10 @@ template <class data_T, class res_T, typename CONFIG_T> void dense_tanh(const da
         } else {
             temp = data[ii];
         }
-        ac_int<16> index = (temp * (CONFIG_T::table_size / MAX_VALUE)).to_int();
-        if (temp > MAX_VALUE)
+        int index = (temp * (CONFIG_T::table_size / MAX_VALUE)).to_int();
+        if (temp >= MAX_VALUE)
             index = CONFIG_T::table_size - 1;
-        temp2 = static_cast<typename res_T::value_type>(tanh_table[index]);
+        temp2 = static_cast<typename res_T::value_type>(CONFIG_T::activation_table[index]);
         if (data[ii] < 0) {
             res[ii] = -temp2;
         } else {
@@ -372,18 +369,16 @@ void thresholded_relu(const data_T &data, const typename CONFIG_T::param_t theta
 //       Softplus Activation
 // *************************************************
 template <class data_T, class res_T, typename CONFIG_T> void softplus(const data_T &data, res_T &res) {
-// Initialize the lookup table
-#include "activation_tables/softplus_table.tb"
     // Index into the lookup table based on data
     #pragma unroll
     for (int ii = 0; ii < CONFIG_T::n_in; ii++) {
-        ac_int<16> data_round = (data[ii] * CONFIG_T::table_size / 16).to_int();
-        ac_int<16> index = data_round + 8 * CONFIG_T::table_size / 16;
+        int data_round = (data[ii] * CONFIG_T::table_size / 16).to_int();
+        int index = data_round + 8 * CONFIG_T::table_size / 16;
         if (index < 0)
             index = 0;
         if (index > CONFIG_T::table_size - 1)
             index = CONFIG_T::table_size - 1;
-        res[ii] = static_cast<typename res_T::value_type>(softplus_table[index]);
+        res[ii] = static_cast<typename res_T::value_type>(CONFIG_T::activation_table[index]);
     }
 }
 
@@ -392,8 +387,6 @@ template <class data_T, class res_T, typename CONFIG_T> void softplus(const data
 // *************************************************
 template <class data_T, class res_T, typename CONFIG_T> void softsign(const data_T &data, res_T &res) {
     static constexpr int MAX_VALUE = 8;
-// Initialize the lookup table
-#include "activation_tables/softsign_table.tb"
 
     // Index into the lookup table based on data
     #pragma unroll
@@ -405,10 +398,10 @@ template <class data_T, class res_T, typename CONFIG_T> void softsign(const data
         } else {
             temp = data[ii];
         }
-        ac_int<16> index = (temp * CONFIG_T::table_size / MAX_VALUE).to_int();
-        if (temp > MAX_VALUE)
+        int index = (temp * CONFIG_T::table_size / MAX_VALUE).to_int();
+        if (temp >= MAX_VALUE)
             index = CONFIG_T::table_size - 1;
-        temp2 = static_cast<typename res_T::value_type>(softsign_table[index]);
+        temp2 = static_cast<typename res_T::value_type>(CONFIG_T::activation_table[index]);
         if (data[ii] < 0) {
             res[ii] = -temp2;
         } else {
@@ -422,8 +415,6 @@ template <class data_T, class res_T, typename CONFIG_T> void softsign(const data
 // *************************************************
 template <class data_T, class res_T, typename CONFIG_T>
 void elu(const data_T &data, const typename CONFIG_T::param_t alpha, res_T &res) {
-// Initialize the lookup table
-#include "activation_tables/elu_table.tb"
     // Index into the lookup table based on data
     #pragma unroll
     for (int ii = 0; ii < CONFIG_T::n_in; ii++) {
@@ -431,10 +422,10 @@ void elu(const data_T &data, const typename CONFIG_T::param_t alpha, res_T &res)
         if (datareg >= 0) {
             res[ii] = datareg;
         } else {
-            ac_int<16> index = (datareg * CONFIG_T::table_size / -8).to_int();
+            int index = (datareg * CONFIG_T::table_size / -8).to_int();
             if (index > CONFIG_T::table_size - 1)
                 index = CONFIG_T::table_size - 1;
-            res[ii] = alpha * elu_table[index];
+            res[ii] = alpha * CONFIG_T::activation_table[index];
         }
     }
 }
@@ -443,19 +434,17 @@ void elu(const data_T &data, const typename CONFIG_T::param_t alpha, res_T &res)
 //       SELU Activation
 // *************************************************
 template <class data_T, class res_T, typename CONFIG_T> void selu(const data_T &data, res_T &res) {
-// Initialize the lookup table
-#include "activation_tables/selu_table.tb"
     // Index into the lookup table based on data
     #pragma unroll
     for (int ii = 0; ii < CONFIG_T::n_in; ii++) {
         auto datareg = data[ii];
         if (datareg >= 0) {
-            res[ii] = static_cast<typename res_T::value_type>(1.0507009873554804934193349852946) * datareg;
+            res[ii] = ac_fixed<16, 1, false>(1.0507009873554804934193349852946) * datareg;
         } else {
-            ac_int<16> index = (datareg * CONFIG_T::table_size / -8).to_int();
+            int index = (datareg * CONFIG_T::table_size / -8).to_int();
             if (index > CONFIG_T::table_size - 1)
                 index = CONFIG_T::table_size - 1;
-            res[ii] = selu_table[index];
+            res[ii] = CONFIG_T::activation_table[index];
         }
     }
 }
