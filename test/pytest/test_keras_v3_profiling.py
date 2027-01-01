@@ -216,7 +216,8 @@ def test_keras_v3_activations_profiling_single_layer(api):
 
     data = activations_keras(model, X_test, fmt='longform')
 
-    assert len(data) == np.count_nonzero(model.predict(X_test))
+    assert len(data) == np.count_nonzero(X_test) + np.count_nonzero(model.predict(X_test))
+    assert model.inputs[0].name in data['weight'].values
 
 
 @pytest.mark.skipif(not __keras_profiling_enabled__, reason='Keras 3.0 or higher is required')
@@ -253,3 +254,20 @@ def test_keras_v3_numerical_profiling_batch_norm():
     assert wp is not None
     # Dense has 1 bar, BatchNorm has 1 bar, second Dense has 1 bar = 3 bars
     assert count_bars_in_figure(wp) == 3
+
+
+@pytest.mark.skipif(not __keras_profiling_enabled__, reason='Keras 3.0 or higher is required')
+@pytest.mark.parametrize('input_format', ['list', 'tuple', 'dict'])
+def test_input_profiling_distributions(input_format):
+    left = keras.Input(shape=(2,), name='left')
+    right = keras.Input(shape=(2,), name='right')
+    model = keras.Model([left, right], keras.layers.Add()([left, right]))
+    x = np.array([[0., -2.], [4., 8.]], dtype=np.float32)
+    y = np.array([[1., 2.], [3., 4.]], dtype=np.float32)
+    inputs = {'left': x, 'right': y} if input_format == 'dict' else [x, y]
+    if input_format == 'tuple':
+        inputs = tuple(inputs)
+    data = activations_keras(model, inputs, fmt='summary')
+    assert [entry['weight'] for entry in data[:2]] == ['left', 'right']
+    assert data[0]['med'] == 4
+    assert data[1]['med'] == 2.5
