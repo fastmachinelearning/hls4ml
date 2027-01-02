@@ -40,7 +40,7 @@ class QKerasV3LayerHandler(KerasV3LayerHandler):
         ret = set_default_config(ret, self.default_config)
 
         activation = config.get('activation')
-        if activation not in (None, 'linear'):
+        if activation not in (None, 'linear') and not layer.activation.__module__.startswith('keras'):
             from hls4ml.converters.keras.qkeras import get_activation_quantizer
 
             activation_config = get_activation_quantizer(layer_dict, input_names)

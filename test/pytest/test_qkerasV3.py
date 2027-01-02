@@ -215,6 +215,41 @@ def test_single_dense_activation_exact(test_case_id, randX_100_16, bits, alpha, 
         np.testing.assert_allclose(y_qkeras.ravel(), y_hls4ml.ravel(), atol=2**-bits, rtol=1.0)
 
 
+@pytest.mark.parametrize('activation', ['relu', 'softmax'])
+@pytest.mark.parametrize('backend', ['Vivado', 'Vitis', 'Altera'])
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+def test_dense_keras_activation(test_case_id, randX_100_16, activation, backend, io_type):
+    """
+    Test a QDense layer with a Keras activation, which is not a quantizer and becomes a separate activation layer
+    """
+    X = randX_100_16
+    model = Sequential(
+        [
+            QActivation(activation=quantized_bits(8, 0, alpha=1), input_shape=(16,), name='inp_quant'),
+            QDense(
+                8,
+                name='fc1',
+                kernel_quantizer=quantized_bits(6, 0, alpha=1),
+                bias_quantizer=quantized_bits(6, 0, alpha=1),
+                activation=activation,
+            ),
+        ]
+    )
+    model.compile()
+
+    config = hls4ml.utils.config_from_keras_model(model, granularity='name', backend=backend)
+    output_dir = str(test_root_path / test_case_id)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, hls_config=config, output_dir=output_dir, backend=backend, io_type=io_type
+    )
+    hls_model.compile()
+
+    y_qkeras = model.predict(X)
+    y_hls4ml = hls_model.predict(X).reshape(y_qkeras.shape)
+
+    np.testing.assert_allclose(y_qkeras, y_hls4ml, rtol=0, atol=0.02)
+
+
 @pytest.fixture
 def make_btnn(test_no, N, kernel_quantizer, bias_quantizer, activation_quantizer, use_batchnorm, is_xnor):
     shape = (N,)
