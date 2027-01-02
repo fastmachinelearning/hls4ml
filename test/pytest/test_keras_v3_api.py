@@ -158,6 +158,41 @@ def test_hard_sigmoid(test_case_id, backend, io_type):
     np.testing.assert_allclose(hls_prediction, keras_prediction, rtol=0, atol=0.005)
 
 
+@pytest.mark.parametrize('io_type', ['io_parallel', 'io_stream'])
+def test_dense_softmax(test_case_id, io_type):
+    model = keras.Sequential(
+        [
+            keras.Input((2, 2)),
+            Dense(2, activation='softmax', use_bias=False, kernel_initializer='identity'),
+        ]
+    )
+    x = np.array([[[2, 0], [0, 2]], [[1, 0], [0, 3]]], dtype=np.float32)
+    expected = model.predict(x, verbose=0)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, backend='Vitis', io_type=io_type, output_dir=str(test_root_path / test_case_id)
+    )
+    hls_model.compile()
+    np.testing.assert_allclose(hls_model.predict(x).reshape(expected.shape), expected, rtol=0, atol=0.005)
+
+
+def test_conv2d_softmax(test_case_id):
+    # Striding changes the number of spatial positions that need independent softmax evaluations.
+    model = keras.Sequential(
+        [
+            keras.Input((4, 4, 3)),
+            Conv2D(3, 1, strides=2, activation='softmax', use_bias=False),
+        ]
+    )
+    model.set_weights([np.eye(3, dtype=np.float32).reshape(1, 1, 3, 3)])
+    x = np.random.default_rng(21).integers(-4, 5, (16, 4, 4, 3)).astype(np.float32) / 2
+    expected = model.predict(x, verbose=0)
+    hls_model = hls4ml.converters.convert_from_keras_model(
+        model, backend='Vitis', io_type='io_parallel', output_dir=str(test_root_path / test_case_id)
+    )
+    hls_model.compile()
+    np.testing.assert_allclose(hls_model.predict(x).reshape(expected.shape), expected, rtol=0, atol=0.005)
+
+
 padds_options = ['same', 'valid']
 
 

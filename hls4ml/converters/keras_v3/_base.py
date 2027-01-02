@@ -1,5 +1,6 @@
 import typing
 from collections.abc import Callable, Sequence
+from math import prod
 from types import FunctionType
 from typing import Any, TypedDict
 
@@ -153,6 +154,8 @@ class KerasV3LayerHandler(metaclass=KerasV3LayerHandlerMeta):
                 case keras.activations.softmax:
                     class_name = 'Softmax'
                     act_config['axis'] = -1
+                    act_config['n_outer'] = prod(out_tensors[0].shape[1:-1])
+                    act_config['n_inner'] = 1
                 case keras.activations.hard_sigmoid:
                     class_name = 'HardActivation'
                     act_config['slope'] = 1 / 6  # It was 0.2 in Keras 2
